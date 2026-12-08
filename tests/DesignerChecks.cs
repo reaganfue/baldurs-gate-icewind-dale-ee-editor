@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using ThreeRealms;
+
+internal static class DesignerChecks
+{
+    private static void Need(bool success, string message)
+    {
+        if (!success) throw new InvalidOperationException(message);
+    }
+
+    private static IEnumerable<Control> Children(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            yield return child;
+            foreach (var descendant in Children(child)) yield return descendant;
+        }
+    }
+
+    private static T Field<T>(Control parent, string name) where T : Control
+    {
+        return Children(parent).OfType<T>().Single(control => control.AccessibleName == name);
+    }
+
+    private static bool SameEffects(IEnumerable<byte[]> a, IEnumerable<byte[]> b)
+    {
+        return a.Select(Convert.ToBase64String).SequenceEqual(b.Select(Convert.ToBase64String));
+    }
+
+    private static void CheckOpcodeDescriptions(ResourceCatalog catalog)
+    {
+        string game = GameProfile.All.Single(profile => profile.IsValidInstall(catalog.Root)).Id;
+        var boot = catalog.Find("BDBOOT05");
+        foreach (int opcode in new[] { 142, 176, 309 })
+            Need(EffectOpcodeCatalog.Choices(game).Any(choice => choice.Code == opcode), "Missing common opcode.");
+        Need(EffectSemantics.ParameterChoices(game, 176, 2).Select(choice => choice.Value)
+            .SequenceEqual(new long[] { 0, 1, 2, 5 }), "Movement modes are incomplete.");
+        Need(EffectSemantics.ParameterChoices(game, 142, 2).Any(choice =>
+            choice.Value == (game == "IWDEE" ? 193 : 195) && choice.Label == "移動速度提高"), "Game-specific icon mapping is wrong.");
+        if (game != "BGEE" || boot == null) return;
+
+        var draft = ItemDesign.FromItem(game, boot);
+        draft.ImportTemplateStory(boot.Description);
+        draft.TemplateNotes = "装备能力：\n–移动速度加倍\n其他範本補充";
+        byte[][] worn = EquipmentEffects.Read(draft.Data);
+        Need(worn.Any(effect => ItemBytes.U16(effect, 0) == 176), "BDBOOT05 does not contain its expected movement effect.");
+        string preview = ItemDescriptionEffects.Format(draft, catalog);
+        Need(preview.Contains("移動速度：設定為 30") && preview.Contains("顯示肖像圖示：加速")
+            && preview.Contains("角色局部變數 BDBOOT05：設定為 1") && !preview.Contains("移动速度加倍")
+            && preview.Contains("其他範本補充"), "Boot effects did not produce correct, current descriptions.");
+
+        var added = new byte[EquipmentEffects.RecordSize];
+        ItemBytes.PutU16(added, 0, 176);
+        ItemBytes.PutU32(added, 4, 140);
+        ItemBytes.PutU32(added, 8, 2);
+        added[2] = 1;
+        added[0x0c] = 2;
+        added[0x12] = 100;
+        draft.Data = EquipmentEffects.Write(draft.Data, worn.Concat(new[] { added }));
+        Need(ItemDescriptionEffects.Format(draft, catalog).Contains("移動速度：原速的 140%（不疊加）"),
+            "An advanced effect was missing from the generated description.");
+        draft.Data = EquipmentEffects.Write(draft.Data, worn.Where(effect => ItemBytes.U16(effect, 0) != 176));
+        string after = ItemDescriptionEffects.Format(draft, catalog);
+        Need(!after.Contains("移動速度：") && !after.Contains("移动速度加倍") && after.Contains("其他範本補充"),
+            "Removing an effect left obsolete mechanics in the description.");
+    }
+
+    private static void CheckDescription(ResourceCatalog catalog)
+    {
+        var spell = catalog.Spells.Single(candidate => candidate.Code.Equals("SPWI112", StringComparison.OrdinalIgnoreCase));
+        var design = ItemDesign.FromItem("BGEE", catalog.Find("AX1H05"));
+        var attacks = design.Inspect().Abilities.Where(a => a.UseLocation == 1).ToArray();
+        Need(attacks.Length == 2 && attacks[0].AttackType != attacks[1].AttackType, "Expected two attack modes.");
+        design.Data = EquipmentEffects.Write(design.Data, new[] { EquipmentEffectOptions.Equipped()
+            .Single(option => option.Opcode == 44).Create(3) });
+        design.Data = EquipmentEffects.Write(design.Data, new[] { StrikeSpell.Create(spell.Code, 9, 37) }, attacks[0].Offset);
+        design.Data = EquipmentEffects.Write(design.Data, new[] { WeaponStrikeEffects.Templates
+            .Single(template => template.Label == "暈眩").CreateEffect(22, 7) }, attacks[1].Offset);
+        using (var editor = new ItemDesignEditor())
+        {
+            string original = "這是舊設計保留的說明。";
+            design.Description = original;
+            editor.SetDesign(design, catalog);
+            var story = Field<TextBox>(editor, "自製物品敘述");
+            var preview = Field<TextBox>(editor, "功能說明（自動）");
+            Need(preview.ReadOnly && story.Text == original && design.Story == null &&
+                design.Description == original, "Opening a legacy design changed the saved text.");
+            Need(preview.Text.Contains("力量加值：+3") && preview.Text.Contains("【打擊觸發（1. ") &&
+                preview.Text.Contains("【打擊觸發（2. ") && preview.Text.Contains("瞬發「" + SpellPicker.DisplayTitle(spell)) &&
+                preview.Text.Contains("機率 37%") && preview.Text.Contains("暈眩— 機率 22%｜持續 7 秒"),
+                "The preview did not describe equipment and both attacks: " + preview.Text);
+            story.Text = "斧柄刻下她的名字。\r\n故事的下一行。";
+            string combined = design.Description;
+            Need(design.Story == "斧柄刻下她的名字。\n故事的下一行。" &&
+                ItemDesign.SameDescription(combined, story.Text + "\n\n" + preview.Text), "The story and preview were not composed.");
+            editor.SetDesign(design.Copy(), catalog);
+            Need(!editor.ApplyDescription(design) && design.Description == combined, "Reopening duplicated the generated description.");
+            design.Data = EquipmentEffects.Write(design.Data, new byte[0][]);
+            editor.SetDesign(design, catalog);
+            Need(editor.ApplyDescription(design) && !design.Description.Contains("力量加值") &&
+                design.Description.StartsWith(design.Story, StringComparison.Ordinal), "Removed effects left stale text or changed the story.");
+        }
+        string lore, notes;
+        ItemStoryText.Split("故事\r\n\r\nSTATISTICS:\r\nDamage: 1d6\r\nRequires:\r\n 6 Strength\r\n" +
+            "Combat abilities:\r\n– Returns to the wielder's hand when thrown", out lore, out notes);
+        Need(lore == "故事" && notes == "Combat abilities:\n– Returns to the wielder's hand when thrown",
+            "Template story extraction mixed up mechanics or removed supplemental text.");
+        ItemStoryText.Split("故事\n\n【物品數值】\n力量加值：+3\n【範本補充】\n投出後會飛回。\n【物品數值結束】", out lore, out notes);
+        Need(lore == "故事" && notes == "投出後會飛回。", "Cloning an existing design duplicated its generated text or lost its notes.");
+        ItemStoryText.Split("这使它拥有更佳的弹性。要使用这么强力的弓，需要18点的力量值。\n\n数据资料：\n重量：10",
+            out lore, out notes);
+        Need(lore == "这使它拥有更佳的弹性。" && notes.Length == 0, "A template-only strength requirement remained in the story.");
+    }
+
+    private static void CheckWeaponNumbers(ResourceCatalog catalog)
+    {
+        var bow = catalog.Find("BOW03");
+        var design = ItemDesign.FromItem("BGEE", bow);
+        design.ImportTemplateStory(bow.Description);
+        Need(!design.Story.Contains("武器特长类别：") && !design.Story.Contains("使用类别：") &&
+            !design.Story.Contains("Proficiency Type:"), "The original bow statistics are still in the story editor.");
+        using (var editor = new ItemDesignEditor())
+        {
+            editor.SetDesign(design, catalog);
+            var preview = Field<TextBox>(editor, "功能說明（自動）");
+            Need(preview.Text.Contains("武器特長類別：長弓") && preview.Text.Contains("使用類別：雙手") &&
+                preview.Text.Contains("使用條件：力量 "), "The bow preview did not read proficiency, handedness and the minimum.");
+            Field<NumericUpDown>(editor, "重量").Value = 9;
+            Field<NumericUpDown>(editor, "附魔等級").Value = 7;
+            Field<NumericUpDown>(editor, "命中加值").Value = -4;
+            Field<NumericUpDown>(editor, "固定傷害加值").Value = 6;
+            Need(preview.Text.Contains("重量：9") && preview.Text.Contains("附魔等級：7") &&
+                preview.Text.Contains("命中加值：-4") && preview.Text.Contains("固定傷害加值：+6") &&
+                ItemDesign.SameDescription(design.Description, design.Story + "\n\n" + preview.Text),
+                "Inline number edits did not immediately update the composed description.");
+        }
+    }
+
+    private static void Run(string root)
+    {
+        var catalog = ResourceCatalog.Open(root);
+        CheckOpcodeDescriptions(catalog);
+        var item = catalog.Find("SW1H01");
+        var design = ItemDesign.FromItem("BGEE", item);
+        var original = (byte[])design.Data.Clone();
+        var spell = catalog.Spells.First(s => ItemMagic.CanUse(s, true) && !String.IsNullOrWhiteSpace(s.Icon));
+        CheckDescription(catalog);
+        CheckWeaponNumbers(catalog);
+        int offset = item.Abilities.First(a => a.AttackType == 1 && a.UseLocation == 1).Offset;
+        byte[][] hits = EquipmentEffects.Read(original, offset), equipped = EquipmentEffects.Read(original);
+        using (var editor = new ItemDesignEditor())
+        {
+            int changed = 0;
+            editor.Changed += delegate { changed++; };
+            string lf = "需求：力量 11\n重量：10\n\n說明";
+            design.Description = lf;
+            editor.SetDesign(design, catalog);
+            editor.Commit();
+            var description = Field<TextBox>(editor, "自製物品敘述");
+            Need(description.Text == lf.Replace("\n",Environment.NewLine) && design.Description == lf &&
+                changed == 0 && original.SequenceEqual(design.Data), "Opening or accepting a design changed its original text/ITM.");
+            Field<TextBox>(editor, "自製物品名稱").Text = "測試劍";
+            description.Text = "測試敘述\r\n繼續";
+            Field<NumericUpDown>(editor, "價格").Value = 12345;
+            Field<NumericUpDown>(editor, "固定傷害加值").Value = 11;
+            var expected = (byte[])original.Clone();
+            ItemBytes.PutU32(expected, 0x34, 12345);
+            ItemBytes.PutU16(expected, offset + 0x1a, 11);
+            string effectsDescription = ItemDescriptionEffects.Format(design, catalog);
+            string expectedDescription = "測試敘述\n繼續" +
+                (effectsDescription.Length == 0 ? "" : "\n\n" + effectsDescription);
+            Need(changed >= 4 && design.Name == "測試劍" && design.Story == "測試敘述\n繼續" &&
+                ItemDesign.SameDescription(design.Story, description.Text) && design.Description == expectedDescription &&
+                expected.SequenceEqual(design.Data), "Inline fields changed unrelated data or lost edits.");
+            Field<NumericUpDown>(editor, "附魔特效傷害").Value = 12;
+            Need(WeaponDamage.Read(design.Data, offset).ExtraAmount == 12 &&
+                SameEffects(hits, EquipmentEffects.Read(design.Data, offset).Take(hits.Length)), "Fixed damage broke existing effects.");
+            Field<NumericUpDown>(editor, "附魔特效傷害").Value = 0;
+            Need(SameEffects(hits, EquipmentEffects.Read(design.Data, offset)), "Removing fixed damage touched other abilities.");
+            editor.SetDesign(null, catalog);
+            editor.Commit();
+        }
+
+        foreach (StrikeCastTarget target in Enum.GetValues(typeof(StrikeCastTarget)))
+        {
+            int level = target == StrikeCastTarget.HitPoint ? 0 : 12;
+            var record = StrikeSpell.Create(spell.Code, level, 36, target);
+            var cast = StrikeSpell.Read(record);
+            Need(String.Equals(cast.Resource,spell.Code,StringComparison.OrdinalIgnoreCase) && cast.Target == target && cast.Level == level && cast.Chance == 36,
+                "Strike spell target, level or chance changed.");
+        }
+        foreach (var template in WeaponStrikeEffects.Templates)
+        {
+            var applied = WeaponStrikeEffects.ReadEffect(template.CreateEffect(22, template.Duration));
+            Need(applied.Template == template && applied.Chance == 22 && applied.Duration == template.Duration, "Status effect preset mismatch.");
+        }
+
+        var blank = new byte[114];
+        Buffer.BlockCopy(original, 0, blank, 0, 8);
+        Buffer.BlockCopy(original, 0x3a, blank, 0x3a, 8);
+        var donor = new ItemDesign { Name = spell.Name, Data = blank };
+        ItemMagic.AddActive(donor, spell, 0, ItemMagic.Depletion.Keep);
+        var result = ItemActiveAbilities.Add(original, donor.Data, 0);
+        var ability = ItemActiveAbilities.Read(result).Last();
+        Need(SameEffects(ability.Effects, ItemActiveAbilities.Read(donor.Data)[0].Effects) &&
+            SameEffects(EquipmentEffects.Read(result), equipped) && SameEffects(EquipmentEffects.Read(result, offset), hits),
+            "Creating an item skill from a spell changed another effect.");
+        var withSkill=design.Copy();
+        withSkill.Data=result;
+        Need(ItemDescriptionEffects.Format(withSkill,catalog).Contains("【使用效果（第1項能力）】"),
+            "An advanced effect in an active ability was missing from the generated description.");
+        var donorItem = catalog.Items.First(i => i.Abilities.Any(a => a.UseLocation == 3 && a.AttackType == 3 && a.EffectCount > 0) &&
+            ItemActiveAbilities.Read(i.CopyData()).Any(a => a.IsDonor));
+        var itemAbility = ItemActiveAbilities.Read(donorItem.CopyData()).First(a => a.IsDonor);
+        result = ItemActiveAbilities.Replace(result, ability.Index, donorItem.CopyData(), itemAbility.Index);
+        Need(SameEffects(ItemActiveAbilities.Read(result).Last().Effects, itemAbility.Effects), "Donor item lost its effect chain.");
+        result = ItemActiveAbilities.SetActivation(result, ability.Index, 9, 1);
+        var limited = ItemActiveAbilities.Read(result).Last();
+        Need(limited.Charges == 9 && limited.Depletion == 1, "Active charges failed to round-trip.");
+        var removed = ItemActiveAbilities.Remove(result, ability.Index);
+        Need(ItemBytes.U16(removed, 0x68) == item.Abilities.Count &&
+            SameEffects(EquipmentEffects.Read(removed), equipped) && SameEffects(EquipmentEffects.Read(removed, offset), hits) &&
+            original.SequenceEqual(item.CopyData()), "Active skill removal changed existing ITM data.");
+        Console.WriteLine("{0} · {1} / {2} / {3} PASS", Path.GetFileName(root), item.Code, spell.Code, donorItem.Code);
+    }
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args.Length == 0) throw new ArgumentException("Pass the game installation folder(s).");
+        try
+        {
+            foreach (string root in args) Run(root);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.GetType().FullName + ": " + ex.Message);
+            Console.Error.WriteLine(ex.StackTrace);
+            return 1;
+        }
+    }
+}

@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace ThreeRealms
+{
+    public sealed class InventoryView : UserControl
+    {
+        const string CustomCategory="自製物品";
+        readonly BagActorSelector members = new BagActorSelector("背包角色");
+        readonly ComboBox category=BagLayout.Choices("加入物品類別"), choices=BagLayout.Choices("要加入背包的物品");
+        readonly TextBox search=new TextBox {Dock=DockStyle.Fill,AccessibleName="搜尋加入物品的名稱或代碼"};
+        readonly NumericUpDown quantity=BagLayout.Number("加入背包的數量",1,65535);
+        readonly Label capacity=ReferenceUi.Caption(""), notice=ReferenceUi.Caption(""), reason=ReferenceUi.Caption("");
+        readonly LinkLabel openDesign=new LinkLabel {Text="前往物品設計",Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopLeft,
+            LinkColor=ReferenceUi.Muted,Visible=false};
+        readonly DataGridView grid=BagLayout.Grid("目前背包",new[]{"位置","物品","代碼","數量","使用次數"},new[]{20,39,18,9,14});
+        readonly Button equipment, remove, add;
+        readonly ToolTip hints=new ToolTip();
+        readonly ContextMenuStrip gridMenu=new ContextMenuStrip();
+        readonly ToolStripMenuItem showEmpty=new ToolStripMenuItem("顯示空欄") {CheckOnClick=true};
+        List<ItemInfo> addable=new List<ItemInfo>();
+        ItemDesign[] designs=new ItemDesign[0];
+        string designGame;
+        ResourceCatalog catalog;
+        Actor actor;
+        Inventory inventory;
+        bool binding;
+        public event EventHandler Changed;
+        internal event Action<string> CustomDesignRequested;
+
+        public InventoryView()
+        {
+            Dock=DockStyle.Fill; BackColor=Color.White;
+            var body=ReferenceUi.Table(2);
+            body.Padding=new Padding(16,12,16,12);
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,66)); body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,34));
+            body.RowStyles.Add(new RowStyle(SizeType.Absolute,39)); body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            body.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
+            var top=ReferenceUi.Table(5);
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,92)); top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,221));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));
+            top.Controls.Add(ReferenceUi.Caption("隊伍成員"),0,0); top.Controls.Add(members.Control,1,0);
+            top.Controls.Add(capacity,2,0);
+            equipment=BagLayout.ActionButton("裝備欄位…",ShowEquipment); remove=BagLayout.ActionButton("刪除物品…",RemoveSelected);
+            top.Controls.Add(equipment,3,0); top.Controls.Add(remove,4,0);
+            body.Controls.Add(top,0,0); body.SetColumnSpan(top,2);
+            body.Controls.Add(grid,0,1); reason.ForeColor=ReferenceUi.Muted; reason.AutoEllipsis=true;
+            body.Controls.Add(reason,0,2);
+
+            var side=ReferenceUi.Table();
+            var sideScroll=new Panel { Dock=DockStyle.Fill, Margin=new Padding(13,3,3,3), BackColor=ReferenceUi.Paper,
+                AutoScroll=true, AutoScrollMinSize=new Size(0,360) };
+            side.Dock=DockStyle.Top; side.Height=360; side.Padding=new Padding(14,8,14,8); side.BackColor=ReferenceUi.Paper;
+            foreach (int h in new[]{37,25,34,25,34,25,37,42,59,26}) side.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+            side.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var heading=ReferenceUi.Caption("加入物品"); heading.Font=new Font("Microsoft JhengHei UI",12,FontStyle.Bold);
+            side.Controls.Add(heading,0,0); side.Controls.Add(ReferenceUi.Caption("類別"),0,1); side.Controls.Add(category,0,2);
+            side.Controls.Add(ReferenceUi.Caption("搜尋名稱或代碼"),0,3); side.Controls.Add(search,0,4);
+            side.Controls.Add(ReferenceUi.Caption("物品"),0,5); side.Controls.Add(choices,0,6); choices.MaxDropDownItems=14;
+            var insert=ReferenceUi.Table(3); insert.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,51));
+            insert.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); insert.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));
+            insert.Controls.Add(ReferenceUi.Caption("數量"),0,0); insert.Controls.Add(quantity,1,0);
+            add=BagLayout.ActionButton("加入背包",AddSelected,true); insert.Controls.Add(add,2,0); side.Controls.Add(insert,0,7);
+            notice.ForeColor=ReferenceUi.Muted; notice.TextAlign=ContentAlignment.TopLeft; notice.Padding=new Padding(0,5,0,0);
+            side.Controls.Add(notice,0,8); side.Controls.Add(openDesign,0,9); sideScroll.Controls.Add(side);
+            body.Controls.Add(sideScroll,1,1); body.SetRowSpan(sideScroll,2); Controls.Add(body);
+
+            gridMenu.Items.Add(showEmpty); grid.ContextMenuStrip=gridMenu;
+            hints.SetToolTip(grid,"以滑鼠右鍵切換是否顯示空欄。");
+            showEmpty.CheckedChanged+=delegate { RefreshContents(); };
+            grid.CurrentCellChanged+=delegate { if(!binding) UpdateControls(); };
+            category.SelectedIndexChanged+=delegate
+            {
+                if(binding)return;
+                if((category.SelectedItem as string)==CustomCategory && search.TextLength!=0)search.Clear();
+                else FilterChoices();
+            };
+            search.TextChanged+=delegate { if(!binding) FilterChoices(); };
+            choices.SelectedIndexChanged+=delegate { if(!binding) {quantity.Value=1; UpdateControls();} };
+            openDesign.LinkClicked+=delegate {
+                var selected=choices.SelectedItem as CustomChoice;
+                if(selected!=null && CustomDesignRequested!=null)CustomDesignRequested(selected.Design.Code);
+            };
+            UpdateCategories(true);
+            RefreshContents();
+        }
+
+        internal void BindActorSelector(ComboBox source) { members.Bind(source); }
+        internal void SetCustomDesigns(string gameId,IEnumerable<ItemDesign> saved)
+        {
+            bool gameChanged=!String.Equals(designGame,gameId,StringComparison.OrdinalIgnoreCase);
+            designGame=gameId;
+            designs=saved.Where(d=>String.Equals(d.Game,gameId,StringComparison.OrdinalIgnoreCase))
+                .OrderBy(d=>d.Name,StringComparer.CurrentCultureIgnoreCase).ThenBy(d=>d.Code,StringComparer.OrdinalIgnoreCase).ToArray();
+            if(gameChanged) UpdateCategories(true);
+            if(gameChanged || (category.SelectedItem as string)==CustomCategory)FilterChoices();
+        }
+        public void SetContext(SaveData save,Actor member,ResourceCatalog resources)
+        {
+            actor=member; members.Refresh();
+            if (!ReferenceEquals(catalog,resources))
+            {
+                catalog=resources;
+                addable=catalog==null ? new List<ItemInfo>() : catalog.Items.Where(Inventory.CanAdd)
+                    .OrderBy(i=>i.Name,StringComparer.CurrentCultureIgnoreCase).ThenBy(i=>i.Code,StringComparer.OrdinalIgnoreCase).ToList();
+                UpdateCategories(false);
+                FilterChoices();
+            }
+            RefreshContents();
+        }
+
+        void UpdateCategories(bool reset)
+        {
+            string selected=reset ? "全部" : category.SelectedItem as string;
+            binding=true;
+            try
+            {
+                category.Items.Clear();
+                category.Items.Add("全部");
+                category.Items.Add(CustomCategory);
+                category.Items.AddRange(addable.Select(i=>i.Category).Where(s=>!string.IsNullOrEmpty(s))
+                    .Distinct().OrderBy(s=>s).Cast<object>().ToArray());
+                category.SelectedItem=selected!=null && category.Items.Contains(selected) ? selected : "全部";
+                if(reset) {search.Clear(); quantity.Value=1;}
+            }
+            finally {binding=false;}
+        }
+
+        sealed class CustomChoice
+        {
+            internal readonly ItemDesign Design;
+            internal readonly ItemInfo Item;
+            internal readonly string Notice;
+            readonly string status;
+
+            internal CustomChoice(ItemDesign design,ResourceCatalog catalog)
+            {
+                Design=design;
+                var installed=catalog==null ? null : catalog.Find(design.Code);
+                if(catalog==null)
+                {
+                    status="圖鑑未載入"; Notice="載入遊戲圖鑑後即可確認是否已套用。";
+                }
+                else if(installed==null)
+                {
+                    status="待套用"; Notice="請到「物品設計」按「套用到遊戲」。";
+                }
+                else if(!Inventory.CanAdd(installed) &&
+                    (design.NeedsBackpackFlag || Inventory.CanAdd(design.Inspect())))
+                {
+                    status="需重新套用"; Notice="此物品沿用了舊範本的攜帶限制。請到「物品設計」重新套用。";
+                }
+                else if(!Inventory.CanAdd(installed))
+                {
+                    status="不可加入"; Notice="此物品無法放入一般背包。";
+                }
+                else if(!design.MatchesInstalled(installed))
+                {
+                    status="新版待套用"; Notice="遊戲目前使用舊版。請到「物品設計」套用最新版。";
+                }
+                else Item=installed;
+            }
+
+            public override string ToString() { return (status==null ? "" : "【"+status+"】")+Design; }
+        }
+
+        static string ChoiceCode(object choice)
+        {
+            var custom=choice as CustomChoice;
+            var item=choice as ItemInfo;
+            return custom!=null ? custom.Design.Code : item==null ? null : item.Code;
+        }
+
+        ItemInfo SelectedAddable()
+        {
+            var custom=choices.SelectedItem as CustomChoice;
+            return custom!=null ? custom.Item : choices.SelectedItem as ItemInfo;
+        }
+
+        void FilterChoices()
+        {
+            string previous=ChoiceCode(choices.SelectedItem);
+            string group=category.SelectedIndex<1 ? null : category.SelectedItem as string;
+            string query=search.Text.Trim();
+            binding=true; choices.BeginUpdate();
+            try
+            {
+                choices.Items.Clear();
+                Func<string,string,bool> matches=(name,code)=>query.Length==0 ||
+                    name.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0 ||
+                    code.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0;
+                object[] rows=group==CustomCategory
+                    ? designs.Where(d=>matches(d.Name,d.Code)).Select(d=>new CustomChoice(d,catalog)).Cast<object>().ToArray()
+                    : addable.Where(i=>(group==null || i.Category==group) && matches(i.Name,i.Code)).Cast<object>().ToArray();
+                choices.Items.AddRange(rows);
+                if(rows.Length>0)choices.SelectedItem=rows.FirstOrDefault(i=>String.Equals(previous,ChoiceCode(i),StringComparison.OrdinalIgnoreCase)) ?? rows[0];
+                if(!String.Equals(previous,ChoiceCode(choices.SelectedItem),StringComparison.OrdinalIgnoreCase))quantity.Value=1;
+            }
+            finally { choices.EndUpdate(); binding=false; }
+            UpdateControls();
+        }
+        void RefreshContents()
+        {
+            var previous=Selected();
+            int slot=previous==null || previous.Slots.Count==0 ? -1 : previous.Slots[0];
+            binding=true; inventory=null;
+            try
+            {
+                grid.Rows.Clear();
+                if(actor==null) {capacity.Text="請先開啟存檔。"; return;}
+                inventory=new Inventory(actor.Creature);
+                capacity.Text="  可用背包格 "+inventory.FreeSpaces;
+                foreach (var e in inventory.Entries)
+                {
+                    var item=Find(e); bool stack=item!=null && item.StackLimit>1;
+                    string position=e.Slots.Count==0 ? "未指派" : string.Join("、",e.Slots.Select(inventory.SlotName));
+                    string uses=stack || (e.Charge1==0 && e.Charge2==0 && e.Charge3==0) ? "—" :
+                        string.Join(" / ",new[]{e.Charge1,e.Charge2,e.Charge3});
+                    int row=grid.Rows.Add(position,item==null ? e.Code : item.Name,e.Code,stack ? e.Charge1.ToString() : item==null ? "—" : "1",uses);
+                    grid.Rows[row].Tag=e;
+                    if(slot>=0 && e.Slots.Contains(slot)) grid.CurrentCell=grid.Rows[row].Cells[1];
+                }
+                if(showEmpty.Checked)
+                    for(int i=0;i<inventory.Slots.Length;i++)
+                        if(inventory.Slots[i]==65535) grid.Rows.Add(inventory.SlotName(i),"（空）","","","");
+            }
+            catch(InvalidDataException ex){inventory=null; capacity.Text=ex.Message;}
+            finally {binding=false;UpdateControls();}
+        }
+        InventoryEntry Selected() { return grid.CurrentRow==null ? null : grid.CurrentRow.Tag as InventoryEntry; }
+        ItemInfo Find(InventoryEntry e){ return catalog==null || e==null ? null : catalog.Find(e.Code); }
+        void UpdateControls()
+        {
+            ItemInfo choice=SelectedAddable();
+            var custom=choices.SelectedItem as CustomChoice;
+            bool customCategory=(category.SelectedItem as string)==CustomCategory;
+            category.Enabled=catalog!=null || !String.IsNullOrEmpty(designGame);
+            search.Enabled=catalog!=null || customCategory;
+            choices.Enabled=choices.Items.Count>0;
+            openDesign.Visible=custom!=null && custom.Item==null && CustomDesignRequested!=null;
+            int max=inventory.MaximumAdd(choice);
+            add.Enabled=max>0; quantity.Maximum=Math.Max(1,max); quantity.Enabled=max>1;
+            equipment.Enabled=inventory!=null;
+            notice.Text=custom!=null && custom.Notice!=null ? custom.Notice :
+                customCategory && designs.Length==0 ? "這款遊戲尚無已儲存的自製物品。" :
+                catalog==null ? "載入遊戲圖鑑後即可選擇物品。" :
+                actor==null ? "請先開啟存檔並選擇隊伍成員。" : choice==null ? "沒有符合條件的物品。" :
+                max==0 ? "此角色的背包沒有足夠空間。" :
+                choice.StackLimit>1 ? "每格最多 "+choice.StackLimit+" 件。優先補滿相同的堆疊，其餘放入空格。按「儲存存檔」寫入。" :
+                "每件物品占一格一般背包。加入後請按「儲存存檔」。";
+            hints.SetToolTip(choices,choices.SelectedItem==null ? "" : choices.SelectedItem.ToString());
+            var e=Selected();
+            string block=inventory==null ? "開啟存檔後，可刪除一般背包物品。" : e==null ? "請從左側選取要刪除的背包物品。" :
+                Inventory.RemovalBlock(e,Find(e));
+            remove.Enabled=block==null;
+            reason.Text=block ?? "刪除所選物品後，按「儲存存檔」寫入並建立備份。";
+            hints.SetToolTip(reason,reason.Text);
+        }
+        void ShowEquipment()
+        {
+            if(inventory==null) return;
+            using(var dialog=new Form {Text=members.Control.Text+"的裝備欄位",Font=Font,AutoScaleMode=AutoScaleMode.Font,
+                ClientSize=new Size(590,385),MinimumSize=new Size(480,350),StartPosition=FormStartPosition.CenterParent,
+                MinimizeBox=false,ShowInTaskbar=false})
+            {
+                var layout=ReferenceUi.Table();layout.Padding=new Padding(12);
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
+                var note=ReferenceUi.Caption("以下為目前存檔的裝備、彈藥與快捷欄狀態。");note.ForeColor=ReferenceUi.Muted;
+                layout.Controls.Add(note,0,0);
+                var wear=BagLayout.Grid("裝備欄位",new[]{"欄位","已配戴物品","代碼"},new[]{33,47,20});
+                for(int s=0;s<inventory.Slots.Length;s++)
+                {
+                    if(Inventory.IsBackpack(s))continue;
+                    var e=inventory.Slots[s]==65535 ? null : inventory.Entries[inventory.Slots[s]];
+                    var info=Find(e);
+                    wear.Rows.Add(inventory.SlotName(s),e==null ? "未配戴" : info==null ? e.Code : info.Name,e==null ? "" : e.Code);
+                }
+                wear.ClearSelection();layout.Controls.Add(wear,0,1);
+                var close=new Button {Text="關閉",DialogResult=DialogResult.OK,Anchor=AnchorStyles.Right,Width=110};
+                layout.Controls.Add(close,0,2); dialog.AcceptButton=dialog.CancelButton=close; dialog.Controls.Add(layout);
+                dialog.ShowDialog(this);
+            }
+        }
+        void AddSelected()
+        {
+            var item=SelectedAddable();
+            if(inventory!=null && item!=null) Apply(delegate {return inventory.Add(item,(int)quantity.Value);});
+        }
+        void RemoveSelected()
+        {
+            var e=Selected(); var item=Find(e);
+            if(inventory==null || e==null || !remove.Enabled || item==null) return;
+            int available=item.StackLimit>1 ? Math.Max(1,e.Charge1) : 1;
+            using(var dialog=new Form { Text="刪除背包物品",ClientSize=new Size(538,available>1 ? 180 : 144),
+                Font=Font,BackColor=ReferenceUi.Paper,AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,
+                StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false })
+            {
+                var body=ReferenceUi.Table(2);body.Padding=new Padding(12);
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+                body.RowStyles.Add(new RowStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.Absolute,available>1 ? 36 : 0));
+                body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));body.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
+                var summary=ReferenceUi.Caption(members.Control.Text+"　"+inventory.SlotName(e.Slots[0])+Environment.NewLine+"「"+item.Name+"」["+item.Code+"]");
+                body.Controls.Add(summary,0,0);body.SetColumnSpan(summary,2);
+                var amount=BagLayout.Number("刪除數量",1,available);
+                if(available>1){ body.Controls.Add(ReferenceUi.Caption("刪除數量"),0,1);body.Controls.Add(amount,1,1); }
+                var note=ReferenceUi.Caption((available>1 ? "這一格共有 "+available+" 件。" : "")+"按「儲存存檔」時會備份並寫入。");
+                note.ForeColor=ReferenceUi.Muted;body.Controls.Add(note,0,2);body.SetColumnSpan(note,2);
+                var buttons=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
+                var confirm=new Button {Text="刪除",DialogResult=DialogResult.OK,Width=100,Height=29};
+                var cancel=new Button {Text="取消",DialogResult=DialogResult.Cancel,Width=100,Height=29};
+                buttons.Controls.Add(confirm);buttons.Controls.Add(cancel);body.Controls.Add(buttons,0,3);body.SetColumnSpan(buttons,2);
+                dialog.CancelButton=cancel;dialog.Controls.Add(body);dialog.ActiveControl=cancel;
+                if(dialog.ShowDialog(this)==DialogResult.OK)
+                    Apply(delegate {return inventory.Remove(e.Index,item,available==1 ? 1 : (int)amount.Value);});
+                if(available==1) amount.Dispose();
+            }
+        }
+        void Apply(Func<byte[]> change)
+        {
+            try
+            {
+                if(inventory==null || !inventory.IsCurrent(actor.Creature))
+                {
+                    RefreshContents();throw new InvalidOperationException("角色資料已更新，請重新選取物品。");
+                }
+                actor.Creature=change();RefreshContents();if(Changed!=null)Changed(this,EventArgs.Empty);
+            }
+            catch(Exception ex)
+            {
+                if(!(ex is InvalidDataException || ex is InvalidOperationException || ex is ArgumentException || ex is OverflowException))throw;
+                MessageBox.Show(this,ex.Message,"角色背包",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            }
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if(disposing){hints.Dispose();gridMenu.Dispose();}
+            base.Dispose(disposing);
+        }
+    }
+}

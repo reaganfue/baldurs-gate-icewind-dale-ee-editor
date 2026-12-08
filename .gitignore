@@ -1,0 +1,11 @@
+/使用設定.xml
+/物品設計/
+/備份/
+/柏德之門與冰風之谷修改器.exe
+/bin/
+/obj/
+*.user
+*.suo
+*.gam
+*.sav
+*.cloud

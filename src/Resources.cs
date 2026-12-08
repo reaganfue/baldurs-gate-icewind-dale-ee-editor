@@ -1,0 +1,601 @@
+﻿using System;
+using System.IO;
+using System.Text;
+using System.Linq;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+
+namespace ThreeRealms
+{
+    public sealed class ResourceCatalog
+    {
+        private const ushort ItemResourceType = 0x03ed, SpellResourceType = 0x03ee;
+        private const uint ResourceIndexMask = 0x3fff;
+        private const int MaxItemBytes = 16 * 1024 * 1024;
+        private readonly DialogTable dialog,gameDialog;
+        private readonly Dictionary<string, ItemInfo> items = new Dictionary<string, ItemInfo>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, SpellInfo> spells = new Dictionary<string, SpellInfo>(StringComparer.OrdinalIgnoreCase);
+        public List<SpellInfo> Spells { get; private set; }
+        public string Root { get; private set; }
+        public string Language { get; private set; }
+        public string CustomDialogPath { get; private set; }
+        public List<ItemInfo> Items { get; private set; }
+        public List<string> Warnings { get; private set; }
+        public static ResourceCatalog Open(string install) { return new ResourceCatalog(install, null); }
+        public static ResourceCatalog Open(string install,string language) { return new ResourceCatalog(install,language); }
+        public string GetText(int strRef) { return dialog.GetText(strRef); }
+        public static string[] Languages(string root)
+        {
+            if(GameProfile.IsSteamDownload(root))return new string[0];
+            string langs = Path.Combine(root,"lang");
+            return !Directory.Exists(langs) ? new string[0] : Directory.GetDirectories(langs).Where(path =>
+                File.Exists(Path.Combine(path,"dialog.tlk"))).Select(Path.GetFileName)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        // Steam may service an installation during catalog discovery. Never deny it access.
+        internal static FileStream OpenForRead(string path)
+        {
+            return new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        }
+        internal static byte[] ReadFile(string path,int limit)
+        {
+            using(var file=OpenForRead(path))
+            using(var reader=new BinaryReader(file))
+            {
+                if(file.Length>limit)throw new InvalidDataException("資源檔案過大。");
+                long expected=file.Length;
+                byte[] data=reader.ReadBytes((int)expected);
+                if(data.Length!=expected || file.Length!=expected)throw new IOException("遊戲資源正在更新。");
+                return data;
+            }
+        }
+        internal static string HomeRoot(string root)
+        {
+            var profile=GameProfile.All.FirstOrDefault(p=>p.IsValidInstall(root));
+            if(profile==null)return null;
+            string home=Path.GetDirectoryName(profile.DefaultLocalSaveRoot(root,null));
+            return profile.IsKnownOtherRoot(home) ? null : home;
+        }
+        internal static bool HomeOverridesText(string root,string language)
+        {
+            string home=HomeRoot(root);
+            return home!=null && File.Exists(Path.Combine(home,"lang",language,"dialog.tlk"));
+        }
+        public ResourceCatalog(string root,string requestedLanguage) : this(root,requestedLanguage,null) {}
+
+        public ResourceCatalog(string root,string requestedLanguage,string customDialogPath)
+        {
+            Root = Path.GetFullPath(root);
+            if(GameProfile.IsSteamDownload(Root))throw new InvalidDataException("Steam 下載暫存資料夾仍可能變動，請選擇遊戲正式安裝目錄。");
+            if (!String.IsNullOrWhiteSpace(customDialogPath))
+            {
+                CustomDialogPath=Path.GetFullPath(customDialogPath);
+                if(GameProfile.IsSteamDownload(CustomDialogPath))throw new InvalidDataException("請選擇已完成下載的遊戲文字表。");
+            }
+            var available = Languages(Root);
+            Language = (requestedLanguage == null ? new[] {"zh_TW","zh_HK","zh_CN","en_US"}.Concat(available) :
+                new[] {requestedLanguage}).FirstOrDefault(x => available.Contains(x, StringComparer.OrdinalIgnoreCase));
+            if (Language == null) throw new InvalidDataException("找不到加強版的 lang 語系資料夾與 dialog.tlk。");
+            Warnings = new List<string>();
+            var containers = new List<PackedDlc>();
+            try
+            {
+                string home=HomeRoot(Root);
+                foreach (string file in PackedDlc.Find(Root,home))
+                {
+                    try
+                    {
+                        var dlc=new PackedDlc(file);
+                        if(dlc.Contains("mod.key")) containers.Add(dlc);
+                        else dlc.Dispose();
+                    }
+                    catch(Exception ex) { if(!IsResourceReadError(ex))throw;Warnings.Add(Path.GetFileName(file)+"："+ex.Message); }
+                }
+                string translation="lang/"+Language+"/dialog.tlk";
+                var textPack=containers.LastOrDefault(c=>c.Contains(translation));
+                gameDialog=home!=null && File.Exists(Path.Combine(home,translation)) ? new DialogTable(Path.Combine(home,translation)) :
+                    textPack==null ? new DialogTable(Path.Combine(Root,translation)) :
+                    new DialogTable(textPack.Read(translation,256*1024*1024));
+                dialog=CustomDialogPath==null ? gameDialog : new DialogTable(CustomDialogPath,gameDialog);
+                using (var key=OpenForRead(Path.Combine(Root,"chitin.key")))
+                    LoadArchivedResources(key,OpenLocalBif,Root,Warnings);
+                foreach(var dlc in containers)
+                {
+                    using(var key=new MemoryStream(dlc.Read("mod.key",64*1024*1024)))
+                        LoadArchivedResources(key,dlc.OpenBif,dlc.FileName,Warnings);
+                }
+                LoadLoose(Path.Combine(Root,"override"));
+                LoadLoose(Path.Combine(Root,"lang",Language,"override"));
+                foreach(var dlc in containers)
+                {
+                    foreach(string folder in new[]{"override/","lang/"+Language+"/override/"})
+                    foreach(string name in dlc.FilesUnder(folder))
+                    {
+                        string ext=Path.GetExtension(name);
+                        if(!ext.Equals(".itm",StringComparison.OrdinalIgnoreCase)&&!ext.Equals(".spl",StringComparison.OrdinalIgnoreCase))continue;
+                        LoadLooseEntry(Path.GetFileNameWithoutExtension(name).ToUpperInvariant(),ext,dlc.FileName+"/"+name,()=>dlc.Read(name,MaxItemBytes));
+                    }
+                }
+                if(home!=null)
+                {
+                    LoadLoose(Path.Combine(home,"override"));
+                    LoadLoose(Path.Combine(home,"lang",Language,"override"));
+                }
+            }
+            finally {foreach(var pack in containers)pack.Dispose();}
+            Spells = spells.Values.OrderBy(v => v.Code, StringComparer.OrdinalIgnoreCase).ToList();
+            Items = items.Values.OrderBy(v => v.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        // Generated ITMs reference strings allocated during installation in the actual
+        // locale TLK. A display-only translation file may reuse that index or predate it.
+        private DialogTable ItemDialog(string code)
+        {
+            if(CustomDialogPath==null || code.Length!=8 || !code.StartsWith("Z7",StringComparison.OrdinalIgnoreCase) ||
+                !code.Skip(2).All(Uri.IsHexDigit))return dialog;
+            bool generated=File.Exists(Path.Combine(Root,"TR"+code,"editor.owner")) ||
+                File.Exists(Path.Combine(Root,"ThreeRealms-ItemBackups",code,"sha256.txt"));
+            return generated ? gameDialog : dialog;
+        }
+        public ItemInfo Find(string code) { ItemInfo value; return code != null && items.TryGetValue(code,out value) ? value : null; }
+        private void LoadLoose(string folder)
+        {
+            if (!Directory.Exists(folder)) return;
+            foreach (string path in Directory.EnumerateFiles(folder))
+            {
+                string ext=Path.GetExtension(path);
+                bool spell=ext.Equals(".spl",StringComparison.OrdinalIgnoreCase);
+                if(!spell && !ext.Equals(".itm",StringComparison.OrdinalIgnoreCase)) continue;
+                LoadLooseEntry(Path.GetFileNameWithoutExtension(path).ToUpperInvariant(),ext,path,delegate {
+                    return ReadFile(path,MaxItemBytes);
+                });
+            }
+        }
+        private void LoadLooseEntry(string code,string ext,string path,Func<byte[]> read)
+        {
+            if (code.Length>8 || code.Length==0 || code.Any(c=>c>127)) return;
+            bool spell=ext.Equals(".spl",StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                if(spell) spells[code]=new SpellInfo(code,read(),dialog);
+                else items[code]=new ItemInfo(code,read(),path,true,ItemDialog(code));
+            }
+            catch(Exception ex)
+            {
+                if (!IsResourceReadError(ex)) throw;
+                if(spell) spells.Remove(code); else items.Remove(code);
+                Warnings.Add(code+"："+ex.Message);
+            }
+        }
+        private Stream OpenLocalBif(string name)
+        {
+            string path=Path.GetFullPath(Path.Combine(Root,name));
+            string prefix=Root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar;
+            if(!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("封存檔路徑超出遊戲資料夾。");
+            return OpenForRead(path);
+        }
+        private static uint ArchiveKey(ushort type, uint index) { return ((uint)type << 16) | index; }
+        private void LoadArchivedResources(Stream keyStream,Func<string,Stream> openBif,string container,List<string> warnings)
+        {
+            using (var key = new BinaryReader(keyStream, Encoding.ASCII))
+            {
+                CheckHeader(key, "KEY V1  ");
+                uint archiveCount = key.ReadUInt32();
+                uint resourceCount = key.ReadUInt32();
+                uint archiveTable = key.ReadUInt32();
+                uint resourceTable = key.ReadUInt32();
+                CheckRange(key.BaseStream, archiveTable, archiveCount * 12L);
+                CheckRange(key.BaseStream, resourceTable, resourceCount * 14L);
+
+                var groupedResources = new Dictionary<uint, List<KeyResource>>();
+                key.BaseStream.Position = resourceTable;
+                for (uint i = 0; i < resourceCount; i++)
+                {
+                    string resRef = ReadIdentifier(key.ReadBytes(8));
+                    ushort type = key.ReadUInt16();
+                    uint locator = key.ReadUInt32();
+                    if ((type != ItemResourceType && type != SpellResourceType) || resRef.Length == 0)
+                        continue;
+                    uint archive = locator >> 20;
+                    if (archive >= archiveCount)
+                    {
+                        warnings.Add(resRef + " 的 BIF 編號超出 chitin.key 範圍。");
+                        continue;
+                    }
+
+                    List<KeyResource> refs;
+                    if (!groupedResources.TryGetValue(archive, out refs))
+                    {
+                        refs = new List<KeyResource>();
+                        groupedResources.Add(archive, refs);
+                    }
+                    refs.Add(new KeyResource { Name = resRef, Index = locator & ResourceIndexMask, Type = type });
+                }
+
+                foreach (var group in groupedResources.OrderBy(row => row.Key))
+                {
+                    string name = "BIF " + group.Key.ToString(CultureInfo.InvariantCulture);
+                    try
+                    {
+                        key.BaseStream.Position = archiveTable + group.Key * 12L + 4;
+                        uint namePosition = key.ReadUInt32();
+                        ushort nameSize = key.ReadUInt16();
+                        CheckRange(key.BaseStream, namePosition, nameSize);
+                        key.BaseStream.Position = namePosition;
+                        name = ReadIdentifier(key.ReadBytes(nameSize));
+                        using (var source=openBif(name)) LoadArchive(source,Path.Combine(container,name),group.Value,warnings);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!IsResourceReadError(ex))
+                            throw;
+                        warnings.Add(name + "：" + ex.Message);
+                    }
+                }
+            }
+        }
+
+        private void LoadArchive(Stream source,string archivePath, List<KeyResource> wanted, List<string> warnings)
+        {
+            using (var bif = new BinaryReader(source, Encoding.ASCII))
+            {
+                CheckHeader(bif, "BIFFV1  ");
+                uint count = bif.ReadUInt32();
+                bif.ReadUInt32(); // Tile resources are stored in a separate table.
+                uint table = bif.ReadUInt32();
+                CheckRange(bif.BaseStream, table, count * 16L);
+                bif.BaseStream.Position = table;
+
+                var entries = new Dictionary<uint, ArchiveResource>();
+                for (uint i = 0; i < count; i++)
+                {
+                    uint index = bif.ReadUInt32() & ResourceIndexMask;
+                    uint position = bif.ReadUInt32();
+                    uint size = bif.ReadUInt32();
+                    ushort type = bif.ReadUInt16();
+                    bif.ReadUInt16();
+                    if (type == ItemResourceType || type == SpellResourceType)
+                        entries[ArchiveKey(type, index)] = new ArchiveResource { Position = position, Size = size };
+                }
+
+                foreach (var resource in wanted)
+                {
+                    try
+                    {
+                        ArchiveResource entry;
+                        if (!entries.TryGetValue(ArchiveKey(resource.Type, resource.Index), out entry))
+                            throw new InvalidDataException("找不到索引記錄。");
+                        CheckRange(bif.BaseStream, entry.Position, entry.Size);
+                        bif.BaseStream.Position = entry.Position;
+                        if (entry.Size > MaxItemBytes)
+                            throw new InvalidDataException("物品定義檔案過大。");
+                        byte[] data=bif.ReadBytes((int)entry.Size);
+                        if(resource.Type==SpellResourceType) spells[resource.Name]=new SpellInfo(resource.Name,data,dialog);
+                        else items[resource.Name] = new ItemInfo(resource.Name, data, archivePath, false, ItemDialog(resource.Name));
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!IsResourceReadError(ex))
+                            throw;
+                        if(resource.Type==SpellResourceType)spells.Remove(resource.Name); else items.Remove(resource.Name);
+                        warnings.Add(resource.Name + "：" + ex.Message);
+                    }
+                }
+            }
+        }
+
+        private static bool IsResourceReadError(Exception ex)
+        {
+            return ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
+                ex is ArgumentException || ex is NotSupportedException;
+        }
+
+        private static void CheckHeader(BinaryReader reader, string expected)
+        {
+            if (Encoding.ASCII.GetString(reader.ReadBytes(8)) != expected)
+                throw new InvalidDataException("不支援的遊戲檔案格式，需要 " + expected.TrimEnd() + "。");
+        }
+
+        private static void CheckRange(Stream stream, long offset, long size)
+        {
+            if (offset < 0 || size < 0 || offset > stream.Length - size)
+                throw new InvalidDataException("遊戲資料的偏移或長度超出檔案範圍。");
+        }
+
+        private static string ReadIdentifier(byte[] data)
+        {
+            int length = Array.IndexOf(data, (byte)0);
+            return Encoding.ASCII.GetString(data, 0, length < 0 ? data.Length : length).Trim();
+        }
+
+        private struct KeyResource
+        {
+            public string Name;
+            public uint Index;
+            public ushort Type;
+        }
+
+        private struct ArchiveResource { public uint Position, Size; }
+    }
+    internal sealed class DialogTable
+    {
+        private const int EntrySize = 26;
+        private static readonly Encoding TextEncoding = new UTF8Encoding(false, true);
+        private readonly byte[] data;
+        private readonly uint stringCount;
+        private readonly uint stringTable;
+
+        readonly DialogTable fallback;
+        public DialogTable(string path) : this(ResourceCatalog.ReadFile(path,256*1024*1024)) {}
+        public DialogTable(string path,DialogTable original) : this(path) {fallback=original;}
+        public DialogTable(byte[] bytes)
+        {
+            data = bytes;
+            if (data.Length < 18 || Encoding.ASCII.GetString(data, 0, 8) != "TLK V1  ")
+                throw new InvalidDataException("不支援的 dialog.tlk 格式。");
+            stringCount = BitConverter.ToUInt32(data, 10);
+            stringTable = BitConverter.ToUInt32(data, 14);
+            if (18 + stringCount * (long)EntrySize > stringTable || stringTable > data.Length)
+                throw new InvalidDataException("dialog.tlk 的文字索引超出檔案範圍。");
+        }
+
+        public string GetText(int strRef)
+        {
+            string text;
+            return TryGetText(strRef, out text) ? text : fallback==null ? "" : fallback.GetText(strRef);
+        }
+
+        internal bool TryGetText(int strRef, out string text)
+        {
+            text = "";
+            if (strRef < 0 || strRef >= stringCount)
+                return false;
+            int entry = 18 + strRef * EntrySize;
+            if ((BitConverter.ToUInt16(data, entry) & 1) == 0)
+                return false;
+            long start = stringTable + (long)BitConverter.ToUInt32(data, entry + 18);
+            uint count = BitConverter.ToUInt32(data, entry + 22);
+            if (start + count > data.Length)
+                return false;
+            text = TextEncoding.GetString(data, (int)start, (int)count).TrimEnd('\0');
+            return true;
+        }
+    }
+
+    public sealed class SpellInfo
+    {
+        public readonly string Code, Name, Description, Icon;
+        public readonly bool HasDisplayName, HasAbilities;
+        public readonly byte Target;
+        public readonly int Level, Range;
+        public override string ToString() { return Name+"  ["+Code+"]"; }
+
+        internal SpellInfo(string code, byte[] data, DialogTable dialog)
+        {
+            if (data.Length<114 || Encoding.ASCII.GetString(data,0,8)!="SPL V1  ") throw new InvalidDataException("不支援的法術格式。");
+            Code=code;
+            Name=dialog.GetText(BitConverter.ToInt32(data,8)).Trim();
+            HasDisplayName=Name.Length!=0;
+            if(!HasDisplayName) Name=code;
+            Description=dialog.GetText(BitConverter.ToInt32(data,0x50));
+            Level=BitConverter.ToInt32(data,0x34);
+            int count=BitConverter.ToUInt16(data,0x68);
+            HasAbilities=count>0; Icon="";
+            long start=BitConverter.ToUInt32(data,0x64);
+            if(count>0 && (start<114 || start+count*40L>data.Length)) throw new InvalidDataException("法術能力表超出檔案範圍。");
+            int end=0, globalCount=BitConverter.ToUInt16(data,0x70);
+            if(globalCount>0)end=globalCount+BitConverter.ToUInt16(data,0x6e);
+            for(int i=0;i<count;i++)
+            {
+                int a=(int)start+i*40, features=BitConverter.ToUInt16(data,a+0x1e);
+                if(i==0)
+                {
+                    Target=data[a+0x0c];
+                    Range=BitConverter.ToUInt16(data,a+0x0e);
+                    Icon=Encoding.ASCII.GetString(data,a+4,8).Split('\0')[0].Trim();
+                }
+                else if(data[a+0xc]!=Target) Target=Byte.MaxValue;
+                if(features!=0)end=Math.Max(end,BitConverter.ToUInt16(data,a+0x20)+features);
+            }
+            long effects=BitConverter.ToUInt32(data,0x6a);
+            if(end>0 && (effects<114 || effects+end*48L>data.Length)) throw new InvalidDataException("法術效果表超出檔案範圍。");
+        }
+    }
+    public sealed class ItemInfo
+    {
+        // These stock resrefs implement spell-created weapons, shapeshift attacks and test weapons.
+        // Several carry ordinary equipment flags (and PLYMSTAR even has a sale price).
+        private static readonly HashSet<string> InternalWeaponCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ENMACE", "ENMORN", "ENSTAFF", "ENSW1H01", "ENSW1H02", "ENSW2H",
+            "FIRESEED", "PLYMSTAR", "GODBOW", "KILLSW01"
+        };
+        // In some editions these bound copies use an imported text table entry rather
+        // than the local weapon's text. Only match them to an actual item of the same type and icon.
+        private static readonly HashSet<string> BoundCreatureCopies = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "COMPB05", "COMPS01", "SAHSPEAR", "SAHSTAFF", "SKELCLUB", "SKELWASU",
+            "SALACOLD", "SALASPER", "SALGRFIR", "SALGRICE", "HGSALF", "TASLOIIL", "XVARTIL"
+        };
+        private static readonly string[] Categories =
+        {
+            "雜物與任務道具", "護符與項鍊", "護甲", "腰帶", "靴子", "箭矢", "護腕與臂甲", "頭部裝備",
+            "鑰匙", "藥水", "戒指", "卷軸", "盾牌", "食物", "投石彈", "弓",
+            "匕首", "釘頭錘", "投石索", "短劍", "長劍", "戰錘", "晨星", "連枷",
+            "飛鏢", "斧頭", "長杖", "弩", "徒手武器", "長矛", "長戟", "弩矢",
+            "披風與長袍", "金幣", "寶石", "魔杖", "容器", "書籍", "魔寵", "類別 39",
+            "類別 40", "小圓盾", "蠟燭", "類別 43", "棍棒", "特殊容器", "鑰匙", "大型盾牌",
+            "類別 48", "中型盾牌", "紙條", "權杖", "類別 52", "小型盾牌", "類別 54", "望遠鏡",
+            "瓶子", "巨劍", "袋子", "毛皮", "皮甲", "鑲釘皮甲", "鎖子甲", "條甲",
+            "板甲", "全身板甲", "獸皮甲", "長袍", "鱗甲", "混種劍", "圍巾", "口糧",
+            "帽子", "手套", "損壞的裝備"
+        };
+        private readonly byte[] data;
+        private readonly string inventoryIcon;
+
+        public string Code { get; private set; }
+        public string Name { get; private set; }
+        public string Description { get; private set; }
+        public string Category { get; private set; }
+        public ushort ItemType { get; private set; }
+        public int StackLimit { get; private set; }
+        public uint Price { get; private set; }
+        public uint Weight { get; private set; }
+        public uint Flags { get; private set; }
+        public uint Enchantment { get; private set; }
+        public bool IsLoose { get; private set; }
+        public bool HasDisplayName { get; private set; }
+        public string Path { get; private set; }
+        public int[] Charges { get { return new int[] {Charges1, Charges2, Charges3}; } }
+        public override string ToString() { return Name + "  [" + Code + "]"; }
+        public ushort Charges1 { get { return Abilities.Count > 0 ? Abilities[0].Charges : (ushort)0; } }
+        public ushort Charges2 { get { return Abilities.Count > 1 ? Abilities[1].Charges : (ushort)0; } }
+        public ushort Charges3 { get { return Abilities.Count > 2 ? Abilities[2].Charges : (ushort)0; } }
+        public ReadOnlyCollection<ItemAbility> Abilities { get; private set; }
+
+        internal bool IsDesignWeapon
+        {
+            get { return ItemType!=5 && ItemType!=14 && ItemType!=31 && Abilities.Any(a=>a.UseLocation==1 &&
+                (a.AttackType==1 || a.AttackType==2 || a.AttackType==4)); }
+        }
+
+        internal static HashSet<ItemInfo> WeaponDesignChoices(IEnumerable<ItemInfo> items,string gameId)
+        {
+            var candidates=items.Where(i=>i.IsDesignWeapon && i.IsWeaponDesignCandidate(gameId)).ToList();
+            var portable=candidates.Where(i=>(i.Flags & 4)!=0).ToLookup(i=>i.inventoryIcon,StringComparer.OrdinalIgnoreCase);
+            return new HashSet<ItemInfo>(candidates.Where(i=>(i.Flags & 4)!=0 ||
+                !portable[i.inventoryIcon].Any(i.IsBoundCopyOf)));
+        }
+
+        private bool IsBoundCopyOf(ItemInfo portable)
+        {
+            if (ItemType != portable.ItemType) return false;
+            if (BoundCreatureCopies.Contains(Code)) return true;
+            // Compare both identified and unidentified string references, in every language.
+            return SameTextReference(portable, 0x08) && SameTextReference(portable, 0x0c)
+                && SameTextReference(portable, 0x50) && SameTextReference(portable, 0x54);
+        }
+
+        private bool SameTextReference(ItemInfo other, int offset)
+        {
+            return BitConverter.ToInt32(data, offset) == BitConverter.ToInt32(other.data, offset);
+        }
+
+        private bool IsWeaponDesignCandidate(string gameId)
+        {
+            if (!HasDisplayName || InternalWeaponCodes.Contains(Code)) return false;
+
+            // BG2 equipment imported into BG1 can point at BG1 dialogue in any UI language.
+            // The same string indices in BG2 are real weapon names.
+            int nameRef = BitConverter.ToInt32(data, 0x0c);
+            if (gameId == "BGEE" && (nameRef == 3250 || nameRef == 4422)) return false;
+            if ((Flags & 4) != 0) return true;
+
+            // Bound equipment can still be a useful template (for example BG2's Unholy Reaver).
+            // Natural attacks and stat-only creature items lack the inventory data of a weapon.
+            bool weaponType = (ItemType >= 15 && ItemType <= 30 && ItemType != 28)
+                || ItemType == 44 || ItemType == 57 || ItemType == 69;
+            return weaponType && inventoryIcon.Length!=0 && (Price > 0 || Weight > 0)
+                && !String.IsNullOrWhiteSpace(Description);
+        }
+
+        internal ItemInfo(string resRef, byte[] bytes, string path, bool isLoose, DialogTable dialog, string nameOverride = null)
+        {
+            const int headerSize = 114;
+            if (bytes.Length < headerSize)
+                throw new InvalidDataException("物品檔的標頭不完整。");
+            string signature = Encoding.ASCII.GetString(bytes, 0, 8);
+            if (signature != "ITM V1  ")
+                throw new InvalidDataException("加強版物品檔需要 ITM V1 格式。");
+            data = bytes;
+
+            Code = resRef;
+            inventoryIcon = Encoding.ASCII.GetString(data,0x3a,8).Split('\0')[0].Trim();
+            Path = path;
+            IsLoose = isLoose;
+            Name = (nameOverride ?? GetItemText(dialog, 0x0c, 0x08)).Trim();
+            HasDisplayName = Name.Length != 0;
+            if (!HasDisplayName)
+                Name = resRef;
+            Description = GetItemText(dialog, 0x54, 0x50);
+            Flags = BitConverter.ToUInt32(data, 0x18);
+            ItemType = BitConverter.ToUInt16(data, 0x1c);
+            Category = ItemType < Categories.Length ? Categories[ItemType] : "類別 " + ItemType.ToString(CultureInfo.InvariantCulture);
+            Price = BitConverter.ToUInt32(data, 0x34);
+            StackLimit = BitConverter.ToUInt16(data, 0x38);
+            Weight = BitConverter.ToUInt32(data, 0x4c);
+            Enchantment = BitConverter.ToUInt32(data, 0x60);
+
+            uint abilityOffset = BitConverter.ToUInt32(data, 0x64);
+            ushort abilityCount = BitConverter.ToUInt16(data, 0x68);
+            uint effectsOffset = BitConverter.ToUInt32(data, 0x6a);
+            if (abilityCount > 0 && (abilityOffset < headerSize || abilityOffset + abilityCount * 56L > data.Length))
+                throw new InvalidDataException("物品的能力表超出檔案範圍。");
+            int minEffectsOffset = abilityCount == 0 ? headerSize : (int)abilityOffset + abilityCount * 56;
+            ReadEffects(effectsOffset, BitConverter.ToUInt16(data, 0x6e),
+                BitConverter.ToUInt16(data, 0x70), minEffectsOffset);
+            var abilities = new List<ItemAbility>(abilityCount);
+            for (int i = 0; i < abilityCount; i++)
+            {
+                int offset = (int)abilityOffset + i * 56;
+                ReadEffects(effectsOffset, BitConverter.ToUInt16(data, offset + 32),
+                    BitConverter.ToUInt16(data, offset + 30), minEffectsOffset);
+                abilities.Add(new ItemAbility(data, offset));
+            }
+            Abilities = abilities.AsReadOnly();
+        }
+
+        public byte[] CopyData()
+        {
+            return (byte[])data.Clone();
+        }
+
+        private string GetItemText(DialogTable dialog, int identified, int unidentified)
+        {
+            if (dialog == null) return "";
+            string text = dialog.GetText(BitConverter.ToInt32(data, identified));
+            return !String.IsNullOrWhiteSpace(text) ? text : dialog.GetText(BitConverter.ToInt32(data, unidentified));
+        }
+
+        private void ReadEffects(uint baseOffset, ushort first, ushort count, int minimumOffset)
+        {
+            if (count > 0 && (baseOffset < minimumOffset || baseOffset + (first + count) * 48L > data.Length))
+                throw new InvalidDataException("物品的效果表超出檔案範圍。");
+        }
+    }
+
+    public sealed class ItemAbility
+    {
+        public int Offset { get; private set; }
+        public byte AttackType { get; private set; }
+        public byte UseLocation { get; private set; }
+        public byte RequiredLauncher { get; private set; }
+        public ushort Range { get; private set; }
+        public sbyte Speed { get; private set; }
+        public short ToHitBonus { get; private set; }
+        public byte DiceSize { get; private set; }
+        public byte DiceCount { get; private set; }
+        public short DamageBonus { get; private set; }
+        public ushort DamageType { get; private set; }
+        public ushort Charges { get; private set; }
+        public ushort EffectCount { get; private set; }
+
+        internal ItemAbility(byte[] item, int offset)
+        {
+            Offset = offset;
+            AttackType = item[offset];
+            UseLocation = item[offset + 2];
+            RequiredLauncher = item[offset + 0x10];
+            Range = BitConverter.ToUInt16(item, offset + 14);
+            Speed = unchecked((sbyte)item[offset + 18]);
+            ToHitBonus = BitConverter.ToInt16(item, offset + 20);
+            DiceSize = item[offset + 22];
+            DiceCount = item[offset + 24];
+            DamageBonus = BitConverter.ToInt16(item, offset + 26);
+            DamageType = BitConverter.ToUInt16(item, offset + 28);
+            EffectCount = BitConverter.ToUInt16(item, offset + 30);
+            Charges = BitConverter.ToUInt16(item, offset + 34);
+        }
+    }
+}
