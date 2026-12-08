@@ -1,0 +1,192 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+
+namespace ThreeRealms
+{
+    internal static class ResourceChecks
+    {
+        static void Check(bool expected, string label)
+        {
+            if (!expected) throw new InvalidDataException(label);
+        }
+
+        static void Add(ZipArchive zip, string path, byte[] bytes)
+        {
+            using(var entry=zip.CreateEntry(path,CompressionLevel.Fastest).Open())entry.Write(bytes,0,bytes.Length);
+        }
+
+        static string ItemPath(string game, ItemDesign design)
+        {
+            return Path.Combine(game,"override",design.Code+".itm");
+        }
+
+        static string TextPath(string game, string language)
+        {
+            return Path.Combine(game,"lang",language,"dialog.tlk");
+        }
+
+        static void CheckNoOp(string game, string language, ItemDesign design, string exe, params string[] paths)
+        {
+            byte[][] saved=paths.Select(File.ReadAllBytes).ToArray();
+            var timestamps=paths.Select(File.GetLastWriteTimeUtc).ToArray();
+            Check(!ItemWorkshop.Apply(game,language,design,exe),"unchanged design must report no-op");
+            Check(paths.Select((path,index)=>
+                File.ReadAllBytes(path).SequenceEqual(saved[index]) &&
+                File.GetLastWriteTimeUtc(path)==timestamps[index]).All(match=>match),
+                "unchanged design rewrote the game or installation history");
+        }
+
+        static string[] ActiveMods(string log)
+        {
+            return File.ReadLines(log).Where(line=>line.TrimStart().StartsWith("~",StringComparison.Ordinal)).ToArray();
+        }
+
+        static void RecoverCompletedRevision(string game, string language, ItemDesign design, string exe,
+            byte[] previousItemBytes)
+        {
+            string originalMod="TR"+design.Code;
+            string revision=Directory.GetDirectories(game,originalMod+"U*").Select(Path.GetFileName).Single();
+            string receipt=Path.Combine(game,revision,"editor.sha256");
+            string pending=Path.Combine(game,originalMod,"editor.pending");
+            string log=Path.Combine(game,"weidu.log"), table=TextPath(game,language);
+            byte[] logBefore=File.ReadAllBytes(log), tableBefore=File.ReadAllBytes(table);
+            var methods=BindingFlags.NonPublic|BindingFlags.Static;
+            // Recreate the on-disk state after WeiDU commits but before the editor saves its receipt.
+            string payload=(string)typeof(ItemWorkshop).GetMethod("PayloadHash",methods)
+                .Invoke(null,new object[]{design.Data,design.Name,design.Description});
+            string package=(string)typeof(ItemWorkshop).GetMethod("PackageHash",methods)
+                .Invoke(null,new object[]{game,revision});
+            File.WriteAllLines(pending,new[]{revision,ItemWorkshop.Digest(previousItemBytes),payload,package,language});
+            File.Delete(receipt);
+            ItemWorkshop.Apply(game,language,design,exe);
+            Check(!File.Exists(pending) && File.ReadAllText(receipt).Trim()==ItemWorkshop.Digest(File.ReadAllBytes(ItemPath(game,design))),
+                "retry did not recover the receipt for a committed revision");
+            Check(File.ReadAllBytes(log).SequenceEqual(logBefore) && File.ReadAllBytes(table).SequenceEqual(tableBefore),
+                "resuming a committed revision replayed WeiDU");
+        }
+
+        static void ReapplyEarlierItem(string game, string language, ItemDesign design, ItemInfo sword, string exe)
+        {
+            var second=ItemDesign.FromItem("IWDEE",sword);
+            // Shared text makes an in-place edit of the old string references observable in the second item.
+            second.Name=design.Name;second.Description=design.Description;
+            Check(ItemWorkshop.Apply(game,language,second,exe),"second item did not install");
+            string log=Path.Combine(game,"weidu.log"), table=TextPath(game,language);
+            string firstPath=ItemPath(game,design), secondPath=ItemPath(game,second);
+            var secondBefore=ResourceCatalog.Open(game,language).Find(second.Code);
+            var secondWriteTime=File.GetLastWriteTimeUtc(secondPath);
+            var activeBefore=ActiveMods(log);
+            byte[] firstBefore=File.ReadAllBytes(firstPath);
+            Check(secondBefore!=null && secondBefore.Name==design.Name && secondBefore.Description==design.Description,
+                "second item's original text was not installed");
+            CheckNoOp(game,language,design,exe,log,table,firstPath,secondPath);
+
+            design.Name="第二次套用";
+            design.Description="已更新的繁中敘述\n保留原物品代碼";
+            ItemBytes.PutU16(design.Data,sword.Abilities[0].Offset+0x1a,17);
+            Check(ItemWorkshop.Apply(game,language,design,exe),"earlier item update did not report a change");
+            var catalog=ResourceCatalog.Open(game,language);
+            var updated=catalog.Find(design.Code);
+            var secondAfter=catalog.Find(second.Code);
+            Check(updated!=null && updated.Name==design.Name &&
+                ItemDesign.SameDescription(updated.Description,design.Description) && updated.Abilities[0].DamageBonus==17,
+                "earlier item's name, description or damage did not update at the same resource code");
+            Check(secondAfter!=null && secondAfter.CopyData().SequenceEqual(secondBefore.CopyData()) &&
+                secondAfter.Name==secondBefore.Name && secondAfter.Description==secondBefore.Description &&
+                File.GetLastWriteTimeUtc(secondPath)==secondWriteTime,"updating the earlier item replayed or altered the other item");
+            var activeAfter=ActiveMods(log);
+            Check(activeAfter.Length==activeBefore.Length+1 && activeAfter.Take(activeBefore.Length).SequenceEqual(activeBefore),
+                "the original WeiDU component order changed");
+            CheckNoOp(game,language,design,exe,log,table,firstPath,secondPath);
+            RecoverCompletedRevision(game,language,design,exe,firstBefore);
+            CheckNoOp(game,language,design,exe,log,table,firstPath,secondPath);
+        }
+
+        static void PackedCopyTest(string game, ItemInfo sword, string language, string exe)
+        {
+            string dir=Path.Combine(game,"dlc");Directory.CreateDirectory(dir);
+            string addon=Path.Combine(dir,"fixture-dlc-"+Guid.NewGuid().ToString("N")+".zip");
+            byte[] original=sword.CopyData();
+            ItemBytes.PutU32(original,0x34,1234567);
+            byte[] key=new byte[24+12+14+10], bif=new byte[36+original.Length];
+            Buffer.BlockCopy(Encoding.ASCII.GetBytes("KEY V1  "),0,key,0,8);
+            ItemBytes.PutU32(key,8,1);ItemBytes.PutU32(key,12,1);ItemBytes.PutU32(key,16,24);ItemBytes.PutU32(key,20,36);
+            ItemBytes.PutU32(key,24,(uint)bif.Length);ItemBytes.PutU32(key,28,50);ItemBytes.PutU16(key,32,10);
+            Buffer.BlockCopy(Encoding.ASCII.GetBytes("QTEST001"),0,key,36,8);ItemBytes.PutU16(key,44,1005);
+            Buffer.BlockCopy(Encoding.ASCII.GetBytes("check.bif"),0,key,50,9);
+            Buffer.BlockCopy(Encoding.ASCII.GetBytes("BIFFV1  "),0,bif,0,8);ItemBytes.PutU32(bif,8,1);ItemBytes.PutU32(bif,16,20);
+            ItemBytes.PutU32(bif,24,36);ItemBytes.PutU32(bif,28,(uint)original.Length);ItemBytes.PutU16(bif,32,1005);
+            Buffer.BlockCopy(original,0,bif,36,original.Length);
+            string tlkFile=TextPath(game,language);
+            byte[] tlk=File.ReadAllBytes(tlkFile);
+            ItemDesign inherited;
+            using(var zip=ZipFile.Open(addon,ZipArchiveMode.Create))
+            {
+                Add(zip,"mod.key",key);Add(zip,"check.bif",bif);Add(zip,"lang/"+language+"/dialog.tlk",tlk);
+            }
+            try
+            {
+                var withDlc=ResourceCatalog.Open(game,language);
+                var packed=withDlc.Find("QTEST001");
+                Check(packed!=null&&packed.Price==1234567,"packed KEY / BIF / ITM / TLK");
+                inherited=ItemDesign.FromItem("IWDEE",packed);
+                ItemBytes.PutU32(inherited.Data,0x34,1234568);
+                Check(ItemWorkshop.Apply(game,language,inherited,exe),"packed design did not install");
+                Check(ResourceCatalog.Open(game,language).Find(inherited.Code).Price==1234568,"packed design inherited stringrefs");
+                CheckNoOp(game,language,inherited,exe,tlkFile,ItemPath(game,inherited),Path.Combine(game,"weidu.log"));
+                ItemBytes.PutU32(inherited.Data,0x34,1234569);
+                Check(ItemWorkshop.Apply(game,language,inherited,exe),"packed design did not update");
+                Check(ResourceCatalog.Open(game,language).Find(inherited.Code).Price==1234569,"packed update failed to read back");
+                Check(tlk.SequenceEqual(File.ReadAllBytes(tlkFile)),"unchanged base TLK");
+                inherited.Name="變更新字串";
+                try {ItemWorkshop.Apply(game,language,inherited,exe);throw new Exception("unmerged string conflict accepted");} catch(IOException) {}
+            }
+            finally { File.Delete(addon); }
+            Check(ItemWorkshop.Apply(game,language,inherited,exe),"old fallback install could not transition to WeiDU");
+            var adopted=ResourceCatalog.Open(game,language).Find(inherited.Code);
+            Check(adopted!=null && adopted.Name==inherited.Name && adopted.Price==1234569,
+                "fallback transition did not preserve the resource code and price");
+            CheckNoOp(game,language,inherited,exe,tlkFile,ItemPath(game,inherited),Path.Combine(game,"weidu.log"));
+        }
+
+        // args: source IWDEE installation (read only), dedicated temp root, isolated
+        // copy inside that root (writable), bundled WeiDU executable.
+        public static int Main(string[] args)
+        {
+            if(args.Length!=4)throw new ArgumentException("Expected source game, temp directory, writable game copy, WeiDU.");
+            string game=Path.GetFullPath(args[2]), temporary=Path.GetFullPath(args[1]).TrimEnd(Path.DirectorySeparatorChar);
+            Check(temporary.StartsWith(Path.GetTempPath(),StringComparison.OrdinalIgnoreCase) &&
+                game.StartsWith(temporary+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) &&
+                !game.Equals(Path.GetFullPath(args[0]),StringComparison.OrdinalIgnoreCase),"expected isolated temp game");
+            var catalog=ResourceCatalog.Open(args[0]);
+            var sword=catalog.Find("SW1H01");
+            Check(sword!=null && sword.HasDisplayName && sword.Abilities.Count>0,"read stock weapon");
+            var d=ItemDesign.FromItem("IWDEE",sword); d.Name="驗證之劍"; d.Description="測試敘述（繁體中文）";
+            string local=Path.Combine(temporary,"draft");
+            string file=ItemWorkshop.Save(local,d);
+            var before=ItemWorkshop.Load(file,"IWDEE");
+            Check(before.Data.SequenceEqual(sword.CopyData()),"draft file");
+            int ability=sword.Abilities[0].Offset;
+            ItemBytes.PutU16(d.Data,ability+0x1a,14);
+            var effect=new byte[48];effect[0]=12;effect[2]=2;effect[0x12]=100;
+            var list=EquipmentEffects.Read(d.Data,ability).ToList();
+            list.Add(effect);d.Data=EquipmentEffects.Write(d.Data,list,ability);
+            Check(EquipmentEffects.Read(d.Data,ability).Last().SequenceEqual(effect),"edit effect range");
+            ItemWorkshop.Save(local,d);
+            string backup=Directory.GetFiles(Path.Combine(local,"歷次備份"),d.Code+".xml.*.bak").Single();
+            Check(ItemWorkshop.ReadBackup(backup,"IWDEE").Data.SequenceEqual(before.Data),"validated draft backup");
+            try {ItemWorkshop.Save(local,before);throw new Exception("stale draft save accepted");} catch(IOException) {}
+            Check(ItemWorkshop.Apply(game,catalog.Language,d,args[3]),"first item did not install");
+            var installed=ResourceCatalog.Open(game,catalog.Language).Find(d.Code);
+            Check(installed!=null && installed.Name==d.Name && installed.Description==d.Description && installed.Abilities[0].DamageBonus==14,"deployed item");
+            ReapplyEarlierItem(game,catalog.Language,d,sword,args[3]);
+            PackedCopyTest(game,sword,catalog.Language,args[3]);
+            Console.WriteLine("PASS: "+catalog.Items.Count+" stock items; draft, effect, guarded backup, independent reapply, interrupted receipt and packed DLC");
+            return 0;
+        }
+    }
+}

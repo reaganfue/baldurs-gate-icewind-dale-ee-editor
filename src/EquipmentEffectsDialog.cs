@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace ThreeRealms
+{
+    internal sealed partial class ItemDesignEditor
+    {
+        private sealed class EffectScope
+        {
+            internal readonly int Offset;
+            internal readonly string Label;
+            internal readonly EquipmentEffectOption[] Options;
+            internal EffectScope(int offset, string label, EquipmentEffectOption[] options)
+            {
+                Offset = offset;
+                Label = label;
+                Options = options;
+            }
+            public override string ToString() { return Label; }
+        }
+
+        private sealed class EquipmentEffectDialog : Form
+        {
+            private readonly ComboBox trigger = Choices("效果生效時機");
+            private readonly ComboBox options = Choices("新增附魔種類");
+            private readonly ListBox effects = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false,
+                HorizontalScrollbar = true, AccessibleName = "現有效果" };
+            private readonly Label summary = Caption("");
+            private readonly Label selectionHint = Caption("");
+            private readonly EditNumber addAmount = Number(Int16.MinValue, Int16.MaxValue, "新效果數值");
+            private readonly EditNumber currentAmount = Number(Int16.MinValue, Int16.MaxValue, "所選效果數值");
+            private readonly Button add, addAdvanced, update, remove, fields, replace, usage;
+            private readonly string gameId;
+            private byte[][] records = new byte[0][];
+            private int capacity;
+            private bool refreshing;
+
+            internal byte[] Data { get; private set; }
+            private EffectScope Scope { get { return trigger.SelectedItem as EffectScope; } }
+
+            internal EquipmentEffectDialog(Font font, byte[] data, List<EffectScope> scopes, string itemName, string gameId)
+            {
+                Data = data;
+                this.gameId = gameId;
+                Text = "物品效果 · " + itemName;
+                Font = font;
+                BackColor = Color.White;
+                StartPosition = FormStartPosition.CenterParent;
+                ClientSize = new Size(745, 478);
+                MinimumSize = new Size(680, 448);
+                MinimizeBox = false;
+                MaximizeBox = false;
+                ShowInTaskbar = false;
+
+                var body = Table(5);
+                body.Padding = new Padding(13, 10, 13, 10);
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 113));
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86));
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
+                body.RowCount = 7;
+                body.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+                body.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+                body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                body.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+                body.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+                body.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+                body.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+
+                body.Controls.Add(Caption("生效時機"), 0, 0);
+                body.Controls.Add(trigger, 1, 0);
+                body.SetColumnSpan(trigger, 4);
+                summary.ForeColor = Muted;
+                summary.AccessibleName = "物品旗標與效果摘要";
+                body.Controls.Add(summary, 0, 1);
+                body.SetColumnSpan(summary, 5);
+                body.Controls.Add(effects, 0, 2);
+                body.SetColumnSpan(effects, 5);
+                body.Controls.Add(Caption("所選效果"), 0, 3);
+                body.Controls.Add(selectionHint, 1, 3);
+                selectionHint.AutoEllipsis = true;
+                body.Controls.Add(currentAmount, 2, 3);
+                update = ActionButton("更新數值", UpdateEffect);
+                fields = ActionButton("編輯參數…", EditFields);
+                remove = ActionButton("移除效果", RemoveEffect);
+                body.Controls.Add(update, 3, 3);
+                body.Controls.Add(fields, 4, 3);
+                body.Controls.Add(Caption("常用效果"), 0, 4);
+                body.Controls.Add(options, 1, 4);
+                options.MaxDropDownItems = 18;
+                body.Controls.Add(addAmount, 2, 4);
+                add = ActionButton("加入效果", AddEffect);
+                body.Controls.Add(add, 3, 4);
+                replace = ActionButton("取代所選效果", ReplaceEffect);
+                body.Controls.Add(replace, 4, 4);
+                body.Controls.Add(remove, 4, 5);
+
+                var note = Caption("雙擊一筆效果可編輯其參數、機率與引用資源。");
+                note.ForeColor = Muted;
+                body.Controls.Add(note, 0, 5);
+                body.SetColumnSpan(note, 2);
+                addAdvanced = ActionButton("新增進階效果…", AddAdvanced);
+                body.Controls.Add(addAdvanced, 2, 5);
+                body.SetColumnSpan(addAdvanced, 2);
+                var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Dock = DockStyle.Fill };
+                var confirm = new Button { Text = "確認變更", DialogResult = DialogResult.OK, Dock = DockStyle.Fill,
+                    BackColor = Plum, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+                usage = ActionButton("能力使用設定…", EditUsage);
+                body.Controls.Add(usage, 0, 6);
+                body.Controls.Add(cancel, 3, 6);
+                body.Controls.Add(confirm, 4, 6);
+                CancelButton = cancel;
+                Controls.Add(body);
+
+                trigger.SelectedIndexChanged += delegate { ReadScope(0); };
+                options.SelectedIndexChanged += delegate
+                {
+                    if (refreshing) return;
+                    var type = options.SelectedItem as EquipmentEffectOption;
+                    SetAmount(addAmount, type, type == null ? 0 : type.SuggestedAmount);
+                    add.Enabled = type != null && records.Length < capacity;
+                };
+                effects.SelectedIndexChanged += delegate { if (!refreshing) ShowSelection(); };
+                effects.DoubleClick += delegate { EditFields(); };
+                trigger.Items.AddRange(scopes.Cast<object>().ToArray());
+                trigger.SelectedIndex = 0;
+                new SkillHoverTip(this, effects, options, delegate(object entry)
+                {
+                    var option = entry as EquipmentEffectOption;
+                    if (option != null) return option.Label + Environment.NewLine + option.Help;
+                    int index = effects.Items.IndexOf(entry);
+                    if (index < 0 || index >= records.Length) return null;
+                    option = EquipmentEffectOptions.Read(records[index]);
+                    var metadata=EffectOpcodeCatalog.Find(gameId,ItemBytes.U16(records[index],0));
+                    return Convert.ToString(entry) + Environment.NewLine
+                        + (option != null ? option.Help : metadata==null ? "按「編輯參數…」可修改這筆效果。" : metadata.Description);
+                });
+            }
+
+            private void ReadScope(int selection, bool rebuildOptions = true)
+            {
+                EffectScope scope = Scope;
+                if (scope == null) return;
+                usage.Visible = scope.Offset >= 0;
+                records = EquipmentEffects.Read(Data, scope.Offset);
+                capacity = EquipmentEffects.GetRangeCapacity(Data, scope.Offset);
+                if (scope.Offset >= 0) capacity = Math.Min(capacity, EquipmentEffects.MaxAbilityEffects);
+                refreshing = true;
+                try
+                {
+                    effects.BeginUpdate();
+                    try
+                    {
+                        effects.Items.Clear();
+                        foreach (byte[] record in records) effects.Items.Add(EquipmentEffectOptions.Describe(record,gameId));
+                        effects.SelectedIndex = Math.Min(selection, records.Length - 1);
+                    }
+                    finally { effects.EndUpdate(); }
+                    if (rebuildOptions)
+                    {
+                        options.Items.Clear();
+                        options.Items.AddRange(scope.Options);
+                        if (options.Items.Count != 0) options.SelectedIndex = 0;
+                        var option = options.SelectedItem as EquipmentEffectOption;
+                        SetAmount(addAmount, option, option == null ? 0 : option.SuggestedAmount);
+                    }
+                }
+                finally { refreshing = false; }
+                options.Enabled = options.Items.Count != 0;
+                add.Enabled = options.Enabled && records.Length < capacity;
+                addAdvanced.Enabled = records.Length < capacity;
+                summary.Text = "現有 " + records.Length.ToString("N0") + " 筆"
+                    + "　｜　常用效果 " + options.Items.Count + " 種　｜　"
+                    + (scope.Offset < 0 ? "格式容量 " : "新增上限 ") + capacity.ToString("N0") + " 筆"
+                    + Environment.NewLine + String.Join("　｜　",ItemDescriptionNumbers.InventoryFlags(ItemBytes.U32(Data,0x18)));
+                ShowSelection();
+            }
+
+            private void EditUsage()
+            {
+                if (Scope == null || Scope.Offset < 0) return;
+                var offset = Scope.Offset;
+                using (var form = new Form { Text = "能力使用設定 · " + Scope.Label, Font = Font, BackColor = Color.White,
+                    FormBorderStyle = FormBorderStyle.FixedDialog, ShowInTaskbar = false, MinimizeBox = false,
+                    MaximizeBox = false, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(410,145) })
+                {
+                    var body = Table(2);
+                    body.Padding = new Padding(13,10,13,10);
+                    body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+                    body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+                    foreach (int height in new[] { 39,40,40 }) body.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+                    var charges = Number(0,UInt16.MaxValue,"使用次數");
+                    charges.Value = ItemBytes.U16(Data,offset+0x22);
+                    var modes = Choices("耗盡時");
+                    modes.Items.AddRange(new object[] {"保留裝備", "裝備消失", "取代為用盡的物品", "原版充能模式（代碼 3）"});
+                    int oldMode = ItemBytes.U16(Data,offset+0x24);
+                    if (oldMode > 3) modes.Items.Add("沿用原值（" + oldMode + "）");
+                    modes.SelectedIndex = Math.Min(oldMode,4);
+                    body.Controls.Add(Caption("使用上限（0 為無限）"),0,0); body.Controls.Add(charges,1,0);
+                    body.Controls.Add(Caption("耗盡時"),0,1); body.Controls.Add(modes,1,1);
+                    body.Controls.Add(new Button {Text="取消",Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel},0,2);
+                    var ok = ActionButton("確認變更", delegate {
+                        try { charges.Commit(); form.DialogResult=DialogResult.OK; }
+                        catch (InvalidDataException ex) { MessageBox.Show(form,ex.Message,form.Text); }
+                    },true);
+                    body.Controls.Add(ok,1,2);
+                    form.AcceptButton = ok; form.CancelButton = (Button)body.GetControlFromPosition(0,2);
+                    form.Controls.Add(body);
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+                    int selectedMode = modes.SelectedIndex == 4 ? oldMode : modes.SelectedIndex;
+                    if ((int)charges.Value == ItemBytes.U16(Data,offset+0x22) && selectedMode == oldMode) return;
+                    var updated = (byte[])Data.Clone();
+                    ItemBytes.PutU16(updated,offset+0x22,(int)charges.Value);
+                    ItemBytes.PutU16(updated,offset+0x24,selectedMode);
+                    Data = updated;
+                }
+            }
+
+            private void ShowSelection()
+            {
+                int selected = effects.SelectedIndex;
+                bool editable = selected >= 0;
+                EquipmentEffectOption option = editable ? EquipmentEffectOptions.Read(records[selected]) : null;
+                SetAmount(currentAmount, option, option == null ? 0 : option.ReadAmount(records[selected]));
+                selectionHint.Text = selected < 0 ? "" : EquipmentEffectOptions.Describe(records[selected],gameId);
+                update.Enabled = option != null;
+                fields.Enabled = remove.Enabled = editable;
+                replace.Enabled = editable && options.SelectedItem != null;
+            }
+
+            private static void SetAmount(EditNumber control, EquipmentEffectOption option, int value)
+            {
+                control.Minimum = Int32.MinValue;
+                control.Maximum = Int32.MaxValue;
+                control.Minimum = option == null ? 0 : option.Minimum;
+                control.Maximum = option == null ? 0 : option.Maximum;
+                control.Value = Math.Max(control.Minimum, Math.Min(control.Maximum, value));
+                control.Enabled = option != null;
+            }
+
+            private void AddEffect()
+            {
+                var option = options.SelectedItem as EquipmentEffectOption;
+                if (option == null || records.Length >= capacity) return;
+                try
+                {
+                    addAmount.Commit();
+                    Write(records.Concat(new[] { option.Create((int)addAmount.Value) }), records.Length);
+                }
+                catch (Exception ex) { ReportError(ex); }
+            }
+
+            private void AddAdvanced()
+            {
+                if (Scope == null || records.Length >= capacity) return;
+                bool equipped = Scope.Offset < 0;
+                var effect = new byte[EquipmentEffects.RecordSize];
+                effect[2]=(byte)(equipped ? 1 : 2);
+                effect[0x0c]=(byte)(equipped ? 2 : 1);
+                effect[0x12]=100;
+                try
+                {
+                    using (var dialog=new ItemEffectFieldsDialog(Font,effect,gameId,equipped))
+                        if(dialog.ShowDialog(this)==DialogResult.OK)
+                            Write(records.Concat(new[]{dialog.Data}),records.Length);
+                }
+                catch(Exception ex) { ReportError(ex); }
+            }
+
+            private void UpdateEffect()
+            {
+                int selected = effects.SelectedIndex;
+                if (selected < 0) return;
+                var option = EquipmentEffectOptions.Read(records[selected]);
+                if (option == null) return;
+                try
+                {
+                    currentAmount.Commit();
+                    byte[] updated = option.WriteAmount(records[selected], (int)currentAmount.Value);
+                    Write(records.Select((record, index) => index == selected ? updated : record), selected);
+                }
+                catch (Exception ex) { ReportError(ex); }
+            }
+
+            private void ReplaceEffect()
+            {
+                int selected = effects.SelectedIndex;
+                var option = options.SelectedItem as EquipmentEffectOption;
+                if (selected < 0 || option == null) return;
+                try
+                {
+                    addAmount.Commit();
+                    byte[] updated = option.Create((int)addAmount.Value);
+                    Write(records.Select((record, index) => index == selected ? updated : record), selected);
+                }
+                catch (Exception ex) { ReportError(ex); }
+            }
+
+            private void EditFields()
+            {
+                int selected = effects.SelectedIndex;
+                if (selected < 0) return;
+                try
+                {
+                    using (var dialog = new ItemEffectFieldsDialog(Font, records[selected],gameId,Scope.Offset < 0))
+                    {
+                        if (dialog.ShowDialog(this) == DialogResult.OK)
+                            Write(records.Select((record, index) => index == selected ? dialog.Data : record), selected);
+                    }
+                }
+                catch (Exception ex) { ReportError(ex); }
+            }
+
+            private void RemoveEffect()
+            {
+                int selected = effects.SelectedIndex;
+                if (selected < 0) return;
+                try { Write(records.Where((record, index) => index != selected), selected); }
+                catch (Exception ex) { ReportError(ex); }
+            }
+
+            private void Write(IEnumerable<byte[]> updated, int selection)
+            {
+                Data = EquipmentEffects.Write(Data, updated, Scope.Offset);
+                ReadScope(selection, false);
+            }
+
+            private void ReportError(Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "無法修改效果", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+    }
+}

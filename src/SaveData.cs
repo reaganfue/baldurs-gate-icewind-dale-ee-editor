@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace ThreeRealms
+{
+    // Embedded CRE offsets in GAM records are absolute. Offsets in each CRE are relative
+    // to its own header. Keep the two address spaces separate when an inventory grows.
+    public sealed class SaveData
+    {
+        private const int HeaderSize = 0xB4;
+        private const int PartyRecordSize = 0x160;
+        private const int FamiliarSize = 400;
+        private static readonly int[] SectionOffsets = { 0x20, 0x28, 0x30, 0x38, 0x50, 0x68, 0x6C, 0x78 };
+        private readonly byte[] original;
+        private readonly List<ActorRecord> records = new List<ActorRecord>();
+        private readonly List<Span> regions = new List<Span>();
+        public List<Actor> Actors { get; private set; }
+        public uint Gold { get; set; }
+
+        public static SaveData Load(string gamPath)
+        {
+            return new SaveData(File.ReadAllBytes(gamPath));
+        }
+
+        public static SaveData Parse(byte[] raw)
+        {
+            if (raw == null) throw new ArgumentNullException("raw");
+            return new SaveData((byte[])raw.Clone());
+        }
+
+        private SaveData(byte[] data)
+        {
+            original = data;
+            if (data.Length < HeaderSize) throw new InvalidDataException("存檔標頭不完整。");
+            string version = Encoding.ASCII.GetString(data, 0, 8);
+            if (version != "GAMEV2.0" && version != "GAMEV2.1")
+                throw new InvalidDataException("這個檔案不是支援的 GAME V2.0／V2.1 存檔。");
+            if (String.Equals(SaveText(data, 0x94, 8), "PST", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("此存檔屬於《異域鎮魂曲》，請改用對應修改器。");
+
+            Gold = BitConverter.ToUInt32(data, 0x18);
+            Actors = new List<Actor>();
+            if (ReadIndex(0x24) < 1 || ReadIndex(0x24) > 6)
+                throw new InvalidDataException("存檔的隊伍人數應介於 1 至 6 人。");
+            ReadActors(0x20, true);
+            ReadActors(0x30, false);
+            Actors.Sort((left, right) => left.PartyOrder.CompareTo(right.PartyOrder));
+            if (Actors.Select(actor => actor.PartyOrder).Distinct().Count() != Actors.Count)
+                throw new InvalidDataException("存檔中有重複的隊伍位置。");
+
+            AddTable(0x28, 0x2C, 20);
+            AddTable(0x38, 0x3C, 84);
+            AddTable(0x50, 0x4C, 12);
+            AddTable(0x6C, 0x70, 12);
+            AddTable(0x78, 0x7C, 12);
+            int familiar = ReadIndex(0x68);
+            if (familiar != 0)
+            {
+                AddSpan(familiar, FamiliarSize);
+                int extra = ReadIndex(familiar + 0x48);
+                long count = 0;
+                for (int relative = 0x4C; relative < FamiliarSize; relative += 4)
+                    count += ReadIndex(familiar + relative);
+                AddSpan(extra, count * 8);
+            }
+            int end = HeaderSize;
+            foreach (Span region in regions.OrderBy(region => region.Start))
+            {
+                if (region.Start < end)
+                    throw new InvalidDataException("存檔的資料區段互相重疊。");
+                end = region.End;
+            }
+        }
+
+        private int ReadIndex(int offset)
+        {
+            uint value = BitConverter.ToUInt32(original, offset);
+            if (value > Int32.MaxValue) throw new InvalidDataException("存檔的數量或位置超出支援範圍。");
+            return (int)value;
+        }
+
+        private void AddSpan(int start, long size)
+        {
+            if (start == 0 && size == 0) return;
+            if (start < HeaderSize || start > original.Length || size > original.Length - start)
+                throw new InvalidDataException("存檔含有超出檔案範圍的資料區段。");
+            if (size > 0) regions.Add(new Span { Start = start, End = start + (int)size });
+        }
+
+        private void AddTable(int pointerField, int countField, int size)
+        {
+            AddSpan(ReadIndex(pointerField), (long)ReadIndex(countField) * size);
+        }
+
+        private void ReadActors(int tableField, bool inParty)
+        {
+            int start = ReadIndex(tableField);
+            int count = ReadIndex(tableField + 4);
+            AddTable(tableField, tableField + 4, PartyRecordSize);
+            for (int i = 0; i < count; i++)
+            {
+                int entry = start + i * PartyRecordSize;
+                int offset = ReadIndex(entry + 4);
+                int size = ReadIndex(entry + 8);
+                AddSpan(offset, size);
+                var record = new ActorRecord { Entry = entry, Start = offset, Size = size };
+                records.Add(record);
+                if (!inParty) continue;
+                if (size < Actor.HeaderSize || Encoding.ASCII.GetString(original, offset, 8) != "CRE V1.0")
+                    throw new InvalidDataException("隊伍角色的 CRE V1.0 資料不完整或格式不同。");
+                int order = BitConverter.ToUInt16(original, entry + 2);
+                if (order > 5) throw new InvalidDataException("存檔的隊伍位置超過六個角色欄。");
+                byte[] creature = new byte[size];
+                Buffer.BlockCopy(original, offset, creature, 0, size);
+                record.Actor = new Actor(creature, order, SaveText(original, entry + 0xC0, 32),
+                    SaveText(original, entry + 0x0C, 8));
+                Actors.Add(record.Actor);
+            }
+        }
+
+        internal static string SaveText(byte[] data, int offset, int length)
+        {
+            int end = Array.IndexOf(data, (byte)0, offset, length);
+            return Encoding.UTF8.GetString(data, offset, end < 0 ? length : end - offset).Trim();
+        }
+
+        public byte[] Bytes
+        {
+            get
+            {
+                ActorRecord[] party = records.Where(record => record.Actor != null)
+                    .OrderBy(record => record.Start).ToArray();
+                ActorRecord[] resized = party.Where(record => record.Delta != 0).ToArray();
+                int length = checked(original.Length + resized.Sum(record => record.Delta));
+                byte[] result = new byte[length];
+                int source = 0, target = 0;
+                foreach (ActorRecord record in party)
+                {
+                    int gap = record.Start - source;
+                    Buffer.BlockCopy(original, source, result, target, gap);
+                    target += gap;
+                    Buffer.BlockCopy(record.Actor.Creature, 0, result, target, record.Actor.Creature.Length);
+                    target += record.Actor.Creature.Length;
+                    source = record.Start + record.Size;
+                }
+                Buffer.BlockCopy(original, source, result, target, original.Length - source);
+                PutUInt32(result, 0x18, Gold);
+                if (resized.Length == 0) return result;
+
+                // 0x48 in the GAM header is the current world-map link (often -1).
+                // Only the +0x48 within the familiar structure is an absolute offset.
+                foreach (int field in SectionOffsets) FixPointer(result, field, resized);
+                int familiar = ReadIndex(0x68);
+                if (familiar != 0) FixPointer(result, familiar + 0x48, resized);
+                foreach (ActorRecord record in records)
+                {
+                    FixPointer(result, record.Entry + 4, resized);
+                    if (record.Actor != null)
+                        PutUInt32(result, Relocate(record.Entry + 8, resized), (uint)record.Actor.Creature.Length);
+                }
+                return result;
+            }
+        }
+
+        private void FixPointer(byte[] result, int field, ActorRecord[] resized)
+        {
+            int pointer = ReadIndex(field);
+            if (pointer != 0) PutUInt32(result, Relocate(field, resized), (uint)Relocate(pointer, resized));
+        }
+
+        private static int Relocate(int value, ActorRecord[] resized)
+        {
+            int result = value;
+            foreach (ActorRecord record in resized)
+            {
+                if (value <= record.Start) break;
+                if (value < record.Start + record.Size)
+                    throw new InvalidDataException("存檔的區段指標落在隊伍角色內，無法安全調整資料大小。");
+                result = checked(result + record.Delta);
+            }
+            return result;
+        }
+
+        internal static void PutUInt32(byte[] data, int at, uint value)
+        {
+            Buffer.BlockCopy(BitConverter.GetBytes(value), 0, data, at, 4);
+        }
+
+        private sealed class ActorRecord
+        {
+            internal int Entry, Start, Size;
+            internal Actor Actor;
+            internal int Delta { get { return Actor.Creature.Length - Size; } }
+        }
+
+        private struct Span { internal int Start, End; }
+    }
+
+    public sealed partial class Actor
+    {
+        internal const int HeaderSize = 0x2D4;
+        internal byte[] Creature { get; set; }
+        internal int PartyOrder { get; private set; }
+        public string Name { get; private set; }
+        public string CustomName { get; private set; }
+        public int NameRef { get { return BitConverter.ToInt32(Creature, 8); } }
+        public uint Experience
+        {
+            get { return BitConverter.ToUInt32(Creature, 0x18); }
+            set { SaveData.PutUInt32(Creature, 0x18, value); }
+        }
+
+        internal Actor(byte[] data, int order, string customName, string resource)
+        {
+            Creature = data;
+            PartyOrder = order;
+            CustomName = customName;
+            string script = SaveData.SaveText(data, 0x280, 32);
+            Name = customName;
+            if (String.IsNullOrWhiteSpace(Name) && !String.Equals(script, "None", StringComparison.OrdinalIgnoreCase))
+                Name = script;
+            if (String.IsNullOrWhiteSpace(Name)) Name = resource;
+            if (String.IsNullOrWhiteSpace(Name)) Name = "隊員 " + (order + 1);
+        }
+
+        public override string ToString() { return Name; }
+
+        public int CurrentHP { get { return BitConverter.ToInt16(Creature, 0x24); } set { SetWord(0x24, value); } }
+        public int MaxHP { get { return BitConverter.ToInt16(Creature, 0x26); } set { SetWord(0x26, value); } }
+        public int Strength { get { return Creature[0x238]; } set { SetByte(0x238, value); } }
+        public int ExStrength { get { return Creature[0x239]; } set { SetByte(0x239, value); } }
+        public int Intelligence { get { return Creature[0x23A]; } set { SetByte(0x23A, value); } }
+        public int Wisdom { get { return Creature[0x23B]; } set { SetByte(0x23B, value); } }
+        public int Dexterity { get { return Creature[0x23C]; } set { SetByte(0x23C, value); } }
+        public int Constitution { get { return Creature[0x23D]; } set { SetByte(0x23D, value); } }
+        public int Charisma { get { return Creature[0x23E]; } set { SetByte(0x23E, value); } }
+
+        private void SetWord(int at, int value)
+        {
+            if (value < Int16.MinValue || value > Int16.MaxValue) throw new ArgumentOutOfRangeException("value");
+            Buffer.BlockCopy(BitConverter.GetBytes((short)value), 0, Creature, at, 2);
+        }
+
+        private void SetByte(int at, int value)
+        {
+            if (value < 0 || value > Byte.MaxValue) throw new ArgumentOutOfRangeException("value");
+            Creature[at] = (byte)value;
+        }
+    }
+}
