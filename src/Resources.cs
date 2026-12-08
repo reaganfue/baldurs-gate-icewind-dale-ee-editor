@@ -11,11 +11,16 @@ namespace ThreeRealms
     public sealed class ResourceCatalog
     {
         private const ushort ItemResourceType = 0x03ed, SpellResourceType = 0x03ee;
+        private const ushort IdsResourceType = 0x03f0, TableResourceType = 0x03f4;
+        private static readonly HashSet<string> CharacterRuleTables = new HashSet<string>(
+            new[] { "KITLIST", "HATERACE" }, StringComparer.OrdinalIgnoreCase);
+        private const int MaxRuleBytes = 1024 * 1024;
         private const uint ResourceIndexMask = 0x3fff;
         private const int MaxItemBytes = 16 * 1024 * 1024;
         private readonly DialogTable dialog,gameDialog;
         private readonly Dictionary<string, ItemInfo> items = new Dictionary<string, ItemInfo>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, SpellInfo> spells = new Dictionary<string, SpellInfo>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> characterRules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public List<SpellInfo> Spells { get; private set; }
         public string Root { get; private set; }
         public string Language { get; private set; }
@@ -25,6 +30,11 @@ namespace ThreeRealms
         public static ResourceCatalog Open(string install) { return new ResourceCatalog(install, null); }
         public static ResourceCatalog Open(string install,string language) { return new ResourceCatalog(install,language); }
         public string GetText(int strRef) { return dialog.GetText(strRef); }
+        internal string GetRuleTable(string code)
+        {
+            string value;
+            return characterRules.TryGetValue(code, out value) ? value : "";
+        }
         public static string[] Languages(string root)
         {
             if(GameProfile.IsSteamDownload(root))return new string[0];
@@ -113,9 +123,11 @@ namespace ThreeRealms
                     foreach(string folder in new[]{"override/","lang/"+Language+"/override/"})
                     foreach(string name in dlc.FilesUnder(folder))
                     {
-                        string ext=Path.GetExtension(name);
-                        if(!ext.Equals(".itm",StringComparison.OrdinalIgnoreCase)&&!ext.Equals(".spl",StringComparison.OrdinalIgnoreCase))continue;
-                        LoadLooseEntry(Path.GetFileNameWithoutExtension(name).ToUpperInvariant(),ext,dlc.FileName+"/"+name,()=>dlc.Read(name,MaxItemBytes));
+                        string code=Path.GetFileNameWithoutExtension(name).ToUpperInvariant();
+                        ushort type=LooseType(Path.GetExtension(name));
+                        if (!IsCatalogResource(code,type)) continue;
+                        int limit=IsRuleResource(code,type) ? MaxRuleBytes : MaxItemBytes;
+                        LoadLooseEntry(code,type,dlc.FileName+"/"+name,()=>dlc.Read(name,limit));
                     }
                 }
                 if(home!=null)
@@ -144,29 +156,54 @@ namespace ThreeRealms
             if (!Directory.Exists(folder)) return;
             foreach (string path in Directory.EnumerateFiles(folder))
             {
-                string ext=Path.GetExtension(path);
-                bool spell=ext.Equals(".spl",StringComparison.OrdinalIgnoreCase);
-                if(!spell && !ext.Equals(".itm",StringComparison.OrdinalIgnoreCase)) continue;
-                LoadLooseEntry(Path.GetFileNameWithoutExtension(path).ToUpperInvariant(),ext,path,delegate {
-                    return ReadFile(path,MaxItemBytes);
-                });
+                string code=Path.GetFileNameWithoutExtension(path).ToUpperInvariant();
+                ushort type=LooseType(Path.GetExtension(path));
+                if (!IsCatalogResource(code,type)) continue;
+                int limit=IsRuleResource(code,type) ? MaxRuleBytes : MaxItemBytes;
+                LoadLooseEntry(code,type,path,()=>ReadFile(path,limit));
             }
         }
-        private void LoadLooseEntry(string code,string ext,string path,Func<byte[]> read)
+        private static ushort LooseType(string extension)
         {
-            if (code.Length>8 || code.Length==0 || code.Any(c=>c>127)) return;
-            bool spell=ext.Equals(".spl",StringComparison.OrdinalIgnoreCase);
+            switch (extension.ToLowerInvariant())
+            {
+                case ".itm": return ItemResourceType;
+                case ".spl": return SpellResourceType;
+                case ".ids": return IdsResourceType;
+                case ".2da": return TableResourceType;
+                default: return 0;
+            }
+        }
+        private static bool IsRuleResource(string code, ushort type)
+        {
+            return (type == TableResourceType && CharacterRuleTables.Contains(code)) ||
+                (type == IdsResourceType && code.Equals("ANIMATE",StringComparison.OrdinalIgnoreCase));
+        }
+        private static bool IsCatalogResource(string code, ushort type)
+        {
+            return code.Length > 0 && (type == ItemResourceType || type == SpellResourceType || IsRuleResource(code,type));
+        }
+        private void LoadLooseEntry(string code,ushort type,string path,Func<byte[]> read)
+        {
+            if (code.Length>8 || code.Any(c=>c>127)) return;
             try
             {
-                if(spell) spells[code]=new SpellInfo(code,read(),dialog);
-                else items[code]=new ItemInfo(code,read(),path,true,ItemDialog(code));
+                AddResource(code,type,read(),path,true);
             }
             catch(Exception ex)
             {
                 if (!IsResourceReadError(ex)) throw;
-                if(spell) spells.Remove(code); else items.Remove(code);
+                if (type == SpellResourceType) spells.Remove(code);
+                else if (type == ItemResourceType) items.Remove(code);
+                else characterRules.Remove(code);
                 Warnings.Add(code+"："+ex.Message);
             }
+        }
+        private void AddResource(string code, ushort type, byte[] data, string path, bool isLoose)
+        {
+            if (type == SpellResourceType) spells[code] = new SpellInfo(code,data,dialog);
+            else if (type == ItemResourceType) items[code] = new ItemInfo(code,data,path,isLoose,ItemDialog(code));
+            else characterRules[code] = Encoding.UTF8.GetString(data).TrimStart('\uFEFF');
         }
         private Stream OpenLocalBif(string name)
         {
@@ -195,8 +232,7 @@ namespace ThreeRealms
                     string resRef = ReadIdentifier(key.ReadBytes(8));
                     ushort type = key.ReadUInt16();
                     uint locator = key.ReadUInt32();
-                    if ((type != ItemResourceType && type != SpellResourceType) || resRef.Length == 0)
-                        continue;
+                    if (!IsCatalogResource(resRef,type)) continue;
                     uint archive = locator >> 20;
                     if (archive >= archiveCount)
                     {
@@ -255,7 +291,7 @@ namespace ThreeRealms
                     uint size = bif.ReadUInt32();
                     ushort type = bif.ReadUInt16();
                     bif.ReadUInt16();
-                    if (type == ItemResourceType || type == SpellResourceType)
+                    if (type == ItemResourceType || type == SpellResourceType || type == TableResourceType || type == IdsResourceType)
                         entries[ArchiveKey(type, index)] = new ArchiveResource { Position = position, Size = size };
                 }
 
@@ -268,17 +304,18 @@ namespace ThreeRealms
                             throw new InvalidDataException("找不到索引記錄。");
                         CheckRange(bif.BaseStream, entry.Position, entry.Size);
                         bif.BaseStream.Position = entry.Position;
-                        if (entry.Size > MaxItemBytes)
-                            throw new InvalidDataException("物品定義檔案過大。");
+                        int limit = IsRuleResource(resource.Name,resource.Type) ? MaxRuleBytes : MaxItemBytes;
+                        if (entry.Size > limit) throw new InvalidDataException("資源定義檔案過大。");
                         byte[] data=bif.ReadBytes((int)entry.Size);
-                        if(resource.Type==SpellResourceType) spells[resource.Name]=new SpellInfo(resource.Name,data,dialog);
-                        else items[resource.Name] = new ItemInfo(resource.Name, data, archivePath, false, ItemDialog(resource.Name));
+                        AddResource(resource.Name,resource.Type,data,archivePath,false);
                     }
                     catch (Exception ex)
                     {
                         if (!IsResourceReadError(ex))
                             throw;
-                        if(resource.Type==SpellResourceType)spells.Remove(resource.Name); else items.Remove(resource.Name);
+                        if (resource.Type == SpellResourceType) spells.Remove(resource.Name);
+                        else if (resource.Type == ItemResourceType) items.Remove(resource.Name);
+                        else characterRules.Remove(resource.Name);
                         warnings.Add(resource.Name + "：" + ex.Message);
                     }
                 }

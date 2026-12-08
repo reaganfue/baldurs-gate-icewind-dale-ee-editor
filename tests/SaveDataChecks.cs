@@ -42,6 +42,9 @@ internal static class SaveDataChecks
         Action<int, byte[]> patch = (at, bytes) => Buffer.BlockCopy(bytes, 0, expected, at, bytes.Length);
         save.Gold = 1234567;
         patch(0x18, BitConverter.GetBytes(1234567));
+        Check(save.ReputationTenths == BitConverter.ToUInt32(original, 0x54), "Read original party reputation");
+        save.ReputationTenths = 173;
+        patch(0x54, BitConverter.GetBytes(173u));
         hero.Experience = 7654321;
         patch(start + 0x18, BitConverter.GetBytes(7654321));
         hero.CurrentHP = -3;
@@ -53,7 +56,7 @@ internal static class SaveDataChecks
         patch(start + 0x238, new byte[] { 18, 73, 13, 14, 15, 16, 17 });
         Check(save.Bytes.SequenceEqual(expected), "Edits must only change the specific field bytes");
         SaveData read = SaveData.Parse(save.Bytes);
-        Check(read.Gold == 1234567 && read.Actors[0].CurrentHP == -3 && read.Actors[0].ExStrength == 73,
+        Check(read.Gold == 1234567 && read.ReputationTenths == 173 && read.Actors[0].CurrentHP == -3 && read.Actors[0].ExStrength == 73,
             "Reopen edited values");
 
         byte[] extra = { 0x3f, 0x4a, 0x81, 0x55, 0x92 };
@@ -61,7 +64,8 @@ internal static class SaveDataChecks
         byte[] grown = save.Bytes;
         Check(grown.Length == expected.Length + extra.Length, "CRE expansion");
         SaveData rebuilt = SaveData.Parse(grown);
-        Check(rebuilt.Actors.Count == save.Actors.Count && rebuilt.Gold == save.Gold, "Reopen resized GAM");
+        Check(rebuilt.Actors.Count == save.Actors.Count && rebuilt.Gold == save.Gold && rebuilt.ReputationTenths == save.ReputationTenths,
+            "Reopen resized GAM");
         foreach (Actor member in save.Actors)
             Check(rebuilt.Actors.Single(a => a.PartyOrder == member.PartyOrder).Creature.SequenceEqual(member.Creature),
                 "Each embedded CRE preserved after relocation");

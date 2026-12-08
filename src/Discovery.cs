@@ -252,7 +252,7 @@ namespace ThreeRealms
                     if (Directory.Exists(nested)) ScanCollection(nested, found);
                 }
             }
-            return found.Values.OrderByDescending(s => s.Modified).ThenBy(s => s.GamPath, IgnoreCase).ToList();
+            return found.Values.OrderByDescending(s => s.SavedAt).ThenBy(s => s.GamPath, IgnoreCase).ToList();
         }
         static void ScanCollection(string root, Dictionary<string,Slot> found)
         {
@@ -269,7 +269,9 @@ namespace ThreeRealms
             try
             {
                 var info = new FileInfo(path);
-                if (info.Exists && Slot.HasGameHeader(info)) found.Add(path, new Slot(info));
+                if (!info.Exists) return;
+                Slot slot = Slot.ReadIfSupported(info);
+                if (slot != null) found.Add(path, slot);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -281,16 +283,19 @@ namespace ThreeRealms
     public sealed class Slot
     {
         public readonly string GamPath, Label;
-        public readonly DateTime Modified;
+        public readonly DateTime Modified, SavedAt;
+        public readonly int PartySize;
         public readonly long Length;
         public readonly bool IsCloud;
         const long MaxGam = 256L * 1024 * 1024;
         const long MaxArchiveContents = 1024L * 1024 * 1024;
         static readonly Dictionary<string,Slot> checkedHeaders = new Dictionary<string,Slot>(StringComparer.OrdinalIgnoreCase);
-        internal Slot(FileInfo info)
+        private Slot(FileInfo info, DateTime savedAt, int partySize)
         {
             GamPath = info.FullName;
             Modified = info.LastWriteTime;
+            SavedAt = savedAt;
+            PartySize = partySize;
             Length = info.Length;
             IsCloud = IsArchive(info.Name);
             string collection = info.Directory.Parent == null ? "" : info.Directory.Parent.Name;
@@ -300,12 +305,23 @@ namespace ThreeRealms
         }
         public override string ToString() { return Label; }
         static bool IsArchive(string path) { return String.Equals(Path.GetExtension(path), ".cloud", StringComparison.OrdinalIgnoreCase); }
-        static bool ValidHeader(byte[] data)
+        static DateTime SavedTime(FileInfo info)
         {
-            if (data == null || data.Length < 0xB4) return false;
+            // The editor rewrites GAM when editing the party. The area archive
+            // retains the time of the full game save.
+            if (!IsArchive(info.Name))
+            {
+                var archive = new FileInfo(Path.Combine(info.DirectoryName, "BALDUR.SAV"));
+                if (archive.Exists) return archive.LastWriteTime;
+            }
+            return info.LastWriteTime;
+        }
+        static int PartySizeFromHeader(byte[] data)
+        {
+            if (data == null || data.Length < 0xB4) return 0;
             string sig = Encoding.ASCII.GetString(data, 0, 8);
             uint party = BitConverter.ToUInt32(data, 0x24);
-            return (sig == "GAMEV2.0" || sig == "GAMEV2.1") && party >= 1 && party <= 6;
+            return (sig == "GAMEV2.0" || sig == "GAMEV2.1") && party >= 1 && party <= 6 ? (int)party : 0;
         }
         static ZipArchiveEntry Gam(ZipArchive zip)
         {
@@ -349,28 +365,32 @@ namespace ThreeRealms
         public static byte[] ReadGam(string path)
         {
             byte[] data = ReadGamBytes(path, false);
-            if (!ValidHeader(data)) throw new InvalidDataException("不支援這個 GAM 格式。");
+            if (PartySizeFromHeader(data) == 0) throw new InvalidDataException("不支援這個 GAM 格式。");
             return data;
         }
-        internal static bool HasGameHeader(FileInfo info)
+        internal static Slot ReadIfSupported(FileInfo info)
         {
+            DateTime savedAt = SavedTime(info);
             lock (checkedHeaders)
             {
                 Slot existing;
-                if (checkedHeaders.TryGetValue(info.FullName,out existing) && existing.Modified == info.LastWriteTime
-                    && existing.Length == info.Length) return true;
+                if (checkedHeaders.TryGetValue(info.FullName, out existing) && existing.Modified == info.LastWriteTime
+                    && existing.Length == info.Length && existing.SavedAt == savedAt) return existing;
             }
-            if (!ValidHeader(ReadGamBytes(info.FullName, true))) return false;
+            int partySize = PartySizeFromHeader(ReadGamBytes(info.FullName, true));
+            if (partySize == 0) return null;
+            var slot = new Slot(info, savedAt, partySize);
             lock (checkedHeaders)
             {
                 if (checkedHeaders.Count >= 2048) checkedHeaders.Clear();
-                checkedHeaders[info.FullName] = new Slot(info);
+                checkedHeaders[info.FullName] = slot;
             }
-            return true;
+            return slot;
         }
         public static Slot ExportCloud(string cloudPath, string destRoot, byte[] editedGam)
         {
-            if (!IsArchive(cloudPath) || !ValidHeader(editedGam)) throw new InvalidDataException("雲端存檔或 GAM 格式無效。");
+            int partySize = PartySizeFromHeader(editedGam);
+            if (!IsArchive(cloudPath) || partySize == 0) throw new InvalidDataException("雲端存檔或 GAM 格式無效。");
             string root = Path.GetFullPath(destRoot);
             string stage = Path.Combine(root, ".import-" + Guid.NewGuid().ToString("N"));
             using (FileStream file = OpenRead(cloudPath))
@@ -396,7 +416,8 @@ namespace ThreeRealms
                         }
                     }
                     string target = PublishSlot(stage, root, cloudPath);
-                    return new Slot(new FileInfo(Path.Combine(target, original.FullName)));
+                    var info = new FileInfo(Path.Combine(target, original.FullName));
+                    return new Slot(info, SavedTime(info), partySize);
                 }
                 finally
                 {

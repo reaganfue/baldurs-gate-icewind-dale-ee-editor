@@ -22,6 +22,7 @@ internal static class DiscoveryChecks
         byte[] originalHash = HashFile(cloud), gam = Slot.ReadGam(cloud);
         gam[0x18] ^= 1;
         Slot slot = Slot.ExportCloud(cloud, dest, gam);
+        Check(slot.PartySize == BitConverter.ToUInt32(gam, 0x24), "exported slot roster");
         Check(File.ReadAllBytes(slot.GamPath).SequenceEqual(gam), "edited GAM differs");
         Check(HashFile(cloud).SequenceEqual(originalHash), "source changed");
         using (var f = File.OpenRead(cloud))
@@ -36,6 +37,53 @@ internal static class DiscoveryChecks
         Check(GameProfile.DiscoverSlots(new[] {dest, Path.GetDirectoryName(slot.GamPath)}).Count(
             s=>String.Equals(s.GamPath, slot.GamPath, StringComparison.OrdinalIgnoreCase)) == 1,
             "local copy missing or duplicate");
+    }
+    static void SlotMetadata(string root, byte[] oneMember)
+    {
+        string collection = Path.Combine(root, "local-order", "save");
+        string oldSlot = Path.Combine(collection, "000000082-");
+        string newSlot = Path.Combine(collection, "000000083-");
+        Directory.CreateDirectory(oldSlot);
+        Directory.CreateDirectory(newSlot);
+        string oldGam = Path.Combine(oldSlot, "BALDUR.GAM");
+        string newGam = Path.Combine(newSlot, "BALDUR.GAM");
+        string oldSav = Path.Combine(oldSlot, "BALDUR.SAV");
+        string newSav = Path.Combine(newSlot, "BALDUR.SAV");
+        byte[] twoMembers = new byte[oneMember.Length + 0x160];
+        oneMember.CopyTo(twoMembers, 0);
+        twoMembers[0x24] = 2;
+        File.WriteAllBytes(oldGam, oneMember);
+        File.WriteAllBytes(newGam, twoMembers);
+        File.WriteAllText(oldSav, "SAV V1.0");
+        File.WriteAllText(newSav, "SAV V1.0");
+        DateTime oldSave = new DateTime(2026, 1, 12, 12, 0, 0);
+        DateTime newSave = oldSave.AddMinutes(20);
+        DateTime editorWrite = newSave.AddMinutes(1);
+        File.SetLastWriteTime(oldSav, oldSave);
+        File.SetLastWriteTime(newSav, newSave);
+        File.SetLastWriteTime(oldGam, editorWrite);
+        File.SetLastWriteTime(newGam, newSave);
+
+        var slots = GameProfile.DiscoverSlots(new[]{collection});
+        Check(slots.Count == 2 && slots[0].GamPath == newGam && slots[0].PartySize == 2 && slots[0].SavedAt == newSave,
+            "newer two-member game save should appear first");
+        Check(slots[1].GamPath == oldGam && slots[1].PartySize == 1 && slots[1].SavedAt == oldSave && slots[1].Modified == editorWrite,
+            "editing an older slot should not change its game save time");
+
+        DateTime laterSave = editorWrite.AddMinutes(1);
+        File.SetLastWriteTime(oldSav, laterSave);
+        slots = GameProfile.DiscoverSlots(new[]{collection});
+        Check(slots[0].GamPath == oldGam && slots[0].SavedAt == laterSave && slots[0].PartySize == 1,
+            "refresh area-archive time when GAM has not changed");
+
+        File.Delete(oldSav);
+        var standalone = GameProfile.DiscoverSlots(new[]{oldGam}).Single();
+        Check(standalone.SavedAt == editorWrite && standalone.PartySize == 1, "standalone GAM metadata fallback");
+
+        File.WriteAllBytes(newGam, oneMember);
+        File.SetLastWriteTime(newGam, laterSave);
+        var refreshed = GameProfile.DiscoverSlots(new[]{newGam}).Single();
+        Check(refreshed.PartySize == 1 && refreshed.SavedAt == newSave, "refresh the GAM party count after overwrite");
     }
     public static void Main(string[] args)
     {
@@ -67,7 +115,10 @@ internal static class DiscoveryChecks
             File.WriteAllText(Path.Combine(install, "engine.lua"), "engine_name = \"Baldur's Gate - Test\"\nengine_mode = 0 -- game\n");
             Check(bg.IsValidInstall(install) && !iwd.IsValidInstall(install), "installation mode");
             Check(bg.FindSaveRoots(install).Any(p=>p.Contains("Baldur's Gate - Test")), "engine_name");
-            Check(GameProfile.DiscoverSlots(new[]{remote}).Single().IsCloud, "cloud discover");
+            Slot foundCloud = GameProfile.DiscoverSlots(new[]{remote}).Single();
+            Check(foundCloud.IsCloud && foundCloud.PartySize == 1 && foundCloud.SavedAt == File.GetLastWriteTime(testCloud),
+                "cloud slot roster and archive time");
+            SlotMetadata(tmp, gam);
             RoundTrip(testCloud, dest); RoundTrip(testCloud, dest);
             Check(GameProfile.DiscoverSlots(new[]{local}).Count==2, "separate named copies");
             string otherCloud = Path.Combine(remote, "mpsave_000000010-城鎮.cloud");

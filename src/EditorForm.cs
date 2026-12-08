@@ -59,7 +59,7 @@ namespace ThreeRealms
             slots.FormattingEnabled = true;
             slots.Format += delegate(object sender, ListControlConvertEventArgs e) {
                 var slot=e.ListItem as Slot;
-                if(slot!=null) e.Value=slot.Label+"  ｜  "+slot.Modified.ToString("yyyy-MM-dd HH:mm:ss");
+                if(slot!=null) e.Value=slot.Label+"  ｜  "+slot.PartySize+" 人隊伍  ｜  "+slot.SavedAt.ToString("yyyy-MM-dd HH:mm:ss");
             };
             inventory.Changed += delegate { if (!binding && session != null) { MarkDirty(); bonuses.SetContext(CurrentActor); items.SetRecipient(actors.Text,CurrentActor); } };
             items.SavedDesignsChanged += inventory.SetCustomDesigns;
@@ -111,14 +111,22 @@ namespace ThreeRealms
         { return new ComboBox { Name=name, DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill, IntegralHeight=false,DropDownHeight=300 }; }
         private static Label ValueLabel(string name)
         { return new Label { Name=name, Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true }; }
-        private NumericUpDown Number(string key,decimal min,decimal max)
+        private static NumericUpDown CreateNumber(string name, decimal min, decimal max)
         {
-            var n=new NumericUpDown {Name=key,Minimum=min,Maximum=max,ThousandsSeparator=true,Dock=DockStyle.Fill};
-            numbers.Add(key,n);
-            n.ValueChanged += delegate { if (!binding && session!=null) UpdateNumber(key,n); };
-            var editor=n.Controls.OfType<TextBox>().FirstOrDefault();
+            return new NumericUpDown { Name=name, Minimum=min, Maximum=max, ThousandsSeparator=true, Dock=DockStyle.Fill };
+        }
+        private NumericUpDown Number(string key, decimal min, decimal max)
+        {
+            var field=CreateNumber(key,min,max);
+            numbers.Add(key,field);
+            field.ValueChanged += delegate { if (!binding && session!=null) UpdateNumber(key,field); };
+            TrackPendingNumber(field);
+            return field;
+        }
+        private void TrackPendingNumber(NumericUpDown field)
+        {
+            var editor=field.Controls.OfType<TextBox>().FirstOrDefault();
             if(editor!=null) editor.TextChanged += delegate { if(!binding && session!=null && editor.Focused) MarkDirty(); };
-            return n;
         }
         private void Start()
         {
@@ -248,7 +256,7 @@ namespace ThreeRealms
         }
         private void ShowSlots(List<Slot> found,bool force,bool changedOnDisk)
         {
-            string signature=String.Join("\n",found.Select(s=>s.GamPath+"|"+s.Length+"|"+s.Modified.Ticks));
+            string signature=String.Join("\n",found.Select(s=>s.GamPath+"|"+s.Length+"|"+s.Modified.Ticks+"|"+s.SavedAt.Ticks+"|"+s.PartySize));
             string wanted=String.IsNullOrEmpty(openPath) ? Preferences.Get(prefs.Selected,game.Id) : openPath;
             if(force || signature!=slotSignature || slots.Items.Count!=found.Count)
             {
@@ -333,15 +341,17 @@ namespace ThreeRealms
                 foreach(var entry in numbers)
                 {
                     decimal v=0;
-                    if(entry.Key=="Gold" && session!=null) v=session.Game.Gold;
-                    else if(a!=null) v=Convert.ToDecimal(typeof(Actor).GetProperty(entry.Key).GetValue(a,null));
+                    bool partyField = entry.Key == "Gold" || entry.Key == "Reputation";
+                    if(partyField && session!=null) v=entry.Key == "Gold" ? session.Game.Gold : session.Game.ReputationTenths / 10m;
+                    else if(!partyField && a!=null) v=Convert.ToDecimal(typeof(Actor).GetProperty(entry.Key).GetValue(a,null));
                     var n=entry.Value;
                     // Show modded or exceptional original values without coercing them on load.
                     decimal standard=entry.Key=="Experience" || entry.Key=="Gold" ? (decimal)uint.MaxValue :
-                        entry.Key=="CurrentHP" || entry.Key=="MaxHP" ? short.MaxValue : entry.Key=="ExStrength" ? 100 : 25;
+                        entry.Key=="CurrentHP" || entry.Key=="MaxHP" ? short.MaxValue : entry.Key=="ExStrength" ? 100 : entry.Key=="Reputation" ? 20 : 25;
                     if(entry.Key=="MaxHP") n.Minimum=Math.Min(1,v);
-                    n.Maximum=Math.Max(standard,v);n.Value=v;n.Enabled=entry.Key=="Gold" ? session!=null : a!=null;
+                    n.Maximum=Math.Max(standard,v);n.Value=v;n.Enabled=partyField ? session!=null : a!=null;
                 }
+                BindCharacterDetails(a);
                 inventory.SetContext(session==null ? null : session.Game,a,catalog);
                 bonuses.SetContext(a);
                 actorTitle.Text=a==null ? "" : actors.Text;
@@ -359,6 +369,7 @@ namespace ThreeRealms
             try
             {
                 if(key=="Gold") session.Game.Gold=(uint)n.Value;
+                else if(key=="Reputation") session.Game.ReputationTenths=(uint)(Decimal.Round(n.Value,1)*10m);
                 else
                 {
                     var prop=typeof(Actor).GetProperty(key);Actor a=CurrentActor;
@@ -366,7 +377,7 @@ namespace ThreeRealms
                     prop.SetValue(a,Convert.ChangeType(n.Value,prop.PropertyType),null);
                 }
                 MarkDirty();
-                if(key!="Gold") bonuses.SetContext(CurrentActor);
+                if(key!="Gold" && key!="Reputation") bonuses.SetContext(CurrentActor);
             }
             catch(Exception ex){SetNote(ex.GetBaseException().Message);ShowActor();}
         }
@@ -430,7 +441,8 @@ namespace ThreeRealms
         }
         private void SaveChanges()
         {
-            foreach(var field in numbers.Values) if(field.ContainsFocus) { var pendingValue=field.Value; }
+            foreach(var field in numbers.Values.Concat(proficiencies.Values).Concat(oldProficiencies.Values).Concat(rogueSkills.Values))
+                if(field.ContainsFocus) { var pendingValue=field.Value; }
             if(!write.Enabled || session==null) return;
             string dest="";
             try

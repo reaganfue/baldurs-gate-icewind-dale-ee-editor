@@ -12,4 +12,4 @@
 
 腳本使用 Windows 的 .NET Framework 4.x C# 編譯器，會在根目錄產生「柏德之門與冰風之谷修改器.exe」。開啟執行檔時，請將 `tools` 保留在同一層。
 
-參閱[使用說明](使用說明.txt)，了解存檔追蹤、備份、自製物品及遊戲套用方式。套用功能使用 WeiDU 251.00，其[授權](tools/WeiDU/COPYING)、[來源與雜湊](tools/WeiDU/來源.txt)和對應原始碼存於 `tools/WeiDU`。
+參閱[使用說明](使用說明.txt)了解操作步驟，或閱讀[功能說明](功能說明.md)查看各分頁可編輯的欄位和支援範圍。套用功能使用 WeiDU 251.00，其[授權](tools/WeiDU/COPYING)、[來源與雜湊](tools/WeiDU/來源.txt)和對應原始碼存於 `tools/WeiDU`。

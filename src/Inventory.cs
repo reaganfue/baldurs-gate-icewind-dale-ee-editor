@@ -17,6 +17,11 @@ namespace ThreeRealms
         {
             get { return Slots.Count == 1 && Inventory.IsBackpack(Slots[0]); }
         }
+
+        internal ulong ScriptSlotMask
+        {
+            get { return Slots.Aggregate(0UL, (mask, slot) => mask | (1UL << Inventory.ScriptSlot(slot))); }
+        }
     }
 
     // CRE V1.0: 38 item references followed by the selected weapon and its ability.
@@ -24,7 +29,13 @@ namespace ThreeRealms
     internal sealed class Inventory
     {
         const int Header = 0x2d4, SlotField = 0x2b8, ItemsField = 0x2bc, CountField = 0x2c0;
-        const int SlotCount = 38, Empty = 65535, EntrySize = 20;
+        const int SlotCount = 38, Empty = 65535, EntrySize = 20, FistSelector = 1000;
+        const int FirstSectionField = 0x2a0;
+        static readonly int[] ScriptSlotIds = {
+            6, 1, 9, 5, 7, 8, 0, 2, 3,
+            35, 36, 37, 38, 11, 12, 13, 14, 4,
+            15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34
+        };
         static readonly int[] Pointers = { 0x2a0, 0x2a8, 0x2b0, SlotField, 0x2c4 };
         static readonly string[] Worn = { "頭部", "盔甲", "盾牌／副手", "手套", "左戒", "右戒", "項鍊", "腰帶", "靴子" };
         readonly byte[] data;
@@ -63,7 +74,8 @@ namespace ThreeRealms
                 Slots[slot] = index;
                 if (index != Empty) Entries[index].Slots.Add(slot);
             }
-            selected = Word(slotsOffset + SlotCount * 2);
+            int selector = BitConverter.ToInt16(data, slotsOffset + SlotCount * 2);
+            selected = PhysicalSlot(selector + 35);
         }
 
         int Table(int field, uint count, int stride)
@@ -86,12 +98,14 @@ namespace ThreeRealms
         static void PutWord(byte[] b, int p, int v) { b[p] = (byte)v; b[p + 1] = (byte)(v >> 8); }
         static void PutInt(byte[] b, int p, int v) { Buffer.BlockCopy(BitConverter.GetBytes(v), 0, b, p, 4); }
         internal static bool IsBackpack(int slot) { return slot >= 21 && slot <= 36; }
+        internal static int ScriptSlot(int physicalSlot) { return ScriptSlotIds[physicalSlot]; }
+        private static int PhysicalSlot(int scriptSlot) { return Array.IndexOf(ScriptSlotIds, scriptSlot); }
         internal string SlotName(int slot)
         {
             if (slot < 0) return "未指派";
             if (slot < 9) return Worn[slot];
-            if (slot <= 12) return "武器 " + (slot - 8) + (slot == 9 + selected ? "（已選用）" : "");
-            if (slot <= 16) return "彈藥 " + (slot - 12);
+            if (slot <= 12) return "武器 " + (slot - 8) + (slot == selected ? "（已選用）" : "");
+            if (slot <= 16) return "彈藥 " + (slot - 12) + (slot == selected ? "（已選用）" : "");
             if (slot == 17) return "披風";
             if (slot <= 20) return "快捷 " + (slot - 17);
             if (IsBackpack(slot)) return "背包 " + (slot - 20);
@@ -115,16 +129,12 @@ namespace ThreeRealms
                 item.Code.All(c => c > 32 && c < 127 && c != '/' && c != '\\');
         }
 
-        internal static string RemovalBlock(InventoryEntry entry, ItemInfo definition)
+        internal static int RemovalQuantity(InventoryEntry entry, ItemInfo definition)
         {
-            if (!entry.InSingleBackpackSlot) return "只可移除單一一般背包格裡的物品。";
-            if (entry.Expiration != 0 || (entry.Flags & 8) != 0) return "此物品有時效或不可丟棄標記。";
-            if (definition == null || !string.Equals(definition.Code, entry.Code, StringComparison.OrdinalIgnoreCase))
-                return "找不到對應的物品資料，無法確認移除限制。";
-            if ((definition.Flags & 1) != 0 || definition.ItemType == 8) return "此物品有關鍵物品標記，或屬於鑰匙。";
-            if ((definition.Flags & 4) == 0) return "這件物品無法丟棄。";
-            if (IsContainer(definition)) return "容器可能連結其他物品。";
-            return null;
+            // For unfamiliar items, the first usage field might hold charges.
+            return definition != null && definition.StackLimit > 1 &&
+                string.Equals(definition.Code, entry.Code, StringComparison.OrdinalIgnoreCase)
+                ? Math.Max(1, entry.Charge1) : 1;
         }
 
         static int Charges(ItemInfo item, int field)
@@ -184,9 +194,7 @@ namespace ThreeRealms
         {
             if (index < 0 || index >= Entries.Count) throw new InvalidOperationException("請重新選取物品。");
             InventoryEntry e = Entries[index];
-            string reason = RemovalBlock(e, item);
-            if (reason != null) throw new InvalidOperationException(reason);
-            int available = item.StackLimit > 1 ? Math.Max(1, e.Charge1) : 1;
+            int available = RemovalQuantity(e, item);
             if (quantity < 1 || quantity > available) throw new ArgumentOutOfRangeException("quantity");
             int at = itemsOffset + index * EntrySize;
             if (quantity < available)
@@ -203,8 +211,35 @@ namespace ThreeRealms
                 if (previous != Empty && previous >= index)
                     PutWord(result, slotBase + 2 * slot, previous == index ? Empty : previous - 1);
             }
+            bool selectedAmmo = selected >= 13 && selected <= 16;
+            bool removedLauncher = selectedAmmo && e.Slots.Any(slot => slot >= 9 && slot <= 12);
+            if (e.Slots.Contains(selected) || removedLauncher)
+            {
+                int selector = slotBase + SlotCount * 2;
+                PutWord(result, selector, FistSelector);
+                PutWord(result, selector + 2, 0);
+            }
             new Inventory(result);
             return result;
+        }
+
+        internal static bool CanUndoRemoval(byte[] current, byte[] after)
+        {
+            if (current.Length != after.Length) return false;
+            if (ReferenceEquals(current, after)) return true;
+            for (int i = FirstSectionField; i < current.Length; i++)
+                if (current[i] != after[i]) return false;
+            return true;
+        }
+
+        internal static byte[] UndoRemoval(byte[] current, byte[] before, byte[] after)
+        {
+            if (!CanUndoRemoval(current, after))
+                throw new InvalidOperationException("背包已有其他變更。");
+            var restored = (byte[])before.Clone();
+            // Base scores and identity fields can change while the deletion is pending.
+            Buffer.BlockCopy(current, 0, restored, 0, FirstSectionField);
+            return restored;
         }
 
         byte[] Splice(byte[] source, int at, int remove, int insert, int start, int count)
