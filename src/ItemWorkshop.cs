@@ -78,6 +78,8 @@ namespace ThreeRealms
 
     internal static class ItemWorkshop
     {
+        static readonly int[] TextReferences={8,12,0x50,0x54};
+
         internal static string DesignsRoot(string game)
         {
             CheckGame(game);
@@ -272,6 +274,7 @@ namespace ThreeRealms
             if(File.Exists(pendingFile))
             {
                 var pending=InstallPlan.Load(pendingFile,originalMod);
+                RecoverFailedTextWrite(root,language,d.Code,exe,pending);
                 if(!IsComponentInstalled(root,pending.Mod) && pending.Payload!=payload &&
                    PreviousInstallationMatches(root,d.Code,pending))
                     File.Delete(pendingFile);
@@ -297,6 +300,7 @@ namespace ThreeRealms
                 return resumed;
 
             CheckWeiDU(root,language,exe);
+            CheckTextTablesWritable(root,language);
             // A fresh component updates the same resource without WeiDU replaying other installed components.
             string mod=update ? originalMod+"U"+Guid.NewGuid().ToString("N").Substring(0,16).ToUpperInvariant() : originalMod;
             if(update || !Directory.Exists(target))
@@ -363,11 +367,18 @@ namespace ThreeRealms
             if(!File.Exists(log)) yield break;
             foreach(string line in File.ReadLines(log))
             {
-                var match=Regex.Match(line,@"^\s*~(?:(?<folder>TR[A-F0-9ZU]+)[\\/])?setup-(?<mod>TR[A-F0-9ZU]+)\.tp2~\s+#\d+\s+#0(?:\s|$)",RegexOptions.IgnoreCase);
-                if(match.Success && (!match.Groups["folder"].Success ||
-                    match.Groups["folder"].Value.Equals(match.Groups["mod"].Value,StringComparison.OrdinalIgnoreCase)))
-                    yield return match.Groups["mod"].Value.ToUpperInvariant();
+                string mod=EditorComponent(line);
+                if(mod!=null)yield return mod;
             }
+        }
+
+        private static string EditorComponent(string line)
+        {
+            var match=Regex.Match(line,@"^\s*~(?:(?<folder>TR[A-F0-9ZU]+)[\\/])?setup-(?<mod>TR[A-F0-9ZU]+)\.tp2~\s+#\d+\s+#0(?:\s|$)",RegexOptions.IgnoreCase);
+            if(!match.Success || (match.Groups["folder"].Success &&
+                !match.Groups["folder"].Value.Equals(match.Groups["mod"].Value,StringComparison.OrdinalIgnoreCase)))
+                return null;
+            return match.Groups["mod"].Value.ToUpperInvariant();
         }
 
         private static bool IsComponentInstalled(string root,string mod)
@@ -385,13 +396,18 @@ namespace ThreeRealms
             return InstalledComponents(root).LastOrDefault(mod=>mod==originalMod || IsRevision(mod,originalMod));
         }
 
-        private static string PayloadHash(byte[] item,string name,string description)
+        private static byte[] WithoutTextReferences(byte[] item)
         {
             byte[] normalized=(byte[])item.Clone();
+            foreach(int offset in TextReferences) ItemBytes.PutU32(normalized,offset,0);
+            return normalized;
+        }
+
+        private static string PayloadHash(byte[] item,string name,string description)
+        {
             // WeiDU allocates the four string references. Compare their resolved text instead of the offsets.
-            foreach(int offset in new[]{8,12,0x50,0x54}) ItemBytes.PutU32(normalized,offset,0);
             string text=(description??"").Replace("\r\n","\n").Replace('\r','\n');
-            return Digest(Utf8(Digest(normalized)+Digest(Utf8(name.Trim()))+Digest(Utf8(text))));
+            return Digest(Utf8(Digest(WithoutTextReferences(item))+Digest(Utf8(name.Trim()))+Digest(Utf8(text))));
         }
 
         private static string PackageHash(string root,string mod)
@@ -439,28 +455,145 @@ namespace ThreeRealms
                 ReadReceipt(root,ActiveRevision(root,originalMod))==actual;
         }
 
-        private static void CompleteInstallation(string root,string language,string code,string exe,string pendingFile,InstallPlan plan)
+        private static void CheckTextTablesWritable(string root,string language)
+        {
+            string directory=Path.Combine(root,"lang",language);
+            string secondary=Path.Combine(directory,"dialogf.tlk");
+            string primary=Path.Combine(directory,"dialog.tlk");
+            var tables=File.Exists(secondary) ? new[]{primary,secondary} : new[]{primary};
+            foreach(string table in tables)
+            {
+                try { using(File.Open(table,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite|FileShare.Delete)) {} }
+                catch(Exception ex)
+                {
+                    if(!(ex is IOException) && !(ex is UnauthorizedAccessException))throw;
+                    throw new IOException("無法寫入遊戲文字表 "+Path.GetFileName(table)+"。請關閉這款遊戲或其他占用程式，確認檔案可寫入後再套用。",ex);
+                }
+            }
+        }
+
+        private static void ValidatePlan(string root,string language,string code,InstallPlan plan)
         {
             if(!String.Equals(plan.Language,language,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("上次套用使用 "+plan.Language+" 語系，請先切回該語系完成套用。");
+            string owner=Path.Combine(root,"TR"+code,"editor.owner");
+            if(!File.Exists(owner) || File.ReadAllText(owner)!=GameProfile.All.Single(p=>p.IsValidInstall(root)).Id+" "+code)
+                throw new IOException("無法確認上次套用屬於這款遊戲的物品，請核對安裝紀錄。");
             if(plan.Package!=PackageHash(root,plan.Mod))
                 throw new IOException("上次保留的安裝檔已變更，請核對物品備份。");
+        }
+
+        private static string ReadWeiDUDebug(string path)
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : "";
+        }
+
+        private static bool HasFatalWeiDUError(string debug)
+        {
+            return Regex.IsMatch(ReadWeiDUDebug(debug),@"(?im)^[ \t]*FATAL ERROR:");
+        }
+
+        private static bool BackupRecordEquals(string folder,string file,string expected)
+        {
+            string path=Path.Combine(folder,file);
+            if(!File.Exists(path))return false;
+            string actual=File.ReadAllText(path).Replace('\\','/');
+            if(expected.Length>0 && actual.EndsWith("\n",StringComparison.Ordinal))
+                actual=actual.Substring(0,actual.EndsWith("\r\n",StringComparison.Ordinal) ? actual.Length-2 : actual.Length-1);
+            return actual.Equals(expected,StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool HasRollbackBackup(string root,string code,InstallPlan plan)
+        {
+            string resource="override/"+code+".itm";
+            string backup=Path.Combine(root,plan.Mod,"backup","0");
+            string tlkPath="~./lang/"+plan.Language+"/dialog.tlk~";
+            if(File.Exists(Path.Combine(root,"lang",plan.Language,"dialogf.tlk")))
+                tlkPath+=" ~./lang/"+plan.Language+"/dialogf.tlk~";
+            if(!BackupRecordEquals(backup,"TLKPATH.0",tlkPath) ||
+                !BackupRecordEquals(backup,"UNINSTALL.0",resource) ||
+                !BackupRecordEquals(backup,"MOVE.0","") || !BackupRecordEquals(backup,"OTHER.0","") ||
+                File.Exists(Path.Combine(backup,"UNSETSTR.0")) ||
+                File.Exists(Path.Combine(backup,"override."+code+".itm")))return false;
+            string item=Path.Combine(backup,code+".itm");
+            return plan.Previous==null ? !File.Exists(item) && BackupRecordEquals(backup,"MAPPINGS.0","") :
+                File.Exists(item) && Digest(File.ReadAllBytes(item))==plan.Previous &&
+                BackupRecordEquals(backup,"MAPPINGS.0",resource+"TB#\"SPACE\""+plan.Mod+"/backup/0/"+code+".itm");
+        }
+
+        private static void RecoverFailedTextWrite(string root,string language,string code,string exe,InstallPlan plan)
+        {
+            if(!IsComponentInstalled(root,plan.Mod))return;
+            string debug=ReadWeiDUDebug(Path.Combine(root,plan.Mod,"setup.debug"));
+            var failure=Regex.Match(debug,@"(?im)^[ \t]*FATAL ERROR:[^\r\n]*[\\/]+lang[\\/]+"+
+                Regex.Escape(plan.Language)+@"[\\/]+(dialogf?\.tlk):[ \t]*(?:Permission denied|Access is denied|Sharing violation)");
+            if(!failure.Success)return;
+
+            ValidatePlan(root,language,code,plan);
+            string originalMod="TR"+code;
+            string log=Path.Combine(root,"weidu.log");
+            string[] before=File.ReadAllLines(log);
+            string lastEntry=before.Last(line=>line.TrimStart().StartsWith("~",StringComparison.Ordinal));
+            if(EditorComponent(lastEntry)!=plan.Mod || !HasRollbackBackup(root,code,plan) || ReadReceipt(root,plan.Mod)!=null)
+                throw new IOException("上次未能寫入遊戲文字表。無法確認可只復原這一件物品，請核對模組順序與備份。");
+
+            string previous=InstalledComponents(root).LastOrDefault(mod=>mod!=plan.Mod &&
+                (mod==originalMod || IsRevision(mod,originalMod)));
+            bool validPrevious=plan.Mod==originalMod ? previous==null &&
+                (plan.Previous==null || HasOriginalTextReceipt(root,code,plan.Previous)) :
+                previous!=null && IsComponentInstalled(root,originalMod) && ReadReceipt(root,previous)==plan.Previous;
+            var current=ReadInstalled(root,language,code);
+            string package=Path.Combine(root,plan.Mod,"item.itm");
+            byte[] item=current==null ? null : current.CopyData();
+            if(!validPrevious || item==null || !WithoutTextReferences(item).SequenceEqual(WithoutTextReferences(File.ReadAllBytes(package))))
+                throw new IOException("上次套用的物品或前一版本已變更，請核對備份。");
+
+            // Both name fields and both description fields are set in the generated WeiDU package.
+            int name=BitConverter.ToInt32(item,8), desc=BitConverter.ToInt32(item,0x50);
+            var table=new DialogTable(Path.Combine(root,"lang",language,failure.Groups[1].Value));
+            if(name<0 || desc<0 || name!=BitConverter.ToInt32(item,12) || desc!=BitConverter.ToInt32(item,0x54) ||
+                (table.ContainsReference(name) && table.ContainsReference(desc)))
+                throw new IOException("無法確認上次套用有尚未寫入的文字，請核對遊戲文字表與模組紀錄。");
+
+            CheckWeiDU(root,language,exe);
+            // With dialogf.tlk, WeiDU may rewrite both tables even during uninstall.
+            if(failure.Groups[1].Value.Equals("dialogf.tlk",StringComparison.OrdinalIgnoreCase))
+                CheckTextTablesWritable(root,language);
+            if(!before.SequenceEqual(File.ReadAllLines(log)))
+                throw new IOException("復原前模組紀錄已變動，請關閉其他安裝程式後重試。");
+            RunWeiDU(root,language,plan.Mod,exe,false);
+            if(!PreviousInstallationMatches(root,code,plan))
+                throw new IOException("解除未完成的套用後，前一版本與備份紀錄不符。");
+        }
+
+        private static void CompleteInstallation(string root,string language,string code,string exe,string pendingFile,InstallPlan plan)
+        {
+            ValidatePlan(root,language,code,plan);
             string originalMod="TR"+code;
             if(!IsComponentInstalled(root,plan.Mod))
             {
                 if(!PreviousInstallationMatches(root,code,plan))
                     throw new IOException("上次套用後的遊戲資料與安裝紀錄不一致。");
                 CheckWeiDU(root,language,exe);
-                RunWeiDU(root,language,plan.Mod,exe);
+                CheckTextTablesWritable(root,language);
+                try { RunWeiDU(root,language,plan.Mod,exe,true); }
+                catch(IOException)
+                {
+                    RecoverFailedTextWrite(root,language,code,exe,plan);
+                    throw;
+                }
             }
 
             // A finished WeiDU run may precede its receipt if the process stops unexpectedly.
+            string applied=ReadReceipt(root,plan.Mod);
+            string debug=Path.Combine(root,plan.Mod,"setup.debug");
+            if(applied==null && HasFatalWeiDUError(debug))
+                throw new IOException("WeiDU 尚未完成上次套用。請檢視 "+debug);
             var current=ReadInstalled(root,language,code);
             if(current==null || ActiveRevision(root,originalMod)!=plan.Mod ||
                 plan.Payload!=PayloadHash(current.CopyData(),current.Name,current.Description))
                 throw new IOException("套用後讀回的物品與設計不同，請檢查遊戲資源與模組紀錄。");
             string digest=Digest(current.CopyData());
-            string applied=ReadReceipt(root,plan.Mod);
             if(applied!=null && applied!=digest)
                 throw new IOException("物品的安裝收據已由其他來源變更。");
             if(applied==null)
@@ -468,19 +601,22 @@ namespace ThreeRealms
             File.Delete(pendingFile);
         }
 
-        private static void RunWeiDU(string root,string language,string mod,string exe)
+        private static void RunWeiDU(string root,string language,string mod,string exe,bool install)
         {
-            string debug=Path.Combine(root,mod,"setup.debug");
+            string logName=install ? "setup.debug" : "setup.recovery.debug";
+            string debug=Path.Combine(root,mod,logName);
+            string action=install ? "--yes --force-install 0" : "--force-uninstall 0";
             var p=new ProcessStartInfo {
                 FileName=Path.GetFullPath(exe),WorkingDirectory=Path.GetFullPath(root),UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
                 Arguments=mod+"/setup-"+mod+".tp2 --noautoupdate --no-exit-pause --skip-at-view --use-lang "+language+
-                     " --language 0 --yes --force-install 0 --log "+mod+"/setup.debug"};
+                     " --language 0 "+action+" --log "+mod+"/"+logName};
             using (var proc=Process.Start(p)) {
                 proc.StandardInput.WriteLine("Q"); proc.StandardInput.Close();
                 proc.BeginOutputReadLine(); proc.BeginErrorReadLine(); proc.WaitForExit();
-                if(proc.ExitCode!=0 || !IsComponentInstalled(root,mod))
-                    throw new IOException("WeiDU 未成功套用。請檢視 "+debug);
+                if(proc.ExitCode!=0 || IsComponentInstalled(root,mod)!=install ||
+                    !File.Exists(debug) || HasFatalWeiDUError(debug))
+                    throw new IOException("WeiDU 未完成"+(install ? "套用" : "復原")+"。請關閉這款遊戲並檢視 "+debug);
             }
         }
     }

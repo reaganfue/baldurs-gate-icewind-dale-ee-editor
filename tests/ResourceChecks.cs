@@ -106,6 +106,38 @@ namespace ThreeRealms
             CheckNoOp(game,language,design,exe,log,table,firstPath,secondPath);
         }
 
+        static void CheckLockedTextRetry(string game, string language, ItemInfo sword, string exe)
+        {
+            var d=ItemDesign.FromItem("IWDEE",sword);
+            d.Name="文字表鎖定測試";
+            d.Description="用新字串驗證寫入與復原。";
+            string itm=ItemPath(game,d), tlk=TextPath(game,language), log=Path.Combine(game,"weidu.log");
+            string folder=Path.Combine(game,"TR"+d.Code);
+            for (int pass=0;pass<2;pass++)
+            {
+                var logBefore=File.ReadAllBytes(log);
+                var tlkBefore=File.ReadAllBytes(tlk);
+                var previous=File.Exists(itm) ? File.ReadAllBytes(itm) : null;
+                var packages=Directory.GetDirectories(game,"TR"+d.Code+"*");
+                if (pass==1) d.Name+="（更新）";
+
+                string error=null;
+                using(File.Open(tlk,FileMode.Open,FileAccess.Read,FileShare.Read))
+                {
+                    try { ItemWorkshop.Apply(game,language,d,exe); }
+                    catch(IOException ex) { error=ex.Message; }
+                }
+                Check(error!=null && error.Contains("關閉這款遊戲"),"lock failure did not identify the blocked text table: "+error);
+                Check(logBefore.SequenceEqual(File.ReadAllBytes(log)) && tlkBefore.SequenceEqual(File.ReadAllBytes(tlk)) &&
+                    (previous==null ? !File.Exists(itm) : File.ReadAllBytes(itm).SequenceEqual(previous)) &&
+                    packages.SequenceEqual(Directory.GetDirectories(game,"TR"+d.Code+"*")) &&
+                    !File.Exists(Path.Combine(folder,"editor.pending")),"a blocked text table left a partial installation");
+                Check(ItemWorkshop.Apply(game,language,d,exe) &&
+                    d.MatchesInstalled(ResourceCatalog.Open(game,language).Find(d.Code)),"retry after releasing the text table did not apply");
+                CheckNoOp(game,language,d,exe,log,tlk,itm);
+            }
+        }
+
         static void PackedCopyTest(string game, ItemInfo sword, string language, string exe)
         {
             string dir=Path.Combine(game,"dlc");Directory.CreateDirectory(dir);
@@ -184,8 +216,9 @@ namespace ThreeRealms
             var installed=ResourceCatalog.Open(game,catalog.Language).Find(d.Code);
             Check(installed!=null && installed.Name==d.Name && installed.Description==d.Description && installed.Abilities[0].DamageBonus==14,"deployed item");
             ReapplyEarlierItem(game,catalog.Language,d,sword,args[3]);
+            CheckLockedTextRetry(game,catalog.Language,sword,args[3]);
             PackedCopyTest(game,sword,catalog.Language,args[3]);
-            Console.WriteLine("PASS: "+catalog.Items.Count+" stock items; draft, effect, guarded backup, independent reapply, interrupted receipt and packed DLC");
+            Console.WriteLine("PASS: "+catalog.Items.Count+" stock items; draft, effect, guarded backup, independent reapply, interrupted receipt, locked text retry and packed DLC");
             return 0;
         }
     }
