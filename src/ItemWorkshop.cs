@@ -16,6 +16,7 @@ namespace ThreeRealms
     {
         public string Game, Code, Template, Name, Description, Story, TemplateNotes, OriginalDigest;
         public byte[] Data;
+        internal bool UseGameText;
         public override string ToString() { return Name + "  [" + Code + "]"; }
 
         public static ItemDesign FromItem(string game, ItemInfo item)
@@ -59,7 +60,7 @@ namespace ThreeRealms
         internal bool MatchesInstalled(ItemInfo item)
         {
             if(item==null || !String.Equals(Code,item.Code,StringComparison.OrdinalIgnoreCase) ||
-                Name.Trim()!=item.Name || !SameDescription(Description,item.Description))return false;
+                (UseGameText ? !item.HasDisplayName : Name.Trim()!=item.Name || !SameDescription(Description,item.Description)))return false;
             byte[] actual=item.CopyData();
             if(Data.Length!=actual.Length)return false;
             foreach(int offset in new[]{8,12,0x50,0x54})
@@ -128,7 +129,8 @@ namespace ThreeRealms
         {
             Validate(d);
             var xml=new XElement("Item",new XAttribute("game",d.Game),new XAttribute("code",d.Code),
-                new XAttribute("template",d.Template),new XElement("Name",d.Name),new XElement("Description",d.Description??""),
+                new XAttribute("template",d.Template),d.UseGameText ? new XAttribute("useGameText",true) : null,
+                new XElement("Name",d.Name),new XElement("Description",d.Description??""),
                 d.Story==null ? null : new XElement("Story",d.Story),
                 d.TemplateNotes==null ? null : new XElement("TemplateNotes",d.TemplateNotes),
                 new XElement("Data",Convert.ToBase64String(d.Data)));
@@ -159,7 +161,7 @@ namespace ThreeRealms
                     throw new InvalidDataException("物品設計與遊戲或檔名不符。");
                 var design=new ItemDesign { Game=game,Code=(string)xml.Attribute("code"),Template=(string)xml.Attribute("template"),
                     Name=(string)xml.Element("Name"),Description=(string)xml.Element("Description"),Story=(string)xml.Element("Story"),
-                    TemplateNotes=(string)xml.Element("TemplateNotes"),
+                    TemplateNotes=(string)xml.Element("TemplateNotes"),UseGameText=(bool?)xml.Attribute("useGameText")??false,
                     Data=Convert.FromBase64String((string)xml.Element("Data")),OriginalDigest=Digest(bytes)};
                 Validate(design);
                 return design;
@@ -167,7 +169,7 @@ namespace ThreeRealms
         }
         static string PackageName(ItemDesign d) { return "TR"+d.Code; }
         static byte[] Utf8(string text) { return new UTF8Encoding(false).GetBytes(text); }
-        static string PackageText(ItemDesign d, string mod, string requiredPackage, bool replacesItem)
+        static string PackageText(ItemDesign d, string mod, string requiredPackage, bool replacesItem, bool useGameText)
         {
             string prerequisite=requiredPackage==null ? ""
                 : "REQUIRE_COMPONENT ~"+requiredPackage+"/setup-"+requiredPackage+".tp2~ 0 @5\n";
@@ -178,12 +180,13 @@ namespace ThreeRealms
                 "REQUIRE_PREDICATE GAME_IS ~"+d.Game.ToLowerInvariant()+"~ @3\n"+
                 prerequisite+guard+
                 "COPY ~"+mod+"/item.itm~ ~override/"+d.Code+".itm~\n"+
-                " SAY NAME1 @1 SAY NAME2 @1 SAY UNIDENTIFIED_DESC @2 SAY DESC @2\n";
+                (useGameText ? "" : " SAY NAME1 @1 SAY NAME2 @1 SAY UNIDENTIFIED_DESC @2 SAY DESC @2\n");
         }
-        static void WritePackage(string folder,ItemDesign d,string mod,string requiredPackage,bool replacesItem)
+        static void WritePackage(string folder,ItemDesign d,string mod,string requiredPackage,bool replacesItem,bool useGameText)
         {
-            File.WriteAllBytes(Path.Combine(folder,"setup-"+mod+".tp2"),Utf8(PackageText(d,mod,requiredPackage,replacesItem)));
-            string tra="@0 = ~"+d.Code+"~\n@1 = ~~~~~"+d.Name+"~~~~~\n@2 = ~~~~~"+(d.Description??"")+"~~~~~\n"+
+            File.WriteAllBytes(Path.Combine(folder,"setup-"+mod+".tp2"),Utf8(PackageText(d,mod,requiredPackage,replacesItem,useGameText)));
+            string text=useGameText ? "" : "@1 = ~~~~~"+d.Name+"~~~~~\n@2 = ~~~~~"+(d.Description??"")+"~~~~~\n";
+            string tra="@0 = ~"+d.Code+"~\n"+text+
                 "@3 = ~Incorrect game edition.~\n@4 = ~Item resource is already in use.~\n"+
                 (replacesItem ? "@5 = ~The original custom item must be installed.~\n" : "");
             File.WriteAllBytes(Path.Combine(folder,"strings.tra"),Utf8(tra));
@@ -194,14 +197,14 @@ namespace ThreeRealms
             Validate(d);
             StagePackage(destination,d,PackageName(d),null,false);
         }
-        static void StagePackage(string destination,ItemDesign d,string mod,string requiredPackage,bool replacesItem)
+        static void StagePackage(string destination,ItemDesign d,string mod,string requiredPackage,bool replacesItem,bool useGameText=false)
         {
             string target=Path.Combine(destination,mod);
             string temporary=Path.Combine(destination,"."+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temporary);
             try
             {
-                WritePackage(temporary,d,mod,requiredPackage,replacesItem);
+                WritePackage(temporary,d,mod,requiredPackage,replacesItem,useGameText);
                 Directory.Move(temporary,target);
             }
             finally
@@ -224,14 +227,33 @@ namespace ThreeRealms
                 finally {guard.ReleaseMutex();}
             }
         }
+        private static void CopyTextReferences(ItemDesign d,ItemInfo source)
+        {
+            byte[] bytes=source.CopyData();
+            foreach(int offset in TextReferences)ItemBytes.PutU32(d.Data,offset,ItemBytes.U32(bytes,offset));
+        }
+
+        private static ItemDesign PrepareLocalDesign(ItemDesign draft,ItemInfo current,ResourceCatalog catalog)
+        {
+            if(!draft.UseGameText)return draft;
+            var source=current ?? catalog.Find(draft.Template);
+            if(source==null || !source.HasDisplayName)
+                throw new IOException("找不到可沿用的遊戲名稱與說明。請核對已套用物品或原範本。");
+            var copy=draft.Copy();
+            copy.Name=source.Name;
+            copy.Description=source.Description;
+            CopyTextReferences(copy,source);
+            return copy;
+        }
+
         private static bool ApplyOriginalTextCopy(string root,string language,ItemDesign d)
         {
             var current=ResourceCatalog.Open(root,language);
             var template=current.Find(d.Template);
-            if(template==null || template.Name!=d.Name || !ItemDesign.SameDescription(template.Description,d.Description))
-                throw new IOException("目前生效的文字表來自玩家資料夾或未合併 DLC。沿用範本原名與原說明可直接套用。使用自訂文字時，請先整合玩家文字表；未合併 DLC 可使用 DLC Merger。");
-            byte[] source=template.CopyData();
-            foreach(int at in new[]{8,12,0x50,0x54})ItemBytes.PutU32(d.Data,at,ItemBytes.U32(source,at));
+            if(template==null || !template.HasDisplayName ||
+                (!d.UseGameText && (template.Name!=d.Name || !ItemDesign.SameDescription(template.Description,d.Description))))
+                throw new IOException("目前生效的文字表來自玩家資料夾或未合併 DLC。勾選「沿用遊戲名稱與說明」可套用範本文字。使用自訂文字時，請先整合玩家文字表；未合併 DLC 可使用 DLC Merger。");
+            CopyTextReferences(d,template);
             string records=Path.Combine(root,"ThreeRealms-ItemBackups",d.Code);
             string receipt=Path.Combine(records,"sha256.txt");
             string target=Path.Combine(root,"override",d.Code+".itm");
@@ -269,14 +291,13 @@ namespace ThreeRealms
             string target=Path.Combine(root,originalMod);
             string pendingFile=Path.Combine(target,"editor.pending");
             string owner=Path.Combine(target,"editor.owner"), identity=d.Game+" "+d.Code;
-            string payload=PayloadHash(d.Data,d.Name,d.Description);
             bool resumed=false;
             if(File.Exists(pendingFile))
             {
                 var pending=InstallPlan.Load(pendingFile,originalMod);
                 RecoverFailedTextWrite(root,language,d.Code,exe,pending);
-                if(!IsComponentInstalled(root,pending.Mod) && pending.Payload!=payload &&
-                   PreviousInstallationMatches(root,d.Code,pending))
+                if(!IsComponentInstalled(root,pending.Mod) && PreviousInstallationMatches(root,d.Code,pending) &&
+                   (pending.UseGameText!=d.UseGameText || PendingDesignChanged(root,language,d,pending)))
                     File.Delete(pendingFile);
                 else
                 {
@@ -285,7 +306,10 @@ namespace ThreeRealms
                 }
             }
 
-            var current=ReadInstalled(root,language,d.Code);
+            var catalog=ResourceCatalog.Open(root,language);
+            var current=ReadInstalled(root,catalog,d.Code);
+            var deployment=PrepareLocalDesign(d,current,catalog);
+            string payload=PayloadHash(deployment.Data,deployment.Name,deployment.Description);
             string previousHash=current==null ? null : Digest(current.CopyData());
             bool update=IsComponentInstalled(root,originalMod);
             if(update)
@@ -300,18 +324,26 @@ namespace ThreeRealms
                 return resumed;
 
             CheckWeiDU(root,language,exe);
-            CheckTextTablesWritable(root,language);
+            if(!d.UseGameText)CheckTextTablesWritable(root,language);
             // A fresh component updates the same resource without WeiDU replaying other installed components.
             string mod=update ? originalMod+"U"+Guid.NewGuid().ToString("N").Substring(0,16).ToUpperInvariant() : originalMod;
             if(update || !Directory.Exists(target))
-                StagePackage(root,d,mod,update ? originalMod : null,current!=null);
+                StagePackage(root,deployment,mod,update ? originalMod : null,current!=null,d.UseGameText);
             else
-                WritePackage(target,d,originalMod,null,current!=null);
+                WritePackage(target,deployment,originalMod,null,current!=null,d.UseGameText);
             if(!update && !File.Exists(owner)) WriteAtomic(owner,Utf8(identity),null);
-            var plan=new InstallPlan(mod,previousHash,payload,PackageHash(root,mod),language);
+            var plan=new InstallPlan(mod,previousHash,payload,PackageHash(root,mod),language,d.UseGameText);
             WriteAtomic(pendingFile,Utf8(plan.ToString()),null);
             CompleteInstallation(root,language,d.Code,exe,pendingFile,plan);
             return true;
+        }
+
+        private static bool PendingDesignChanged(string root,string language,ItemDesign draft,InstallPlan pending)
+        {
+            if(!draft.UseGameText)return pending.Payload!=PayloadHash(draft.Data,draft.Name,draft.Description);
+            var catalog=ResourceCatalog.Open(root,language);
+            var deployment=PrepareLocalDesign(draft,ReadInstalled(root,catalog,draft.Code),catalog);
+            return pending.Payload!=PayloadHash(deployment.Data,deployment.Name,deployment.Description);
         }
 
         private static void CheckWeiDU(string root,string language,string exe)
@@ -352,8 +384,13 @@ namespace ThreeRealms
 
         private static ItemInfo ReadInstalled(string root,string language,string code)
         {
+            return ReadInstalled(root,ResourceCatalog.Open(root,language),code);
+        }
+
+        private static ItemInfo ReadInstalled(string root,ResourceCatalog catalog,string code)
+        {
             string expected=OverrideItem(root,code);
-            var item=ResourceCatalog.Open(root,language).Find(code);
+            var item=catalog.Find(code);
             if(item!=null && (!item.IsLoose || !Path.GetFullPath(item.Path).Equals(expected,StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("這個物品代碼已被其他資源或語系覆寫使用。");
             if(item==null && File.Exists(expected))
@@ -420,25 +457,28 @@ namespace ThreeRealms
         private sealed class InstallPlan
         {
             internal readonly string Mod, Previous, Payload, Package, Language;
+            internal readonly bool UseGameText;
 
-            internal InstallPlan(string mod,string previous,string payload,string package,string language)
+            internal InstallPlan(string mod,string previous,string payload,string package,string language,bool useGameText)
             {
-                Mod=mod;Previous=previous;Payload=payload;Package=package;Language=language;
+                Mod=mod;Previous=previous;Payload=payload;Package=package;Language=language;UseGameText=useGameText;
             }
             public override string ToString()
             {
-                return String.Join("\n",new[]{Mod,Previous??"NEW",Payload,Package,Language});
+                string record=String.Join("\n",new[]{Mod,Previous??"NEW",Payload,Package,Language});
+                return UseGameText ? record+"\nEXISTING_TEXT" : record;
             }
             internal static InstallPlan Load(string path,string originalMod)
             {
                 string[] fields=File.ReadAllLines(path);
                 const string sha=@"\A[A-F0-9]{64}\z";
-                if(fields.Length!=5 || !Regex.IsMatch(fields[2],sha) || !Regex.IsMatch(fields[3],sha) ||
+                bool useGameText=fields.Length==6 && fields[5]=="EXISTING_TEXT";
+                if((!useGameText && fields.Length!=5) || !Regex.IsMatch(fields[2],sha) || !Regex.IsMatch(fields[3],sha) ||
                    !Regex.IsMatch(fields[4],@"\A[A-Za-z0-9_]+\z") ||
                    !(fields[0]==originalMod && fields[1]=="NEW" ||
                      (fields[0]==originalMod || IsRevision(fields[0],originalMod)) && Regex.IsMatch(fields[1],sha)))
                     throw new InvalidDataException("上次的自製物品安裝紀錄不完整。");
-                return new InstallPlan(fields[0],fields[1]=="NEW" ? null : fields[1],fields[2],fields[3],fields[4]);
+                return new InstallPlan(fields[0],fields[1]=="NEW" ? null : fields[1],fields[2],fields[3],fields[4],useGameText);
             }
         }
 
@@ -467,7 +507,7 @@ namespace ThreeRealms
                 catch(Exception ex)
                 {
                     if(!(ex is IOException) && !(ex is UnauthorizedAccessException))throw;
-                    throw new IOException("無法寫入遊戲文字表 "+Path.GetFileName(table)+"。請關閉這款遊戲或其他占用程式，確認檔案可寫入後再套用。",ex);
+                    throw new IOException("無法寫入遊戲文字表 "+Path.GetFileName(table)+"。請確認檔案可寫入後再試，或勾選「沿用遊戲名稱與說明」套用物品數值。",ex);
                 }
             }
         }
@@ -481,6 +521,24 @@ namespace ThreeRealms
                 throw new IOException("無法確認上次套用屬於這款遊戲的物品，請核對安裝紀錄。");
             if(plan.Package!=PackageHash(root,plan.Mod))
                 throw new IOException("上次保留的安裝檔已變更，請核對物品備份。");
+        }
+
+        private static void ValidateReadOnlyTextPackage(string root,string code,InstallPlan plan)
+        {
+            string originalMod="TR"+code;
+            string requires=plan.Mod==originalMod ? null : originalMod;
+            string folder=Path.Combine(root,plan.Mod);
+            string game=GameProfile.All.Single(p=>p.IsValidInstall(root)).Id;
+            var identity=new ItemDesign {Game=game,Code=code};
+            string setup=Path.Combine(folder,"setup-"+plan.Mod+".tp2");
+            if(File.ReadAllText(setup)!=PackageText(identity,plan.Mod,requires,plan.Previous!=null,true))
+                throw new IOException("沿用遊戲文字的套用檔已變更。請核對安裝紀錄。");
+
+            byte[] item=File.ReadAllBytes(Path.Combine(folder,"item.itm"));
+            var table=new DialogTable(Path.Combine(root,"lang",plan.Language,"dialog.tlk"));
+            var copy=new ItemInfo(code,item,"",false,table);
+            if(!copy.HasDisplayName || plan.Payload!=PayloadHash(item,copy.Name,copy.Description))
+                throw new IOException("原先要沿用的遊戲文字已變更。請確認圖鑑與語系後再套用。");
         }
 
         private static string ReadWeiDUDebug(string path)
@@ -575,7 +633,8 @@ namespace ThreeRealms
                 if(!PreviousInstallationMatches(root,code,plan))
                     throw new IOException("上次套用後的遊戲資料與安裝紀錄不一致。");
                 CheckWeiDU(root,language,exe);
-                CheckTextTablesWritable(root,language);
+                if(plan.UseGameText)ValidateReadOnlyTextPackage(root,code,plan);
+                else CheckTextTablesWritable(root,language);
                 try { RunWeiDU(root,language,plan.Mod,exe,true); }
                 catch(IOException)
                 {
@@ -616,7 +675,7 @@ namespace ThreeRealms
                 proc.BeginOutputReadLine(); proc.BeginErrorReadLine(); proc.WaitForExit();
                 if(proc.ExitCode!=0 || IsComponentInstalled(root,mod)!=install ||
                     !File.Exists(debug) || HasFatalWeiDUError(debug))
-                    throw new IOException("WeiDU 未完成"+(install ? "套用" : "復原")+"。請關閉這款遊戲並檢視 "+debug);
+                    throw new IOException("WeiDU 未完成"+(install ? "套用" : "復原")+"。請檢視 "+debug);
             }
         }
     }

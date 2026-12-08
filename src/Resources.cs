@@ -493,9 +493,14 @@ namespace ThreeRealms
         public ushort Charges3 { get { return Abilities.Count > 2 ? Abilities[2].Charges : (ushort)0; } }
         public ReadOnlyCollection<ItemAbility> Abilities { get; private set; }
 
+        internal static bool IsAmmunitionType(int itemType)
+        {
+            return itemType==5 || itemType==14 || itemType==31;
+        }
+
         internal bool IsDesignWeapon
         {
-            get { return ItemType!=5 && ItemType!=14 && ItemType!=31 && Abilities.Any(a=>a.UseLocation==1 &&
+            get { return !IsAmmunitionType(ItemType) && Abilities.Any(a=>a.UseLocation==1 &&
                 (a.AttackType==1 || a.AttackType==2 || a.AttackType==4)); }
         }
 

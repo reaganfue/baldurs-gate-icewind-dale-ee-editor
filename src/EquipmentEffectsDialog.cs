@@ -9,6 +9,58 @@ namespace ThreeRealms
 {
     internal sealed partial class ItemDesignEditor
     {
+        private static readonly string[] DepletionModes =
+            { "保留裝備", "裝備消失", "取代為用盡的物品", "原版充能模式（代碼 3）" };
+
+        private static string DepletionLabel(int value)
+        {
+            return value < DepletionModes.Length ? DepletionModes[value] : "沿用原值（" + value + "）";
+        }
+
+        private static byte[] EditAbilityUsage(Control owner, byte[] data, int offset, string title)
+        {
+            using (var form = new Form { Text = title, Font = owner.Font, BackColor = Color.White,
+                FormBorderStyle = FormBorderStyle.FixedDialog, ShowInTaskbar = false, MinimizeBox = false,
+                MaximizeBox = false, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(410,145) })
+            {
+                var body = Table(2);
+                body.Padding = new Padding(13,10,13,10);
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+                foreach (int height in new[] {39,40,40}) body.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+                var charges = Number(0,UInt16.MaxValue,"使用上限");
+                int oldCharges = ItemBytes.U16(data,offset+0x22);
+                charges.Value = oldCharges;
+                var modes = Choices("耗盡時");
+                modes.Items.AddRange(DepletionModes);
+                int oldMode = ItemBytes.U16(data,offset+0x24);
+                if (oldMode >= DepletionModes.Length) modes.Items.Add(DepletionLabel(oldMode));
+                modes.SelectedIndex = Math.Min(oldMode,DepletionModes.Length);
+                body.Controls.Add(Caption("使用上限（0 為無限）"),0,0);
+                body.Controls.Add(charges,1,0);
+                body.Controls.Add(Caption("耗盡時"),0,1);
+                body.Controls.Add(modes,1,1);
+                var cancel = new Button {Text="取消",Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel};
+                body.Controls.Add(cancel,0,2);
+                var ok = ActionButton("確認變更", delegate {
+                    try { charges.Commit(); form.DialogResult=DialogResult.OK; }
+                    catch (InvalidDataException ex) { MessageBox.Show(form,ex.Message,form.Text); }
+                },true);
+                body.Controls.Add(ok,1,2);
+                form.AcceptButton=ok;
+                form.CancelButton=cancel;
+                form.Controls.Add(body);
+
+                if (form.ShowDialog(owner) != DialogResult.OK) return data;
+                int selectedMode = modes.SelectedIndex == DepletionModes.Length ? oldMode : modes.SelectedIndex;
+                if ((int)charges.Value == oldCharges && selectedMode == oldMode) return data;
+                var updated = (byte[])data.Clone();
+                ItemBytes.PutU16(updated,offset+0x22,(int)charges.Value);
+                ItemBytes.PutU16(updated,offset+0x24,selectedMode);
+                return updated;
+            }
+        }
+
         private sealed class EffectScope
         {
             internal readonly int Offset;
@@ -184,41 +236,7 @@ namespace ThreeRealms
             private void EditUsage()
             {
                 if (Scope == null || Scope.Offset < 0) return;
-                var offset = Scope.Offset;
-                using (var form = new Form { Text = "能力使用設定 · " + Scope.Label, Font = Font, BackColor = Color.White,
-                    FormBorderStyle = FormBorderStyle.FixedDialog, ShowInTaskbar = false, MinimizeBox = false,
-                    MaximizeBox = false, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(410,145) })
-                {
-                    var body = Table(2);
-                    body.Padding = new Padding(13,10,13,10);
-                    body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-                    body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-                    foreach (int height in new[] { 39,40,40 }) body.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
-                    var charges = Number(0,UInt16.MaxValue,"使用次數");
-                    charges.Value = ItemBytes.U16(Data,offset+0x22);
-                    var modes = Choices("耗盡時");
-                    modes.Items.AddRange(new object[] {"保留裝備", "裝備消失", "取代為用盡的物品", "原版充能模式（代碼 3）"});
-                    int oldMode = ItemBytes.U16(Data,offset+0x24);
-                    if (oldMode > 3) modes.Items.Add("沿用原值（" + oldMode + "）");
-                    modes.SelectedIndex = Math.Min(oldMode,4);
-                    body.Controls.Add(Caption("使用上限（0 為無限）"),0,0); body.Controls.Add(charges,1,0);
-                    body.Controls.Add(Caption("耗盡時"),0,1); body.Controls.Add(modes,1,1);
-                    body.Controls.Add(new Button {Text="取消",Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel},0,2);
-                    var ok = ActionButton("確認變更", delegate {
-                        try { charges.Commit(); form.DialogResult=DialogResult.OK; }
-                        catch (InvalidDataException ex) { MessageBox.Show(form,ex.Message,form.Text); }
-                    },true);
-                    body.Controls.Add(ok,1,2);
-                    form.AcceptButton = ok; form.CancelButton = (Button)body.GetControlFromPosition(0,2);
-                    form.Controls.Add(body);
-                    if (form.ShowDialog(this) != DialogResult.OK) return;
-                    int selectedMode = modes.SelectedIndex == 4 ? oldMode : modes.SelectedIndex;
-                    if ((int)charges.Value == ItemBytes.U16(Data,offset+0x22) && selectedMode == oldMode) return;
-                    var updated = (byte[])Data.Clone();
-                    ItemBytes.PutU16(updated,offset+0x22,(int)charges.Value);
-                    ItemBytes.PutU16(updated,offset+0x24,selectedMode);
-                    Data = updated;
-                }
+                Data = EditAbilityUsage(this, Data, Scope.Offset, "能力使用設定 · " + Scope.Label);
             }
 
             private void ShowSelection()

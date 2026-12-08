@@ -51,7 +51,7 @@ namespace ThreeRealms
             addControls.Controls.Add(ReferenceUi.Caption("數量"),0,0);
             addControls.Controls.Add(designQuantity,1,0);
             addControls.Controls.Add(addDesign,2,0);
-            tips.SetToolTip(applyDesign,"請先關閉遊戲。套用會寫入上方指定的遊戲資料夾與語系。");
+            tips.SetToolTip(applyDesign,"套用到上方指定的遊戲與語系。勾選「沿用遊戲名稱與說明」可套用數值，並使用遊戲現有的文字。");
             footer.Controls.Add(saveDesign,1,0);footer.Controls.Add(applyDesign,2,0);footer.Controls.Add(addControls,3,0);
             body.Controls.Add(footer,0,2);body.SetColumnSpan(footer,2);
             designPage=body;
@@ -230,6 +230,8 @@ namespace ThreeRealms
             string hint=dirtyDesign ? "物品設計有尚未儲存的修改。" : "先儲存到自製清單。套用後，原本持有此物品的存檔也會讀取新定義。";
             if(editing && draft.NeedsBackpackFlag)
                 hint="此設計沿用範本的不可移動旗標。按「套用到遊戲」後即可加入背包。";
+            else if(editing && draft.UseGameText)
+                hint="套用時沿用遊戲名稱與說明。自訂文字保留在設計中。";
             if(maximum>0)hint="加入對象「"+recipient+"」　｜　"+hint;
             guide.Text=hint;tips.SetToolTip(guide,hint);
         }
@@ -349,12 +351,15 @@ namespace ThreeRealms
         {
             if(draft==null || catalog==null)return;
             SaveActive();string id=draft.Code;
+            bool keepGameText=draft.UseGameText;
             deploying=true;designPage.UseWaitCursor=true;UpdateDesignButtons();
             bool updated;
             try {updated=ItemWorkshop.Apply(install,catalog.Language,draft,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tools","WeiDU","weidu.exe"));}
             finally {deploying=false;designPage.UseWaitCursor=false;UpdateDesignButtons();}
             if(updated && ItemResourcesChanged!=null)ItemResourcesChanged(this,EventArgs.Empty);
-            Report(updated ? "已套用 "+id+"。重新載入遊戲後即可使用。" : id+" 已是最新版本。");
+            Report(updated
+                ? "已套用 "+id+"。"+(keepGameText ? "已沿用遊戲名稱與說明。" : "重新載入遊戲後即可使用。")
+                : id+" 已是最新版本。");
         }
         void AddDesignToActor()
         {
