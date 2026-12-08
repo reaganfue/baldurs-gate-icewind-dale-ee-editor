@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.exe binary
 *.zip binary
+# Preserve Windows batch line endings in GitHub source archives.
+*.cmd -text whitespace=cr-at-eol
