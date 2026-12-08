@@ -19,6 +19,7 @@ namespace ThreeRealms
         private readonly List<Span> regions = new List<Span>();
         public List<Actor> Actors { get; private set; }
         public uint Gold { get; set; }
+        public uint ReputationTenths { get; set; }
 
         public static SaveData Load(string gamPath)
         {
@@ -42,6 +43,7 @@ namespace ThreeRealms
                 throw new InvalidDataException("此存檔屬於《異域鎮魂曲》，請改用對應修改器。");
 
             Gold = BitConverter.ToUInt32(data, 0x18);
+            ReputationTenths = BitConverter.ToUInt32(data, 0x54);
             Actors = new List<Actor>();
             if (ReadIndex(0x24) < 1 || ReadIndex(0x24) > 6)
                 throw new InvalidDataException("存檔的隊伍人數應介於 1 至 6 人。");
@@ -148,6 +150,10 @@ namespace ThreeRealms
                 }
                 Buffer.BlockCopy(original, source, result, target, original.Length - source);
                 PutUInt32(result, 0x18, Gold);
+                PutUInt32(result, 0x54, ReputationTenths);
+                foreach (ActorRecord record in party)
+                    if (record.Actor.ClearedInventorySlots != 0)
+                        ClearQuickReferences(result, Relocate(record.Entry, resized), record.Actor.ClearedInventorySlots);
                 if (resized.Length == 0) return result;
 
                 // 0x48 in the GAM header is the current world-map link (often -1).
@@ -163,6 +169,36 @@ namespace ThreeRealms
                 }
                 return result;
             }
+        }
+
+        private static void ClearQuickReferences(byte[] data, int entry, ulong clearedSlots)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int field = entry + 0x8c + 2 * i;
+                int id = BitConverter.ToUInt16(data, field);
+                bool launcherCleared = id >= 11 && id <= 14 && SlotCleared(clearedSlots, 35 + i);
+                if (!SlotCleared(clearedSlots, id) && !launcherCleared) continue;
+                PutUInt16(data, field, 10);
+                PutUInt16(data, entry + 0x94 + 2 * i, 0);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                int field = entry + 0xb4 + 2 * i;
+                if (!SlotCleared(clearedSlots, BitConverter.ToUInt16(data, field))) continue;
+                PutUInt16(data, field, UInt16.MaxValue);
+                PutUInt16(data, entry + 0xba + 2 * i, UInt16.MaxValue);
+            }
+        }
+
+        private static bool SlotCleared(ulong slots, int scriptSlot)
+        {
+            return scriptSlot < 64 && (slots & (1UL << scriptSlot)) != 0;
+        }
+
+        private static void PutUInt16(byte[] data, int at, ushort value)
+        {
+            Buffer.BlockCopy(BitConverter.GetBytes(value), 0, data, at, 2);
         }
 
         private void FixPointer(byte[] result, int field, ActorRecord[] resized)
@@ -203,6 +239,7 @@ namespace ThreeRealms
     {
         internal const int HeaderSize = 0x2D4;
         internal byte[] Creature { get; set; }
+        internal ulong ClearedInventorySlots { get; set; }
         internal int PartyOrder { get; private set; }
         public string Name { get; private set; }
         public string CustomName { get; private set; }

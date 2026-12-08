@@ -84,10 +84,25 @@ internal static class InventoryChecks
         Need(e1.Charge1 == 4 && e1.Charge2 == 7 && e1.Charge3 == 9, "All charge defaults");
         Need(charged.Remove(e1.Index, wand, 1).SequenceEqual(b), "Non-stack charged item");
         var critical = Item("AR03", 5, 13, 10);
-        Blocked(delegate { inv.Remove(0, critical, 1); });
-        Blocked(delegate { inv.Remove(1, Item("SWORD", 20, 12, 1), 1); });
-        Blocked(delegate { inv.Remove(2, Item("QUICK", 9, 12, 1), 1); });
-        Blocked(delegate { inv.Remove(0, null, 1); });
+        Need(new Inventory(inv.Remove(0, critical, 1)).Entries[0].Charge1 == 6, "Delete part of a flagged stack");
+        byte[] withoutSword = inv.Remove(1, Item("SWORD", 20, 12, 1), 1);
+        var removedSword = new Inventory(withoutSword);
+        int selectorAt = BitConverter.ToInt32(withoutSword, 0x2b8) + 38 * 2;
+        Need(removedSword.Slots[9] == 65535 && removedSword.Slots[18] == 1 &&
+            BitConverter.ToInt16(withoutSword, selectorAt) == 1000 && BitConverter.ToInt16(withoutSword, selectorAt + 2) == 0,
+            "Remove a selected weapon, reset its selector, and preserve the quick item");
+        Need(Inventory.UndoRemoval(withoutSword, b, withoutSword).SequenceEqual(b), "Restore weapon and selector byte-for-byte");
+        byte[] statChanged = (byte[])withoutSword.Clone();
+        statChanged[0x238] = 19;
+        var restoredWithStat = Inventory.UndoRemoval(statChanged, b, withoutSword);
+        Need(restoredWithStat[0x238] == 19 && new Inventory(restoredWithStat).Slots[9] == 1,
+            "Undo keeps the current base score");
+        Need(!Inventory.CanUndoRemoval(inv.Add(wand, 1), withoutSword), "Undo can't roll back unrelated item edits");
+        Need(new Inventory(inv.Remove(2, Item("QUICK", 8, 0, 1), 1)).Slots[18] == 65535,
+            "Remove a quick-slot key without movable or droppable flags");
+        Need(new Inventory(inv.Remove(0, null, 1)).Entries.All(e => e.Code != "AR03"), "Remove an uncatalogued row as a whole");
+        Need(new Inventory(inv.Remove(0, Item("OTHER", 5, 12, 15), 1)).Entries.All(e => e.Code != "AR03"),
+            "Ignore unrelated catalog charge interpretation");
         Blocked(delegate { inv.Add(arrow, 200); });
         Need(!Inventory.CanAdd(Item("BAG", 58, 12, 1)) && !Inventory.CanAdd(Item("GOLD", 33, 12, 1)), "Special item protection");
         Need(new Inventory(b).Entries[0].Charge1 == 7, "Failed batch leaves original intact");
@@ -102,9 +117,61 @@ internal static class InventoryChecks
         Need(new Inventory(new Inventory(empty).Add(wand, 1)).Entries.Count == 1, "Zero offset and empty inventory");
     }
 
+    static void ClearanceAndReload()
+    {
+        const int partyStart = 0xb4, recordSize = 0x160;
+        byte[] first = Fixture(true), second = Fixture(false);
+        int itemTable = BitConverter.ToInt32(first, 0x2bc);
+        int slots = BitConverter.ToInt32(first, 0x2b8);
+        W(first, slots + 2 * 13, 0);
+        W(first, slots + 2 * 38, -24);
+        W(first, itemTable + 8, 27);
+        D(first, itemTable + 16, 8);
+        byte[] gam = new byte[partyStart + 2 * recordSize + first.Length + second.Length];
+        Txt(gam,0,"GAMEV2.0"); D(gam,0x20,partyStart); D(gam,0x24,2);
+        int creatureAt = partyStart + 2 * recordSize;
+        for (int i = 0; i < 2; i++)
+        {
+            int entry=partyStart+i*recordSize;
+            byte[] creature=i==0 ? first : second;
+            W(gam,entry+2,i); D(gam,entry+4,creatureAt); D(gam,entry+8,creature.Length);
+            W(gam,entry+0x8c,11); W(gam,entry+0x94,2);
+            W(gam,entry+0x8e,36); W(gam,entry+0x96,1);
+            W(gam,entry+0xb4,15); W(gam,entry+0xba,1);
+            Buffer.BlockCopy(creature,0,gam,creatureAt,creature.Length);
+            creatureAt+=creature.Length;
+        }
+        SaveData save=SaveData.Parse(gam);
+        Actor hero=save.Actors[0];
+        var before=new Inventory(hero.Creature);
+        byte[] noLauncher=before.Remove(1,null,1);
+        Need(BitConverter.ToInt16(noLauncher,BitConverter.ToInt32(noLauncher,0x2b8)+76)==1000
+            && new Inventory(noLauncher).Slots[13]==0,"Removing the active ammo's launcher resets the selector");
+        var protectedBag=Item("AR03",58,1,1);
+        hero.Creature=before.Remove(0,protectedBag,1);
+        hero.ClearedInventorySlots |= before.Entries[0].ScriptSlotMask;
+        var noAmmo=new Inventory(hero.Creature);
+        Need(noAmmo.Slots[13]==65535 && noAmmo.Slots[21]==65535,"Clear every reference to a protected, expiring multi-slot item");
+        hero.Creature=noAmmo.Remove(1,null,1);
+        hero.ClearedInventorySlots |= noAmmo.Entries[1].ScriptSlotMask;
+        byte[] output=save.Bytes;
+        var loaded=SaveData.Parse(output);
+        Need(loaded.Actors[0].Creature.SequenceEqual(hero.Creature) && loaded.Actors[1].Creature.SequenceEqual(second),
+            "Save and reopen after deleting two items; preserve other actor");
+        Need(BitConverter.ToUInt16(output,partyStart+0x8c)==10 && BitConverter.ToUInt16(output,partyStart+0x94)==0,
+            "Clear matching quick-weapon slot and ability");
+        Need(BitConverter.ToUInt16(output,partyStart+0x8e)==36 && BitConverter.ToUInt16(output,partyStart+0x96)==1,
+            "Preserve another quick-weapon assignment");
+        Need(BitConverter.ToUInt16(output,partyStart+0xb4)==65535 && BitConverter.ToUInt16(output,partyStart+0xba)==65535,
+            "Clear matching quick-item assignment and ability");
+        Need(BitConverter.ToUInt16(output,partyStart+recordSize+0x8c)==11 &&
+            BitConverter.ToUInt16(output,partyStart+recordSize+0xb4)==15,"Preserve other actor's quick assignments");
+    }
+
     public static int Main(string[] args)
     {
         Synthetic(true); Synthetic(false);
+        ClearanceAndReload();
         CustomPickup();
         var token = Item("TST!INV", 35, 12, 0);
         int members = 0, tested = 0, entries = 0;
@@ -126,7 +193,7 @@ internal static class InventoryChecks
                 tested++;
             }
         }
-        Console.WriteLine("PASS synthetic slot orders, stacking, split, partial/full removal, protected/invalid items, charge defaults; " +
+        Console.WriteLine("PASS synthetic slot orders, unrestricted removal, undo, quick references, stacking and charge defaults; " +
             args.Length + " GAM, " + members + " characters, " + entries + " inventory records, " + tested + " insert/remove roundtrips");
         return 0;
     }

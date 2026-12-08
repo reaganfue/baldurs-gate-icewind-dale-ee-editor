@@ -163,7 +163,7 @@ namespace ThreeRealms
             body.Padding=new Padding(17,14,17,14);
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,49));
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,51));
-            body.RowStyles.Add(new RowStyle(SizeType.Absolute,50));
+            body.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var pick=ReferenceUi.Table(2);
             pick.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,91));
@@ -175,6 +175,20 @@ namespace ThreeRealms
             actorTitle.Padding=new Padding(17,0,0,0);
             actorTitle.Font=new Font(Font.FontFamily,14f,FontStyle.Bold);
             body.Controls.Add(actorTitle,1,0);
+
+            characterTabs.Padding=new Point(13,5);
+            AddCharacterPage("基本數值",BuildCharacterNumbers());
+            AddCharacterPage("身分與職業",BuildCharacterIdentity());
+            AddCharacterPage("武器專擅",BuildProficiencies());
+            AddCharacterPage("職業技能",BuildRogueSkills());
+            body.Controls.Add(characterTabs,0,1);
+            body.SetColumnSpan(characterTabs,2);
+            return body;
+        }
+
+        private Control BuildCharacterNumbers()
+        {
+            var body=CharacterColumns();
             var stats=StatTable("基本屬性");
             AddNumber(stats,1,"力量","Strength",0,25);
             AddNumber(stats,2,"超凡力量","ExStrength",0,100);
@@ -183,20 +197,22 @@ namespace ThreeRealms
             AddNumber(stats,5,"智力","Intelligence",0,25);
             AddNumber(stats,6,"智慧","Wisdom",0,25);
             AddNumber(stats,7,"魅力","Charisma",0,25);
-            body.Controls.Add(stats,0,1);
-            var growth=StatTable("生命、經驗與金幣");
+            body.Controls.Add(stats,0,0);
+            var growth=StatTable("生命、經驗與隊伍");
             AddNumber(growth,1,"目前生命值","CurrentHP",short.MinValue,short.MaxValue);
             AddNumber(growth,2,"最大生命值","MaxHP",0,short.MaxValue);
             AddNumber(growth,3,"角色經驗","Experience",0,uint.MaxValue);
-            growth.Controls.Add(ReferenceUi.Caption("存檔職業等級"),0,4);
+            var levelCaption = ReferenceUi.Caption("存檔職業等級");
+            growth.Controls.Add(levelCaption,0,4);
             growth.Controls.Add(levelInfo,1,4);
+            const string levelHelp = "目前存檔的職業等級。轉職或多職角色可能有數個等級，向上升級由遊戲處理。";
+            CharacterHelp(levelCaption, levelHelp);
+            CharacterHelp(levelInfo, levelHelp);
             AddNumber(growth,5,"隊伍金幣","Gold",0,uint.MaxValue);
-            body.Controls.Add(growth,1,1);
-            var scroll=new Panel { AutoScroll=true, AutoScrollMinSize=new Size(0,414), Dock=DockStyle.Fill, BackColor=Color.White };
-            body.Dock=DockStyle.Top;
-            body.Height=414;
-            scroll.Controls.Add(body);
-            return scroll;
+            AddNumber(growth,6,"名譽（隊伍）","Reputation",0,20);
+            numbers["Reputation"].DecimalPlaces = 1;
+            body.Controls.Add(growth,1,0);
+            return CharacterScroll(body, 370);
         }
 
         private static TableLayoutPanel StatTable(string title)
@@ -221,8 +237,12 @@ namespace ThreeRealms
             var field=Number(key,minimum,maximum);
             field.AccessibleName=title;
             ReferenceUi.StyleNumber(field);
-            table.Controls.Add(ReferenceUi.Caption(title),0,row);
+            var label=ReferenceUi.Caption(title);
+            table.Controls.Add(label,0,row);
             table.Controls.Add(field,1,row);
+            string help = NumberHelp(key);
+            CharacterHelp(label, help);
+            CharacterHelp(field, help);
         }
 
         private void DisplaySaveLocation(string file)

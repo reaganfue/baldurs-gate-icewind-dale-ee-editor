@@ -18,7 +18,8 @@ namespace ThreeRealms
         readonly LinkLabel openDesign=new LinkLabel {Text="前往物品設計",Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopLeft,
             LinkColor=ReferenceUi.Muted,Visible=false};
         readonly DataGridView grid=BagLayout.Grid("目前背包",new[]{"位置","物品","代碼","數量","使用次數"},new[]{20,39,18,9,14});
-        readonly Button equipment, remove, add;
+        readonly Button equipment, remove, undo, add;
+        readonly Dictionary<Actor, PendingRemoval> removals = new Dictionary<Actor, PendingRemoval>();
         readonly ToolTip hints=new ToolTip();
         readonly ContextMenuStrip gridMenu=new ContextMenuStrip();
         readonly ToolStripMenuItem showEmpty=new ToolStripMenuItem("顯示空欄") {CheckOnClick=true};
@@ -26,6 +27,7 @@ namespace ThreeRealms
         ItemDesign[] designs=new ItemDesign[0];
         string designGame;
         ResourceCatalog catalog;
+        SaveData saveData;
         Actor actor;
         Inventory inventory;
         bool binding;
@@ -40,14 +42,17 @@ namespace ThreeRealms
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,66)); body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,34));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,39)); body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
-            var top=ReferenceUi.Table(5);
+            var top=ReferenceUi.Table(6);
             top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,92)); top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,221));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,128)); top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));
             top.Controls.Add(ReferenceUi.Caption("隊伍成員"),0,0); top.Controls.Add(members.Control,1,0);
             top.Controls.Add(capacity,2,0);
             equipment=BagLayout.ActionButton("裝備欄位…",ShowEquipment); remove=BagLayout.ActionButton("刪除物品…",RemoveSelected);
-            top.Controls.Add(equipment,3,0); top.Controls.Add(remove,4,0);
+            undo=BagLayout.ActionButton("復原刪除",UndoRemoval);
+            undo.Name="UndoRemoval";
+            hints.SetToolTip(undo,"復原這位隊員最近一次尚未儲存的物品刪除。");
+            top.Controls.Add(equipment,3,0); top.Controls.Add(remove,4,0); top.Controls.Add(undo,5,0);
             body.Controls.Add(top,0,0); body.SetColumnSpan(top,2);
             body.Controls.Add(grid,0,1); reason.ForeColor=ReferenceUi.Muted; reason.AutoEllipsis=true;
             body.Controls.Add(reason,0,2);
@@ -102,6 +107,8 @@ namespace ThreeRealms
         }
         public void SetContext(SaveData save,Actor member,ResourceCatalog resources)
         {
+            if(!ReferenceEquals(saveData,save)) removals.Clear();
+            saveData=save;
             actor=member; members.Refresh();
             if (!ReferenceEquals(catalog,resources))
             {
@@ -218,7 +225,7 @@ namespace ThreeRealms
                 foreach (var e in inventory.Entries)
                 {
                     var item=Find(e); bool stack=item!=null && item.StackLimit>1;
-                    string position=e.Slots.Count==0 ? "未指派" : string.Join("、",e.Slots.Select(inventory.SlotName));
+                    string position=ItemPosition(e);
                     string uses=stack || (e.Charge1==0 && e.Charge2==0 && e.Charge3==0) ? "—" :
                         string.Join(" / ",new[]{e.Charge1,e.Charge2,e.Charge3});
                     int row=grid.Rows.Add(position,item==null ? e.Code : item.Name,e.Code,stack ? e.Charge1.ToString() : item==null ? "—" : "1",uses);
@@ -232,6 +239,11 @@ namespace ThreeRealms
             catch(InvalidDataException ex){inventory=null; capacity.Text=ex.Message;}
             finally {binding=false;UpdateControls();}
         }
+        string ItemPosition(InventoryEntry entry)
+        {
+            return entry.Slots.Count==0 ? "未指派" : string.Join("、",entry.Slots.Select(inventory.SlotName));
+        }
+
         InventoryEntry Selected() { return grid.CurrentRow==null ? null : grid.CurrentRow.Tag as InventoryEntry; }
         ItemInfo Find(InventoryEntry e){ return catalog==null || e==null ? null : catalog.Find(e.Code); }
         void UpdateControls()
@@ -254,11 +266,12 @@ namespace ThreeRealms
                 choice.StackLimit>1 ? "每格最多 "+choice.StackLimit+" 件。優先補滿相同的堆疊，其餘放入空格。按「儲存存檔」寫入。" :
                 "每件物品占一格一般背包。加入後請按「儲存存檔」。";
             hints.SetToolTip(choices,choices.SelectedItem==null ? "" : choices.SelectedItem.ToString());
-            var e=Selected();
-            string block=inventory==null ? "開啟存檔後，可刪除一般背包物品。" : e==null ? "請從左側選取要刪除的背包物品。" :
-                Inventory.RemovalBlock(e,Find(e));
-            remove.Enabled=block==null;
-            reason.Text=block ?? "刪除所選物品後，按「儲存存檔」寫入並建立備份。";
+            remove.Enabled=inventory!=null && Selected()!=null;
+            undo.Enabled=UndoableRemoval()!=null;
+            reason.Text=inventory==null ? "開啟存檔後可編輯角色物品。" :
+                undo.Enabled ? "可復原最近一次刪除。按「儲存存檔」會寫入並建立備份。" :
+                remove.Enabled ? "按「刪除物品…」可移除此筆物品，包含已裝備的物品。" :
+                "請從左側選取物品。";
             hints.SetToolTip(reason,reason.Text);
         }
         void ShowEquipment()
@@ -295,8 +308,12 @@ namespace ThreeRealms
         void RemoveSelected()
         {
             var e=Selected(); var item=Find(e);
-            if(inventory==null || e==null || !remove.Enabled || item==null) return;
-            int available=item.StackLimit>1 ? Math.Max(1,e.Charge1) : 1;
+            if(inventory==null || e==null) return;
+            Actor target=actor;
+            Inventory selection=inventory;
+            string position=ItemPosition(e);
+            string name=item!=null ? item.Name : String.IsNullOrWhiteSpace(e.Code) ? "未命名物品" : e.Code;
+            int available=Inventory.RemovalQuantity(e,item);
             using(var dialog=new Form { Text="刪除背包物品",ClientSize=new Size(538,available>1 ? 180 : 144),
                 Font=Font,BackColor=ReferenceUi.Paper,AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,
                 StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false })
@@ -305,11 +322,12 @@ namespace ThreeRealms
                 body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
                 body.RowStyles.Add(new RowStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.Absolute,available>1 ? 36 : 0));
                 body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));body.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
-                var summary=ReferenceUi.Caption(members.Control.Text+"　"+inventory.SlotName(e.Slots[0])+Environment.NewLine+"「"+item.Name+"」["+item.Code+"]");
+                var summary=ReferenceUi.Caption(members.Control.Text+"　"+position+Environment.NewLine+"「"+name+"」"+
+                    (item==null ? "" : " ["+e.Code+"]"));
                 body.Controls.Add(summary,0,0);body.SetColumnSpan(summary,2);
                 var amount=BagLayout.Number("刪除數量",1,available);
                 if(available>1){ body.Controls.Add(ReferenceUi.Caption("刪除數量"),0,1);body.Controls.Add(amount,1,1); }
-                var note=ReferenceUi.Caption((available>1 ? "這一格共有 "+available+" 件。" : "")+"按「儲存存檔」時會備份並寫入。");
+                var note=ReferenceUi.Caption((available>1 ? "這筆堆疊共有 "+available+" 件。" : "")+"按「儲存存檔」時會備份並寫入。");
                 note.ForeColor=ReferenceUi.Muted;body.Controls.Add(note,0,2);body.SetColumnSpan(note,2);
                 var buttons=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
                 var confirm=new Button {Text="刪除",DialogResult=DialogResult.OK,Width=100,Height=29};
@@ -317,19 +335,65 @@ namespace ThreeRealms
                 buttons.Controls.Add(confirm);buttons.Controls.Add(cancel);body.Controls.Add(buttons,0,3);body.SetColumnSpan(buttons,2);
                 dialog.CancelButton=cancel;dialog.Controls.Add(body);dialog.ActiveControl=cancel;
                 if(dialog.ShowDialog(this)==DialogResult.OK)
-                    Apply(delegate {return inventory.Remove(e.Index,item,available==1 ? 1 : (int)amount.Value);});
+                {
+                    int count=available==1 ? 1 : (int)amount.Value;
+                    Apply(delegate {
+                        if(!ReferenceEquals(actor,target) || !selection.IsCurrent(target.Creature))
+                            throw new InvalidOperationException("角色資料已更新，請重新選取物品。");
+                        return selection.Remove(e.Index,item,count);
+                    }, previous => {
+                        removals[target]=new PendingRemoval(previous,target.Creature,target.ClearedInventorySlots);
+                        if(count==available) target.ClearedInventorySlots |= e.ScriptSlotMask;
+                    });
+                }
                 if(available==1) amount.Dispose();
             }
         }
-        void Apply(Func<byte[]> change)
+
+        sealed class PendingRemoval
+        {
+            internal readonly byte[] Before, After;
+            internal readonly ulong PreviouslyClearedSlots;
+
+            internal PendingRemoval(byte[] before, byte[] after, ulong previouslyClearedSlots)
+            {
+                Before=before;
+                After=(byte[])after.Clone();
+                PreviouslyClearedSlots=previouslyClearedSlots;
+            }
+        }
+
+        PendingRemoval UndoableRemoval()
+        {
+            PendingRemoval change;
+            return inventory!=null && actor!=null && removals.TryGetValue(actor,out change) &&
+                Inventory.CanUndoRemoval(actor.Creature,change.After) ? change : null;
+        }
+
+        void UndoRemoval()
+        {
+            PendingRemoval change=UndoableRemoval();
+            if(change==null) return;
+            Actor target=actor;
+            Apply(() => Inventory.UndoRemoval(target.Creature,change.Before,change.After), previous => {
+                target.ClearedInventorySlots=change.PreviouslyClearedSlots;
+                removals.Remove(target);
+            });
+        }
+
+        void Apply(Func<byte[]> change, Action<byte[]> afterChange=null)
         {
             try
             {
-                if(inventory==null || !inventory.IsCurrent(actor.Creature))
+                if(actor==null || inventory==null || !inventory.IsCurrent(actor.Creature))
                 {
                     RefreshContents();throw new InvalidOperationException("角色資料已更新，請重新選取物品。");
                 }
-                actor.Creature=change();RefreshContents();if(Changed!=null)Changed(this,EventArgs.Empty);
+                byte[] previous=actor.Creature;
+                actor.Creature=change();
+                if(afterChange!=null) afterChange(previous);
+                RefreshContents();
+                if(Changed!=null)Changed(this,EventArgs.Empty);
             }
             catch(Exception ex)
             {
