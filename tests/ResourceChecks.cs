@@ -127,7 +127,7 @@ namespace ThreeRealms
                     try { ItemWorkshop.Apply(game,language,d,exe); }
                     catch(IOException ex) { error=ex.Message; }
                 }
-                Check(error!=null && error.Contains("關閉這款遊戲"),"lock failure did not identify the blocked text table: "+error);
+                Check(error!=null && error.Contains("沿用遊戲名稱與說明"),"lock failure did not identify the blocked text table: "+error);
                 Check(logBefore.SequenceEqual(File.ReadAllBytes(log)) && tlkBefore.SequenceEqual(File.ReadAllBytes(tlk)) &&
                     (previous==null ? !File.Exists(itm) : File.ReadAllBytes(itm).SequenceEqual(previous)) &&
                     packages.SequenceEqual(Directory.GetDirectories(game,"TR"+d.Code+"*")) &&
@@ -136,6 +136,37 @@ namespace ThreeRealms
                     d.MatchesInstalled(ResourceCatalog.Open(game,language).Find(d.Code)),"retry after releasing the text table did not apply");
                 CheckNoOp(game,language,d,exe,log,tlk,itm);
             }
+        }
+
+        static void ApplyUsingGameText(string game, string language, ItemInfo sword, string exe, string drafts)
+        {
+            var draft=ItemDesign.FromItem("IWDEE",sword);
+            draft.Name="保留在草稿的名稱";
+            draft.Description="保留在草稿的說明";
+            draft.UseGameText=true;
+            var saved=ItemWorkshop.Load(ItemWorkshop.Save(drafts,draft),"IWDEE");
+            Check(saved.UseGameText && saved.Name==draft.Name && saved.Description==draft.Description,
+                "existing text selection or draft text was lost");
+
+            string table=TextPath(game,language);
+            byte[] before=File.ReadAllBytes(table);
+            using(File.Open(table,FileMode.Open,FileAccess.Read,FileShare.Read))
+            {
+                Check(ItemWorkshop.Apply(game,language,saved,exe),"existing text install with locked table");
+                var installed=ResourceCatalog.Open(game,language).Find(saved.Code);
+                Check(saved.MatchesInstalled(installed) && Inventory.CanAdd(installed) &&
+                    installed.Name==sword.Name && installed.Description==sword.Description,"stock text install");
+                ItemBytes.PutU32(saved.Data,0x34,234567);
+                Check(ItemWorkshop.Apply(game,language,saved,exe),"existing text update with locked table");
+                var updated=ResourceCatalog.Open(game,language).Find(saved.Code);
+                Check(saved.MatchesInstalled(updated) && updated.Price==234567 &&
+                    updated.Name==installed.Name && updated.Description==installed.Description &&
+                    before.SequenceEqual(File.ReadAllBytes(table)),"number-only update changed existing text or TLK");
+            }
+
+            saved.UseGameText=false;
+            Check(ItemWorkshop.Apply(game,language,saved,exe) &&
+                saved.MatchesInstalled(ResourceCatalog.Open(game,language).Find(saved.Code)),"restoring custom text after unlock");
         }
 
         static void PackedCopyTest(string game, ItemInfo sword, string language, string exe)
@@ -217,8 +248,9 @@ namespace ThreeRealms
             Check(installed!=null && installed.Name==d.Name && installed.Description==d.Description && installed.Abilities[0].DamageBonus==14,"deployed item");
             ReapplyEarlierItem(game,catalog.Language,d,sword,args[3]);
             CheckLockedTextRetry(game,catalog.Language,sword,args[3]);
+            ApplyUsingGameText(game,catalog.Language,sword,args[3],local);
             PackedCopyTest(game,sword,catalog.Language,args[3]);
-            Console.WriteLine("PASS: "+catalog.Items.Count+" stock items; draft, effect, guarded backup, independent reapply, interrupted receipt, locked text retry and packed DLC");
+            Console.WriteLine("PASS: "+catalog.Items.Count+" stock items; draft, effect, guarded backup, independent reapply, interrupted receipt, locked text retry, reuse of game text and packed DLC");
             return 0;
         }
     }

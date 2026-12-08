@@ -28,6 +28,8 @@ namespace ThreeRealms
         private readonly ComboBox extraDamageType = Choices("附魔傷害類型");
         private readonly Label designTitle = Caption("選擇物品範本後，按「新建物品」。");
         private readonly TextBox designName = new TextBox { Dock = DockStyle.Fill, AccessibleName = "自製物品名稱", MaxLength = 1024 };
+        private readonly CheckBox useGameText = new CheckBox { Dock = DockStyle.Fill, Text = "沿用遊戲名稱與說明",
+            AccessibleName = "沿用遊戲名稱與說明" };
         private readonly TextBox designDescription = new TextBox { Dock = DockStyle.Fill, AccessibleName = "自製物品敘述",
             Multiline = true, AcceptsReturn = true, MaxLength = 100000,
             ScrollBars = ScrollBars.Vertical, BackColor = Color.White };
@@ -47,6 +49,7 @@ namespace ThreeRealms
 
         private readonly TableLayoutPanel designFields = Table(4);
         private readonly Label[] summaries = new Label[4];
+        private readonly Label ammunitionUsage = Caption("");
         private readonly ToolTip hints = new ToolTip();
         private static readonly Color Plum = Color.FromArgb(53,36,55), Muted = Color.FromArgb(89,77,88),
             Ink = Color.FromArgb(43,36,44), Paper = Color.FromArgb(250,247,240);
@@ -56,7 +59,7 @@ namespace ThreeRealms
         private string generatedDescription = "";
         private bool filling;
         internal event EventHandler Changed;
-        private const int FirstActionRow = 7, FirstAttackRow = 11;
+        private const int AmmunitionRow = 8, FirstActionRow = 9, FirstAttackRow = 13;
 
         internal ItemDesignEditor()
         {
@@ -71,23 +74,32 @@ namespace ThreeRealms
             designFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             designFields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 111));
             designFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            foreach (int rowHeight in new[] { 32, 34, 88, 121, 31, 33, 33, 38, 38, 38, 38, 35, 33, 33, 33, 35 })
+            foreach (int rowHeight in new[] { 32, 34, 32, 88, 121, 31, 33, 33, 38, 38, 38, 38, 38, 35, 33, 33, 33, 35 })
                 designFields.RowStyles.Add(new RowStyle(SizeType.Absolute, rowHeight));
             designTitle.Font = new Font(Font.FontFamily, 12F, FontStyle.Bold);
             designFields.Controls.Add(designTitle, 0, 0);
             designFields.SetColumnSpan(designTitle, 4);
             DesignRow(1, 0, "名稱", designName, 3);
-            DesignRow(2, 0, "自訂故事", designDescription, 3);
-            DesignRow(3, 0, "功能說明\n（自動）", descriptionPreview, 3);
+            designFields.Controls.Add(useGameText, 1, 2);
+            designFields.SetColumnSpan(useGameText, 3);
+            useGameText.AccessibleDescription = "套用時沿用目前物品的名稱與說明，首次套用則沿用範本。自訂文字會保留在設計中。";
+            hints.SetToolTip(useGameText, useGameText.AccessibleDescription);
+            DesignRow(3, 0, "自訂故事", designDescription, 3);
+            DesignRow(4, 0, "功能說明\n（自動）", descriptionPreview, 3);
             Label commonLabel = Caption("物品數值");
             commonLabel.ForeColor = Plum;
-            designFields.Controls.Add(commonLabel, 0, 4);
+            designFields.Controls.Add(commonLabel, 0, 5);
             designFields.SetColumnSpan(commonLabel, 3);
-            designFields.Controls.Add(ActionButton("數值說明…", ShowDesignFieldHelp), 3, 4);
-            DesignRow(5, 0, "價格（金幣）", price);
-            DesignRow(5, 2, "重量", weight);
-            DesignRow(6, 0, "最大堆疊量", stack);
-            DesignRow(6, 2, "附魔等級", enchantment);
+            designFields.Controls.Add(ActionButton("數值說明…", ShowDesignFieldHelp), 3, 5);
+            DesignRow(6, 0, "價格（金幣）", price);
+            DesignRow(6, 2, "重量", weight);
+            DesignRow(7, 0, "最大堆疊量", stack);
+            DesignRow(7, 2, "附魔等級", enchantment);
+            ammunitionUsage.ForeColor = Muted;
+            ammunitionUsage.AutoEllipsis = true;
+            designFields.Controls.Add(ammunitionUsage,0,AmmunitionRow);
+            designFields.SetColumnSpan(ammunitionUsage,3);
+            designFields.Controls.Add(DesignAction("彈藥使用設定…",EditAmmunitionUsage),3,AmmunitionRow);
             ActionRow(FirstActionRow, "檢視與編輯效果…", EditEffects);
             ActionRow(FirstActionRow + 1, "使用條件與專擅…", delegate
             {
@@ -109,6 +121,12 @@ namespace ThreeRealms
             extraDamageType.Items.AddRange(ExtraDamageChoices);
             Controls.Add(designFields);
             designName.TextChanged += delegate { if (!filling && design != null) { design.Name = designName.Text; Signal(); } };
+            useGameText.CheckedChanged += delegate
+            {
+                if (filling || design == null) return;
+                design.UseGameText = useGameText.Checked;
+                Signal();
+            };
             designDescription.TextChanged += delegate
             {
                 if (!filling && design != null && ApplyDescription(design)) Signal();
@@ -141,12 +159,16 @@ namespace ThreeRealms
             summaries[row - FirstActionRow] = label;
             designFields.Controls.Add(label,0,row);
             designFields.SetColumnSpan(label,3);
-            designFields.Controls.Add(ActionButton(text,delegate
+            designFields.Controls.Add(DesignAction(text,action),3,row);
+        }
+        private Button DesignAction(string text, Action action)
+        {
+            return ActionButton(text,delegate
             {
                 if (design == null) return;
                 try { Commit(); action(); }
                 catch (Exception ex) { MessageBox.Show(this,ex.Message,text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
-            }),3,row);
+            });
         }
         private void VisibleRow(int row, bool show, int height)
         {
@@ -155,6 +177,15 @@ namespace ThreeRealms
             designFields.RowStyles[row].Height = show ? height : 0;
         }
         private ItemAbility Attack { get { return weapons.SelectedIndex < 0 ? null : attacks[weapons.SelectedIndex]; } }
+        private ItemAbility AmmunitionAttack
+        {
+            get
+            {
+                if (design == null || !ItemInfo.IsAmmunitionType(ItemBytes.U16(design.Data,0x1c))) return null;
+                var selected = Attack;
+                return selected != null && selected.AttackType == 2 ? selected : null;
+            }
+        }
         private static bool IsWeapon(ItemAbility a) { return a.UseLocation == 1 && (a.AttackType == 1 || a.AttackType == 2 || a.AttackType == 4); }
         private static string AttackLabel(ItemAbility a) { return a.AttackType == 1 ? "近戰" : a.AttackType == 2 ? "遠程" : "發射器"; }
         internal void RefreshSource(ResourceCatalog source)
@@ -216,6 +247,8 @@ namespace ThreeRealms
                 designDescription.Text = draft == null ? "" :
                     NormalizeDescription(draft.Story ?? draft.Description).Replace("\n",Environment.NewLine);
                 bool edit = draft != null;
+                useGameText.Enabled = edit;
+                useGameText.Checked = edit && draft.UseGameText;
                 designName.Enabled = designDescription.Enabled = price.Enabled = weight.Enabled = enchantment.Enabled = edit;
                 descriptionPreview.Enabled = edit;
                 price.Value = edit ? ItemBytes.U32(draft.Data,0x34) : 0;
@@ -269,6 +302,14 @@ namespace ThreeRealms
         private void RefreshSummary()
         {
             bool selected = design != null;
+            var ammo = AmmunitionAttack;
+            VisibleRow(AmmunitionRow,ammo != null,38);
+            if (ammo != null)
+            {
+                int charges = ItemBytes.U16(design.Data,ammo.Offset+0x22);
+                ammunitionUsage.Text = "使用上限 " + (charges == 0 ? "0（無限）" : charges.ToString("N0")) +
+                    "　｜　耗盡時 " + DepletionLabel(ItemBytes.U16(design.Data,ammo.Offset+0x24));
+            }
             for (int row = FirstActionRow; row < FirstAttackRow; row++)
                 VisibleRow(row, selected && (row != FirstAttackRow - 1 || Attack != null),38);
             if (!selected) return;
@@ -324,6 +365,15 @@ namespace ThreeRealms
             if (design == null) return;
             foreach (var n in new[] {price,weight,stack,enchantment,range,speed,toHit,diceSize,diceCount,damageBonus,extraDamageAmount})
                 if (n.Enabled && n.Visible) n.Commit();
+        }
+        private void EditAmmunitionUsage()
+        {
+            var ammo = AmmunitionAttack;
+            if (ammo == null) return;
+            byte[] result = EditAbilityUsage(this,design.Data,ammo.Offset,"彈藥使用設定 · " + design.Name);
+            if (ReferenceEquals(result,design.Data)) return;
+            design.Data = result;
+            EffectsChanged(refreshAttack: true);
         }
         private void EditEffects()
         {
