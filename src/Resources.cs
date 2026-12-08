@@ -383,10 +383,12 @@ namespace ThreeRealms
             return TryGetText(strRef, out text) ? text : fallback==null ? "" : fallback.GetText(strRef);
         }
 
+        internal bool ContainsReference(int strRef) { return strRef >= 0 && strRef < stringCount; }
+
         internal bool TryGetText(int strRef, out string text)
         {
             text = "";
-            if (strRef < 0 || strRef >= stringCount)
+            if (!ContainsReference(strRef))
                 return false;
             int entry = 18 + strRef * EntrySize;
             if ((BitConverter.ToUInt16(data, entry) & 1) == 0)
