@@ -204,7 +204,7 @@ namespace ThreeRealms
             quantity.Maximum=Math.Max(1,maximum);
             quantity.Enabled=maximum>1;
             add.Enabled=maximum>0;
-            clone.Enabled=item!=null && DesignGroup(item)!=null;
+            clone.Enabled=item!=null && catalog!=null;
             target.Text=bag==null ? "開啟存檔後可將物品加入角色背包。" : "加入「"+recipient+"」　｜　可用格 "+bag.FreeSpaces;
             if(item==null){description.Clear();return;}
             var text=new StringBuilder().Append(item.Name).Append("  [").Append(item.Code).AppendLine("]")
@@ -216,6 +216,8 @@ namespace ThreeRealms
                 {
                     string type=ability.AttackType==4 ? "發射器" : ability.AttackType==1 ? "近戰" : "遠程";
                     text.Append(type).Append("　");
+                    string ammunition=ItemDescriptionNumbers.DescribeAttackAmmunition(ability);
+                    if(ammunition!=null)text.Append(ammunition).Append("　");
                     if(ability.AttackType==4)text.Append("傷害依彈藥而定");
                     else text.Append("傷害 ").Append(ability.DiceCount).Append("D").Append(ability.DiceSize)
                         .Append(ability.DamageBonus>=0 ? "+" : "").Append(ability.DamageBonus);
@@ -223,8 +225,7 @@ namespace ThreeRealms
                 }
                 else if(ability.Charges!=0)text.Append("使用次數 ").Append(ability.Charges).AppendLine();
             }
-            if(!clone.Enabled)text.AppendLine("此物品不列入武器設計範本。");
-            if(!Inventory.CanAdd(item))text.AppendLine("此資源僅供圖鑑查閱。");
+            if(!Inventory.CanAdd(item))text.AppendLine("原始物品無法直接加入背包，可在此建立設計。");
             if(item.IsLoose)text.AppendLine("來源為遊戲覆寫資源。");
             text.AppendLine().Append((item.Description ?? "").Replace("\r\n","\n").Replace('\r','\n').Replace("\n",Environment.NewLine));
             description.Text=text.ToString();

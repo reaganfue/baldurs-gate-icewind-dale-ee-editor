@@ -67,6 +67,32 @@ namespace ThreeRealms
             return Number(index + 1) + ". " + name;
         }
 
+        internal static string DescribeAttackAmmunition(ItemAbility attack)
+        {
+            if (attack.AttackType == 4) return "需搭配彈藥";
+            if (attack.AttackType != 2) return null;
+            switch (attack.RequiredLauncher)
+            {
+                case 0: return "免裝彈藥";
+                case 1: return "需搭配弓";
+                case 2: return "需搭配弩";
+                case 3: return "需搭配投石索";
+                default: return "所需發射器代碼 " + Number(attack.RequiredLauncher);
+            }
+        }
+
+        internal static string DescribeAttackProjectile(byte[] data, ItemAbility attack)
+        {
+            string ammo = DescribeAttackAmmunition(attack);
+            if (ammo == null) return "";
+            // ITM V1 stores the projectile value and the three firing-animation flags separately.
+            var fields = new List<string> { ammo, "投射物欄位 " + Number(ItemBytes.U16(data, attack.Offset + 0x2A)) };
+            if (ItemBytes.U16(data, attack.Offset + 0x32) == 1) fields.Add("箭矢動畫");
+            if (ItemBytes.U16(data, attack.Offset + 0x34) == 1) fields.Add("弩矢動畫");
+            if (ItemBytes.U16(data, attack.Offset + 0x36) == 1) fields.Add("投石彈動畫");
+            return String.Join("　｜　", fields);
+        }
+
         private static string Signed(short value)
         {
             return value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
