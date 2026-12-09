@@ -34,6 +34,7 @@ internal static class DesignerChecks
     private static void CheckOpcodeDescriptions(ResourceCatalog catalog)
     {
         string game = GameProfile.All.Single(profile => profile.IsValidInstall(catalog.Root)).Id;
+        CheckEffectParameterPreview(catalog, game);
         var boot = catalog.Find("BDBOOT05");
         foreach (int opcode in new[] { 142, 176, 309 })
             Need(EffectOpcodeCatalog.Choices(game).Any(choice => choice.Code == opcode), "Missing common opcode.");
@@ -67,6 +68,74 @@ internal static class DesignerChecks
         string after = ItemDescriptionEffects.Format(draft, catalog);
         Need(!after.Contains("移動速度：") && !after.Contains("移动速度加倍") && after.Contains("其他範本補充"),
             "Removing an effect left obsolete mechanics in the description.");
+    }
+
+    private static void CheckEffectParameterPreview(ResourceCatalog catalog, string game)
+    {
+        for (int code = 0; EffectOpcodeCatalog.Find(game, code) != null; code++)
+        {
+            string guide = EffectParameterGuide.Format(code);
+            Need(guide != null, "Missing parameter guide for opcode " + code);
+            string[] lines = guide.Split('\n');
+            var info = EffectOpcodeCatalog.Find(game, code);
+            Need(lines.Length >= 3 && lines[0].StartsWith("實際效果　", StringComparison.Ordinal) &&
+                lines[0].Length > 5 && lines[0].Substring(5).TrimEnd('。') != info.Name &&
+                lines[1].StartsWith("參數一　", StringComparison.Ordinal) && lines[1].Length > 4 &&
+                lines[2].StartsWith("參數二　", StringComparison.Ordinal) && lines[2].Length > 4,
+                "Missing gameplay outcome or parameter instructions for opcode " + code);
+        }
+
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            WornEffect(0, 0, 0), game, true, catalog))
+        {
+            var preview = Field<TextBox>(dialog, "效果功能說明");
+            var selector = Field<ComboBox>(dialog, "效果類型");
+            var hint = Field<Label>(dialog, "目前欄位提示");
+            Need(hint.Text.Contains("防禦等級"), "Missing Armor Class hint before changing the effect.");
+            selector.SelectedItem = selector.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 130);
+            var amount = Field<NumericUpDown>(dialog, "命中與傷害加值");
+            Need(amount.Value == 1 && preview.Text.Contains("目前設定　祝福：命中 +1、武器傷害 +1、士氣 +5") &&
+                preview.Text.Contains("參數二　未使用") && hint.Text.Contains("命中與武器傷害") &&
+                !hint.Text.Contains("防禦等級"), "Bless must show its default gameplay outcome and replace the old AC hint.");
+            amount.Value = 0;
+            Need(preview.Text.Contains("目前設定　祝福：士氣 +5"),
+                "Changing Bless magnitude to zero must refresh the current result.");
+
+            foreach (var choice in selector.Items.OfType<EffectValueChoice>().ToArray())
+            {
+                selector.SelectedItem = choice;
+                string expected = EffectParameterGuide.Format((int)choice.Value).Replace("\n", Environment.NewLine);
+                Need(preview.Text.Contains(expected), "Effect picker did not show the guide for #" + choice.Value);
+            }
+        }
+
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            WornEffect(20, 0, 0), game, true, catalog))
+        {
+            var preview = Field<TextBox>(dialog, "效果功能說明");
+            var selector = Field<ComboBox>(dialog, "效果類型");
+            Need(preview.Text.Contains("參數一　") && preview.Text.Contains("參數二　") &&
+                preview.Text.Contains("普通隱形") && preview.Text.Contains("強化隱形") &&
+                preview.Text.Contains("弱效隱形"), "Invisibility preview is missing mode guidance.");
+
+            selector.SelectedItem = selector.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 262);
+            Need(preview.Text.Contains("參數一　") && preview.Text.Contains("參數二　") &&
+                preview.Text.Contains("23") && !preview.Text.Contains("弱效隱形"),
+                "Changing to visual range did not refresh the parameter preview.");
+
+            Field<TextBox>(dialog, "搜尋效果代碼或名稱").Text = "清除戰爭迷霧";
+            selector.SelectedItem = selector.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 268);
+            Need(preview.Text.Contains("參數一　未使用") && preview.Text.Contains("參數二　未使用"),
+                "The wizard eye preview must identify both unused parameters.");
+        }
+
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            WornEffect(65535, 55, 66), game, true, catalog))
+        {
+            var preview = Field<TextBox>(dialog, "效果功能說明");
+            Need(preview.Text.Contains("參數一　用途尚未確認") && preview.Text.Contains("參數二　用途尚未確認"),
+                "Unknown existing effects need a parameter guide fallback.");
+        }
     }
 
     private static void CheckArmorDescription(ResourceCatalog catalog)

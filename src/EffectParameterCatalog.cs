@@ -282,6 +282,11 @@ namespace ThreeRealms
                 case 101:
                 case 142: case 169: case 240:
                     return parameter == 1 ? Unused : null;
+                case 130:
+                    return parameter == 1
+                        ? new EffectParameterInfo("命中與傷害加值", "填 1 代表命中與武器傷害各 +1。士氣固定 +5。",
+                            suggestedValue: 1)
+                        : Unused;
                 case 139: case 267:
                     return parameter == 2 ? Unused : new EffectParameterInfo("遊戲文字", opcode == 267
                         ? "阻止顯示同一則遊戲文字。適用於效果觸發的提示訊息。" : "從遊戲文字表選擇要顯示的訊息。",
