@@ -77,6 +77,13 @@ namespace ThreeRealms
 
         private sealed class EquipmentEffectDialog : Form
         {
+            private sealed class EffectRow
+            {
+                internal byte[] Record;
+                internal string Label;
+                public override string ToString() { return Label; }
+            }
+
             private readonly ComboBox trigger = Choices("效果生效時機");
             private readonly ComboBox options = Choices("新增附魔種類");
             private readonly ListBox effects = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false,
@@ -87,6 +94,7 @@ namespace ThreeRealms
             private readonly EditNumber currentAmount = Number(Int16.MinValue, Int16.MaxValue, "所選效果數值");
             private readonly Button add, addAdvanced, update, remove, fields, replace, usage;
             private readonly string gameId;
+            private readonly ResourceCatalog resources;
             private byte[][] records = new byte[0][];
             private int capacity;
             private bool refreshing;
@@ -94,23 +102,25 @@ namespace ThreeRealms
             internal byte[] Data { get; private set; }
             private EffectScope Scope { get { return trigger.SelectedItem as EffectScope; } }
 
-            internal EquipmentEffectDialog(Font font, byte[] data, List<EffectScope> scopes, string itemName, string gameId)
+            internal EquipmentEffectDialog(Font font, byte[] data, List<EffectScope> scopes, string itemName,
+                string gameId, ResourceCatalog resources)
             {
                 Data = data;
                 this.gameId = gameId;
+                this.resources = resources;
                 Text = "物品效果 · " + itemName;
                 Font = font;
                 BackColor = Color.White;
                 StartPosition = FormStartPosition.CenterParent;
-                ClientSize = new Size(745, 478);
-                MinimumSize = new Size(680, 448);
+                ClientSize = new Size(825, 510);
+                MinimumSize = new Size(740, 456);
                 MinimizeBox = false;
                 MaximizeBox = false;
                 ShowInTaskbar = false;
 
                 var body = Table(5);
                 body.Padding = new Padding(13, 10, 13, 10);
-                body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 113));
+                body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 121));
                 body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
                 body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86));
                 body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
@@ -138,25 +148,25 @@ namespace ThreeRealms
                 selectionHint.AutoEllipsis = true;
                 body.Controls.Add(currentAmount, 2, 3);
                 update = ActionButton("更新數值", UpdateEffect);
-                fields = ActionButton("編輯參數…", EditFields);
+                fields = ActionButton("編輯效果…", EditFields);
                 remove = ActionButton("移除效果", RemoveEffect);
                 body.Controls.Add(update, 3, 3);
                 body.Controls.Add(fields, 4, 3);
-                body.Controls.Add(Caption("常用效果"), 0, 4);
+                body.Controls.Add(Caption("快速加入"), 0, 4);
                 body.Controls.Add(options, 1, 4);
                 options.MaxDropDownItems = 18;
                 body.Controls.Add(addAmount, 2, 4);
                 add = ActionButton("加入效果", AddEffect);
                 body.Controls.Add(add, 3, 4);
-                replace = ActionButton("取代所選效果", ReplaceEffect);
+                replace = ActionButton("取代所選", ReplaceEffect);
                 body.Controls.Add(replace, 4, 4);
                 body.Controls.Add(remove, 4, 5);
 
-                var note = Caption("雙擊一筆效果可編輯其參數、機率與引用資源。");
+                var note = Caption("雙擊效果即可編輯");
                 note.ForeColor = Muted;
                 body.Controls.Add(note, 0, 5);
                 body.SetColumnSpan(note, 2);
-                addAdvanced = ActionButton("新增進階效果…", AddAdvanced);
+                addAdvanced = ActionButton("新增效果…", AddAdvanced);
                 body.Controls.Add(addAdvanced, 2, 5);
                 body.SetColumnSpan(addAdvanced, 2);
                 var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Dock = DockStyle.Fill };
@@ -176,6 +186,7 @@ namespace ThreeRealms
                     var type = options.SelectedItem as EquipmentEffectOption;
                     SetAmount(addAmount, type, type == null ? 0 : type.SuggestedAmount);
                     add.Enabled = type != null && records.Length < capacity;
+                    replace.Enabled = type != null && effects.SelectedIndex >= 0;
                 };
                 effects.SelectedIndexChanged += delegate { if (!refreshing) ShowSelection(); };
                 effects.DoubleClick += delegate { EditFields(); };
@@ -185,12 +196,12 @@ namespace ThreeRealms
                 {
                     var option = entry as EquipmentEffectOption;
                     if (option != null) return option.Label + Environment.NewLine + option.Help;
-                    int index = effects.Items.IndexOf(entry);
-                    if (index < 0 || index >= records.Length) return null;
-                    option = EquipmentEffectOptions.Read(records[index]);
-                    var metadata=EffectOpcodeCatalog.Find(gameId,ItemBytes.U16(records[index],0));
+                    var row = entry as EffectRow;
+                    if (row == null) return null;
+                    option = EquipmentEffectOptions.Read(row.Record);
+                    var metadata=EffectOpcodeCatalog.Find(gameId,ItemBytes.U16(row.Record,0));
                     return Convert.ToString(entry) + Environment.NewLine
-                        + (option != null ? option.Help : metadata==null ? "按「編輯參數…」可修改這筆效果。" : metadata.Description);
+                        + (option != null ? option.Help : metadata==null ? "按「編輯效果…」可查看原有數值。" : metadata.Description);
                 });
             }
 
@@ -209,7 +220,7 @@ namespace ThreeRealms
                     try
                     {
                         effects.Items.Clear();
-                        foreach (byte[] record in records) effects.Items.Add(EquipmentEffectOptions.Describe(record,gameId));
+                        foreach (byte[] record in records) effects.Items.Add(new EffectRow { Record = record, Label = RowLabel(record) });
                         effects.SelectedIndex = Math.Min(selection, records.Length - 1);
                     }
                     finally { effects.EndUpdate(); }
@@ -233,6 +244,21 @@ namespace ThreeRealms
                 ShowSelection();
             }
 
+            private string RowLabel(byte[] record)
+            {
+                ushort code = (ushort)ItemBytes.U16(record, 0);
+                string label = EffectSemantics.Describe(gameId, record, false);
+                string reference = EffectReferenceText(resources, code, record);
+                if (String.IsNullOrWhiteSpace(reference)) return label;
+                reference = String.Join(" ", reference.Split(new[] { '\r', '\n', '\t' },
+                    StringSplitOptions.RemoveEmptyEntries)).Trim();
+                if (reference.Length > 50) reference = reference.Substring(0, 50) + "…";
+                if (code == 139 || code == 267) return label + "　「" + reference + "」";
+                string resourceKey = EffectSemantics.Resource(record);
+                return resourceKey.Length != 0 && label.IndexOf(resourceKey, StringComparison.OrdinalIgnoreCase) >= 0
+                    ? label.Replace(resourceKey, reference) : label + "　" + reference;
+            }
+
             private void EditUsage()
             {
                 if (Scope == null || Scope.Offset < 0) return;
@@ -245,7 +271,8 @@ namespace ThreeRealms
                 bool editable = selected >= 0;
                 EquipmentEffectOption option = editable ? EquipmentEffectOptions.Read(records[selected]) : null;
                 SetAmount(currentAmount, option, option == null ? 0 : option.ReadAmount(records[selected]));
-                selectionHint.Text = selected < 0 ? "" : EquipmentEffectOptions.Describe(records[selected],gameId);
+                selectionHint.Text = selected < 0 ? "" : effects.SelectedItem.ToString();
+                currentAmount.Visible = option != null;
                 update.Enabled = option != null;
                 fields.Enabled = remove.Enabled = editable;
                 replace.Enabled = editable && options.SelectedItem != null;
@@ -283,7 +310,7 @@ namespace ThreeRealms
                 effect[0x12]=100;
                 try
                 {
-                    using (var dialog=new ItemEffectFieldsDialog(Font,effect,gameId,equipped))
+                    using (var dialog=new ItemEffectFieldsDialog(Font,effect,gameId,equipped,resources,adding: true))
                         if(dialog.ShowDialog(this)==DialogResult.OK)
                             Write(records.Concat(new[]{dialog.Data}),records.Length);
                 }
@@ -325,7 +352,7 @@ namespace ThreeRealms
                 if (selected < 0) return;
                 try
                 {
-                    using (var dialog = new ItemEffectFieldsDialog(Font, records[selected],gameId,Scope.Offset < 0))
+                    using (var dialog = new ItemEffectFieldsDialog(Font, records[selected],gameId,Scope.Offset < 0,resources))
                     {
                         if (dialog.ShowDialog(this) == DialogResult.OK)
                             Write(records.Select((record, index) => index == selected ? dialog.Data : record), selected);

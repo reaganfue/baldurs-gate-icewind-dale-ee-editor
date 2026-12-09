@@ -10,7 +10,7 @@ namespace ThreeRealms
     internal static class EffectSemantics
     {
         private static readonly EffectValueChoice[] Empty=new EffectValueChoice[0];
-        private static readonly EffectValueChoice[] StatModes={
+        internal static readonly EffectValueChoice[] StatModes={
             new EffectValueChoice(0,"加減原值"),new EffectValueChoice(1,"設定為指定值"),
             new EffectValueChoice(2,"設為原值百分比")};
         private static readonly EffectValueChoice[] MovementModes={
@@ -111,7 +111,7 @@ namespace ThreeRealms
             return Encoding.ASCII.GetString(effect,0x14,8).Split('\0')[0].Trim();
         }
 
-        internal static string Describe(string gameId,byte[] effect)
+        internal static string Describe(string gameId,byte[] effect,bool includeRaw=true)
         {
             if(effect==null || effect.Length!=EquipmentEffects.RecordSize)return "無法讀取的效果";
             ushort opcode=(ushort)ItemBytes.U16(effect,0);
@@ -119,7 +119,7 @@ namespace ThreeRealms
             uint mode=ItemBytes.U32(effect,8);
             string resource=Resource(effect);
             var info=EffectOpcodeCatalog.Find(gameId,opcode);
-            string name=info==null ? "未辨識效果 #"+opcode : info.Name;
+            string name=info==null ? (includeRaw ? "未辨識效果 #"+opcode : "未辨識的特殊效果") : info.Name;
             switch(opcode)
             {
                 case 126:case 176:
@@ -130,7 +130,8 @@ namespace ThreeRealms
                 case 142:case 169:case 240:
                     var icon=EffectOpcodeCatalog.PortraitIcons(gameId).FirstOrDefault(choice=>choice.Value==mode);
                     string action=opcode==142 ? "顯示" : opcode==169 ? "隱藏" : "移除";
-                    return action+"肖像圖示："+(icon==null ? "編號 "+Number(mode) : icon.Label);
+                    return icon==null && !includeRaw ? action+"肖像圖示"
+                        : action+"肖像圖示："+(icon==null ? "編號 "+Number(mode) : icon.Label);
                 case 309:
                     string variable=resource.Length==0 ? "未指定名稱" : resource;
                     if(mode==0)return "角色局部變數 "+variable+"：設定為 "+Number(amount);
@@ -138,7 +139,29 @@ namespace ThreeRealms
                     break;
                 case 101:
                     var blocked=mode<=UInt16.MaxValue ? EffectOpcodeCatalog.Find(gameId,(int)mode) : null;
-                    return "免疫效果："+(blocked==null ? "#"+Number(mode) : blocked.Name+" #"+Number(mode));
+                    if(blocked==null)return includeRaw ? "免疫效果：#"+Number(mode) : "免疫特殊效果";
+                    return "免疫效果："+blocked.Name+(includeRaw ? " #"+Number(mode) : "");
+                case 139:case 267:
+                    return includeRaw ? name+"（遊戲文字 #"+Number(unchecked((uint)amount))+"）" : name;
+                case 144:case 145:case 279:
+                    var choices=EffectParameterCatalog.Find(gameId,opcode,2,mode).Choices;
+                    var option=choices.FirstOrDefault(choice=>choice.Value==mode);
+                    if(option==null)return includeRaw ? name+"（類型 "+Number(mode)+"）" : name;
+                    return (opcode==279 ? "恢復" : "停用")+option.Label+(opcode==145 ? "" : "按鈕");
+                case 173:
+                    return "毒素抗性："+Signed(amount)+"%";
+                case 206:
+                    return includeRaw && resource.Length!=0 && !resource.Any(Char.IsControl)
+                        ? "免疫法術："+resource : "免疫指定法術";
+                case 100:case 219:
+                    string creature=EffectParameterCatalog.CreatureLabel(opcode,mode,unchecked((uint)amount));
+                    if(creature==null && includeRaw)
+                    {
+                        string table=EffectParameterCatalog.CreatureIdsFile(opcode,mode) ?? "分類 "+Number(mode);
+                        creature=table+" #"+Number(unchecked((uint)amount));
+                    }
+                    if(creature==null)return opcode==100 ? "防止特定生物鎖定" : "對特定生物的防禦等級及豁免 +2";
+                    return opcode==100 ? creature+"無法以受術者為目標" : "對抗"+creature+"時，防禦等級及豁免 +2";
                 case 16:
                     var haste=HasteModes.FirstOrDefault(choice=>choice.Value==mode);
                     if(haste!=null)return haste.Label;
@@ -147,8 +170,7 @@ namespace ThreeRealms
                     if(mode==2)return "每回合攻擊次數：編碼縮放為原值的 "+Number(amount)+"%";
                     if(amount>=-10 && amount<=10 && mode<=3)
                     {
-                        int key=Math.Abs(amount);
-                        decimal attacks=(key<=5 ? key : key-5.5m)*Math.Sign(amount);
+                        decimal attacks=EffectParameterCatalog.Attacks(amount);
                         if(mode==0)return "每回合攻擊次數："+attacks.ToString("+0.##;-0.##;0",CultureInfo.InvariantCulture);
                         return "每回合攻擊次數："+(mode==3?"最終值 ":"設定為 ")+attacks.ToString(CultureInfo.InvariantCulture);
                     }
@@ -159,6 +181,20 @@ namespace ThreeRealms
 
             var preset=EquipmentEffectOptions.Read(effect);
             if(preset!=null)return preset.Label+"："+preset.FormatAmount(preset.ReadAmount(effect));
+            string statDescription=EffectParameterCatalog.DescribeStat(opcode,amount,mode);
+            if(statDescription!=null)return statDescription;
+            if(opcode==0)
+            {
+                switch(mode)
+                {
+                    case 0:return "防禦等級加值："+Signed(amount);
+                    case 1:return "對鈍擊的防禦加值："+Signed(amount);
+                    case 2:return "對投射的防禦加值："+Signed(amount);
+                    case 4:return "對穿刺的防禦加值："+Signed(amount);
+                    case 8:return "對揮砍的防禦加值："+Signed(amount);
+                    case 16:return "基礎防禦等級："+Number(amount);
+                }
+            }
             if(opcode==12)
             {
                 var damage=DamageChoices.FirstOrDefault(choice=>choice.Value==mode);
@@ -180,6 +216,7 @@ namespace ThreeRealms
                 if(mode==3 && opcode==44)return "蠻力術（力量）";
                 if(mode==3 && opcode==15)return "貓之優雅（敏捷）";
             }
+            if(!includeRaw)return name;
             string[] fields={
                 amount==0 ? null : "參數一 "+Number(amount),
                 mode==0 ? null : "參數二 "+Number(mode),

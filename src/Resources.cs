@@ -14,6 +14,47 @@ namespace ThreeRealms
         private const ushort IdsResourceType = 0x03f0, TableResourceType = 0x03f4;
         private static readonly HashSet<string> CharacterRuleTables = new HashSet<string>(
             new[] { "KITLIST", "HATERACE" }, StringComparer.OrdinalIgnoreCase);
+        // These are the IDS table values used by creature-type effects such as #100 and #219.
+        private static readonly string[] EffectCreatureTables =
+            { "EA", "GENERAL", "RACE", "CLASS", "SPECIFIC", "GENDER", "ALIGN", "KIT" };
+        private static readonly HashSet<string> IdentifierRuleTables = new HashSet<string>(
+            EffectCreatureTables.Concat(new[] { "ANIMATE", "ALIGNMEN" }), StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> CreatureLabels =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "ANYONE", "任何對象" }, { "INANIMATE", "無生命物體" }, { "PC", "隊伍成員" },
+            { "FAMILIAR", "魔寵" }, { "ALLY", "盟友" }, { "CONTROLLED", "已受控制" },
+            { "CHARMED", "受魅惑" }, { "REALLYCHARMED", "完全受魅惑" },
+            { "GOODCUTOFF", "所有友善對象" }, { "NOTGOOD", "所有非友善對象" },
+            { "AREAOBJECT", "區域物件" }, { "ANYTHING", "任何類型" }, { "NOTNEUTRAL", "所有非中立對象" },
+            { "NOTEVIL", "所有非敵對對象" }, { "EVILCUTOFF", "所有敵對對象" }, { "ENEMY", "敵人" },
+            { "GENERAL_ITEM", "一般物品" }, { "HUMANOID", "類人生物" }, { "ANIMAL", "動物" },
+            { "DEAD", "已死亡" }, { "UNDEAD", "不死生物" }, { "GIANTHUMANOID", "巨型類人生物" },
+            { "FROZEN", "已凍結" }, { "PLANT", "植物" }, { "MONSTER", "怪物" },
+            { "HUMAN", "人類" }, { "ELF", "精靈" }, { "HALF_ELF", "半精靈" },
+            { "DWARF", "矮人" }, { "HALFLING", "半身人" }, { "GNOME", "地侏" }, { "HALFORC", "半獸人" },
+            { "ANKHEG", "掘地蟲" }, { "BEAR", "熊" }, { "DOG", "狗" }, { "CAT", "貓" }, { "WOLF", "狼" },
+            { "GHOUL", "食屍鬼" }, { "HOBGOBLIN", "大地精" }, { "OGRE", "食人魔" }, { "SPIDER", "蜘蛛" },
+            { "SKELETON", "骷髏" }, { "DEMONIC", "惡魔類" }, { "BEHOLDER", "眼魔" },
+            { "MIND_FLAYER", "奪心魔" }, { "VAMPIRE", "吸血鬼" }, { "ORC", "獸人" }, { "GOBLIN", "地精" },
+            { "GOLEM", "魔像" }, { "ELEMENTAL", "元素生物" }, { "DRAGON", "龍" },
+            { "ZOMBIE", "殭屍" }, { "LICH", "巫妖" }, { "TROLL", "巨魔" },
+            { "MAGE", "法師" }, { "FIGHTER", "戰士" }, { "CLERIC", "牧師" }, { "THIEF", "盜賊" },
+            { "BARD", "吟遊詩人" }, { "PALADIN", "聖武士" }, { "DRUID", "德魯伊" }, { "RANGER", "遊俠" },
+            { "SORCERER", "術士" }, { "MONK", "武僧" }, { "SHAMAN", "薩滿" },
+            { "MAGE_ALL", "所有法師類" }, { "FIGHTER_ALL", "所有戰士類" }, { "CLERIC_ALL", "所有牧師類" },
+            { "THIEF_ALL", "所有盜賊類" }, { "BARD_ALL", "所有吟遊詩人類" }, { "PALADIN_ALL", "所有聖武士類" },
+            { "DRUID_ALL", "所有德魯伊類" }, { "RANGER_ALL", "所有遊俠類" },
+            { "MALE", "男性" }, { "FEMALE", "女性" }, { "OTHER", "其他" }, { "NIETHER", "無性別" },
+            { "BOTH", "兼具兩種性別" }, { "SUMMONED", "召喚生物" }, { "ILLUSIONARY", "幻象" },
+            { "SUMMONED_DEMON", "召喚的惡魔" }, { "IMPRISONED_SUMMONED", "被禁錮的召喚生物" },
+            { "NONE", "無" }, { "LAWFUL_GOOD", "守序善良" }, { "LAWFUL_NEUTRAL", "守序中立" },
+            { "LAWFUL_EVIL", "守序邪惡" }, { "NEUTRAL_GOOD", "中立善良" }, { "NEUTRAL", "中立" },
+            { "NEUTRAL_EVIL", "中立邪惡" }, { "CHAOTIC_GOOD", "混亂善良" }, { "CHAOTIC_NEUTRAL", "混亂中立" },
+            { "CHAOTIC_EVIL", "混亂邪惡" }, { "MASK_GOOD", "所有善良陣營" }, { "MASK_EVIL", "所有邪惡陣營" },
+            { "MASK_GENEUTRAL", "所有善惡中立陣營" }, { "MASK_LCNEUTRAL", "所有秩序中立陣營" },
+            { "MASK_LAWFUL", "所有守序陣營" }, { "MASK_CHAOTIC", "所有混亂陣營" }
+        };
         private const int MaxRuleBytes = 1024 * 1024;
         private const uint ResourceIndexMask = 0x3fff;
         private const int MaxItemBytes = 16 * 1024 * 1024;
@@ -30,10 +71,104 @@ namespace ThreeRealms
         public static ResourceCatalog Open(string install) { return new ResourceCatalog(install, null); }
         public static ResourceCatalog Open(string install,string language) { return new ResourceCatalog(install,language); }
         public string GetText(int strRef) { return dialog.GetText(strRef); }
+
+        internal IEnumerable<KeyValuePair<int, string>> FindEffectTexts(string query, int limit)
+        {
+            query = (query ?? "").Trim();
+            if (limit <= 0 || query.Length == 0) yield break;
+            int strRef;
+            if (Int32.TryParse(query.TrimStart('#'), NumberStyles.None, CultureInfo.InvariantCulture, out strRef))
+            {
+                string exact = GetSearchableText(strRef);
+                if (!String.IsNullOrWhiteSpace(exact)) yield return new KeyValuePair<int, string>(strRef, exact);
+                yield break;
+            }
+            if (query.Length < 2) yield break;
+
+            int count = Math.Max(dialog.Count, gameDialog.Count);
+            for (strRef = 0; strRef < count; strRef++)
+            {
+                string value = GetSearchableText(strRef);
+                if (value.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+                yield return new KeyValuePair<int, string>(strRef, value);
+                if (--limit == 0) yield break;
+            }
+        }
+
+        private string GetSearchableText(int strRef)
+        {
+            try { return dialog.GetText(strRef); }
+            catch (DecoderFallbackException)
+            {
+                // An unreadable row in a localization file should not break a full-table search.
+                try { return gameDialog.GetText(strRef); }
+                catch (DecoderFallbackException) { return ""; }
+            }
+        }
+
         internal string GetRuleTable(string code)
         {
             string value;
             return characterRules.TryGetValue(code, out value) ? value : "";
+        }
+
+        internal IEnumerable<EffectValueChoice> EffectCreatureChoices(uint table)
+        {
+            if (table < 2 || table - 2 >= EffectCreatureTables.Length) return Enumerable.Empty<EffectValueChoice>();
+            string source = EffectCreatureTables[table - 2];
+            string definitions = GetRuleTable(source);
+            if (table == 8 && String.IsNullOrWhiteSpace(definitions))
+            {
+                source = "ALIGNMEN";
+                definitions = GetRuleTable(source);
+            }
+            return ParseIdentifierChoices(definitions, source);
+        }
+
+        private static IEnumerable<EffectValueChoice> ParseIdentifierChoices(string definitions, string source)
+        {
+            var names = new Dictionary<uint, List<string>>();
+            using (var reader = new StringReader(definitions))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    int comment = line.IndexOf("//", StringComparison.Ordinal);
+                    if (comment >= 0) line = line.Substring(0, comment);
+                    string[] fields = line.Split((char[])null, 2, StringSplitOptions.RemoveEmptyEntries);
+                    uint id;
+                    if (fields.Length != 2 || !TryIdentifierNumber(fields[0], out id)) continue;
+
+                    List<string> aliases;
+                    if (!names.TryGetValue(id, out aliases))
+                    {
+                        aliases = new List<string>();
+                        names.Add(id, aliases);
+                    }
+                    string name = fields[1].Trim();
+                    if (!aliases.Contains(name, StringComparer.OrdinalIgnoreCase)) aliases.Add(name);
+                }
+            }
+
+            foreach (var entry in names.OrderBy(pair => pair.Key))
+            {
+                string label = entry.Value.Where(CreatureLabels.ContainsKey)
+                    .Select(name => CreatureLabels[name]).FirstOrDefault()
+                    ?? entry.Value[0].Replace('_', ' ');
+                yield return new EffectValueChoice(entry.Key, label,
+                    source + ".IDS  ·  " + String.Join("／", entry.Value));
+            }
+        }
+
+        private static bool TryIdentifierNumber(string text, out uint id)
+        {
+            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                return UInt32.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out id);
+            if (UInt32.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out id)) return true;
+            int signed;
+            if (!Int32.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out signed)) return false;
+            id = unchecked((uint)signed);
+            return true;
         }
         public static string[] Languages(string root)
         {
@@ -151,6 +286,7 @@ namespace ThreeRealms
             return generated ? gameDialog : dialog;
         }
         public ItemInfo Find(string code) { ItemInfo value; return code != null && items.TryGetValue(code,out value) ? value : null; }
+        internal SpellInfo FindSpell(string code) { SpellInfo value; return code != null && spells.TryGetValue(code,out value) ? value : null; }
         private void LoadLoose(string folder)
         {
             if (!Directory.Exists(folder)) return;
@@ -177,7 +313,7 @@ namespace ThreeRealms
         private static bool IsRuleResource(string code, ushort type)
         {
             return (type == TableResourceType && CharacterRuleTables.Contains(code)) ||
-                (type == IdsResourceType && code.Equals("ANIMATE",StringComparison.OrdinalIgnoreCase));
+                (type == IdsResourceType && IdentifierRuleTables.Contains(code));
         }
         private static bool IsCatalogResource(string code, ushort type)
         {
@@ -383,6 +519,7 @@ namespace ThreeRealms
             return TryGetText(strRef, out text) ? text : fallback==null ? "" : fallback.GetText(strRef);
         }
 
+        internal int Count { get { return (int)stringCount; } }
         internal bool ContainsReference(int strRef) { return strRef >= 0 && strRef < stringCount; }
 
         internal bool TryGetText(int strRef, out string text)

@@ -49,8 +49,8 @@ internal static class DesignerChecks
         byte[][] worn = EquipmentEffects.Read(draft.Data);
         Need(worn.Any(effect => ItemBytes.U16(effect, 0) == 176), "BDBOOT05 does not contain its expected movement effect.");
         string preview = ItemDescriptionEffects.Format(draft, catalog);
-        Need(preview.Contains("移動速度：設定為 30") && preview.Contains("顯示肖像圖示：加速")
-            && preview.Contains("角色局部變數 BDBOOT05：設定為 1") && !preview.Contains("移动速度加倍")
+        Need(preview.Contains("移動速度：設定為 30") && !preview.Contains("肖像圖示")
+            && !preview.Contains("BDBOOT05") && !preview.Contains("移动速度加倍")
             && preview.Contains("其他範本補充"), "Boot effects did not produce correct, current descriptions.");
 
         var added = new byte[EquipmentEffects.RecordSize];
@@ -69,8 +69,49 @@ internal static class DesignerChecks
             "Removing an effect left obsolete mechanics in the description.");
     }
 
+    private static void CheckArmorDescription(ResourceCatalog catalog)
+    {
+        var draft = ItemDesign.FromItem("BGEE", catalog.Find("CHAN01"));
+        draft.Template = "BDCHANCA";
+        draft.TemplateNotes = "装备效果：\n– 免疫毒液和疾病\n– 防护邪恶\n\n防御等级：2（0 vs 劈砍，4 vs 钝击）\n保留的補充";
+        var effects = new[] {
+            WornEffect(0, 20, 16), WornEffect(0, 20, 1), WornEffect(0, 20, 2),
+            WornEffect(0, 20, 4), WornEffect(0, 20, 8), WornEffect(0, 2, 8),
+            WornEffect(101, 0, 25), WornEffect(101, 0, 78),
+            WornEffect(142, 0, 30), WornEffect(169, 0, 6), WornEffect(267, 31238, 78),
+            WornEffect(100, 9, 7), WornEffect(219, 3, 8), WornEffect(173, 100, 0),
+            WornEffect(144, 0, 1), WornEffect(145, 0, 0), WornEffect(65535, 55, 66)
+        };
+        effects[5][0x12] = 24; // A restricted modifier must stay separate from the group.
+        draft.Data = EquipmentEffects.Write(draft.Data, effects);
+        string preview = ItemDescriptionEffects.Format(draft, catalog);
+        Need(preview.Contains("對鈍擊、投射、穿刺與揮砍的防禦加值：+20")
+            && preview.Contains("機率 25%") && preview.Contains("免疫中毒與疾病")
+            && preview.Contains("毒素抗性：+100%") && preview.Contains("防禦等級與豁免各獲得 +2")
+            && preview.Contains("召喚惡魔無法以穿戴者為目標") && preview.Contains("保留的補充"),
+            "The protection summary lost a documented effect or condition: " + preview);
+        Need(!preview.Contains("參數一") && !preview.Contains("參數二") && !preview.Contains("65535")
+            && !preview.Contains("抑制指定文字訊息") && !preview.Contains("肖像圖示")
+            && !preview.Contains("防御等级") && !preview.Contains("防护邪恶")
+            && SameEffects(effects, EquipmentEffects.Read(draft.Data)),
+            "The description shows implementation details or changed the underlying data.");
+    }
+
+    private static byte[] WornEffect(int opcode, uint value, uint mode)
+    {
+        var effect = new byte[EquipmentEffects.RecordSize];
+        ItemBytes.PutU16(effect, 0, opcode);
+        ItemBytes.PutU32(effect, 4, value);
+        ItemBytes.PutU32(effect, 8, mode);
+        effect[2] = 1;
+        effect[0x0c] = 2;
+        effect[0x12] = 100;
+        return effect;
+    }
+
     private static void CheckDescription(ResourceCatalog catalog)
     {
+        CheckArmorDescription(catalog);
         var spell = catalog.Spells.Single(candidate => candidate.Code.Equals("SPWI112", StringComparison.OrdinalIgnoreCase));
         var design = ItemDesign.FromItem("BGEE", catalog.Find("AX1H05"));
         var attacks = design.Inspect().Abilities.Where(a => a.UseLocation == 1).ToArray();

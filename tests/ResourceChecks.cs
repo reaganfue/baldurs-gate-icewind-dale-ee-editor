@@ -29,6 +29,67 @@ namespace ThreeRealms
             return Path.Combine(game,"lang",language,"dialog.tlk");
         }
 
+        static void CheckEffectLookups(string temporary)
+        {
+            string fixture = Path.Combine(temporary, "effect-resource-choices");
+            string locale = Path.Combine(fixture, "lang", "zh_TW");
+            string overrides = Path.Combine(fixture, "override");
+            Directory.CreateDirectory(locale);
+            Directory.CreateDirectory(overrides);
+            using (var key = new BinaryWriter(File.Create(Path.Combine(fixture, "chitin.key"))))
+            {
+                key.Write(Encoding.ASCII.GetBytes("KEY V1  "));
+                key.Write(new byte[8]);
+                key.Write(24);
+                key.Write(24);
+            }
+            string textFile = Path.Combine(locale, "dialog.tlk");
+            WriteLookupDialog(textFile, "", "中毒了", "毒素抗性", "疾病");
+            File.WriteAllText(Path.Combine(overrides, "gender.ids"),
+                "IDS V1.0\n3\n0x9 SUMMONED_DEMON // stock value\n9 DEMON_ALIAS\n42 MY_CUSTOM_CREATURE");
+            File.WriteAllText(Path.Combine(overrides, "alignmen.ids"), "15\n 0x03 MASK_EVIL\n0x11 LAWFUL_GOOD");
+            File.WriteAllText(Path.Combine(overrides, "kit.ids"), "IDS\n-2147483648 WILDMAGE");
+            string customTextFile = Path.Combine(fixture, "custom.tlk");
+            WriteLookupDialog(customTextFile, "", "受到毒素影響");
+            var catalog = new ResourceCatalog(fixture, "zh_TW", customTextFile);
+
+            var genders = catalog.EffectCreatureChoices(7).ToArray();
+            Check(genders.Length == 2 && genders[0].Value == 9 && genders[0].Label == "召喚的惡魔" &&
+                genders[0].Help.Contains("DEMON_ALIAS") && genders[1].Value == 42 &&
+                genders[1].Label == "MY CUSTOM CREATURE", "effect IDS hex, aliases and custom override");
+            Check(catalog.EffectCreatureChoices(8).First().Label == "所有邪惡陣營" &&
+                catalog.EffectCreatureChoices(9).Single().Value == 0x80000000L &&
+                !catalog.EffectCreatureChoices(UInt32.MaxValue).Any(), "effect IDS fallback, signed encoding, unknown table");
+            Check(catalog.FindEffectTexts("#1", 20).Single().Value == "受到毒素影響" &&
+                catalog.FindEffectTexts("3", 20).Single().Value == "疾病", "effect TLK exact, custom and base fallback");
+            Check(catalog.FindEffectTexts("毒素", 1).Single().Key == 1 &&
+                catalog.FindEffectTexts("毒素", 2).Select(row => row.Key).SequenceEqual(new[] { 1, 2 }) &&
+                !catalog.FindEffectTexts("毒", 20).Any() && !catalog.FindEffectTexts("99", 20).Any(),
+                "effect TLK search, result limit and invalid reference");
+        }
+
+        static void WriteLookupDialog(string path, params string[] lines)
+        {
+            var entries = lines.Select(Encoding.UTF8.GetBytes).ToArray();
+            using (var writer = new BinaryWriter(File.Create(path)))
+            {
+                writer.Write(Encoding.ASCII.GetBytes("TLK V1  "));
+                writer.Write((ushort)0);
+                writer.Write(entries.Length);
+                writer.Write(18 + entries.Length * 26);
+                int offset = 0;
+                foreach (byte[] entry in entries)
+                {
+                    writer.Write((ushort)(entry.Length == 0 ? 0 : 1));
+                    writer.Write(new byte[16]);
+                    writer.Write(offset);
+                    writer.Write(entry.Length);
+                    offset += entry.Length;
+                }
+                foreach (byte[] entry in entries) writer.Write(entry);
+            }
+        }
+
         static void CheckNoOp(string game, string language, ItemDesign design, string exe, params string[] paths)
         {
             byte[][] saved=paths.Select(File.ReadAllBytes).ToArray();
@@ -225,6 +286,7 @@ namespace ThreeRealms
             Check(temporary.StartsWith(Path.GetTempPath(),StringComparison.OrdinalIgnoreCase) &&
                 game.StartsWith(temporary+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) &&
                 !game.Equals(Path.GetFullPath(args[0]),StringComparison.OrdinalIgnoreCase),"expected isolated temp game");
+            CheckEffectLookups(temporary);
             var catalog=ResourceCatalog.Open(args[0]);
             var sword=catalog.Find("SW1H01");
             Check(sword!=null && sword.HasDisplayName && sword.Abilities.Count>0,"read stock weapon");
@@ -250,7 +312,7 @@ namespace ThreeRealms
             CheckLockedTextRetry(game,catalog.Language,sword,args[3]);
             ApplyUsingGameText(game,catalog.Language,sword,args[3],local);
             PackedCopyTest(game,sword,catalog.Language,args[3]);
-            Console.WriteLine("PASS: "+catalog.Items.Count+" stock items; draft, effect, guarded backup, independent reapply, interrupted receipt, locked text retry, reuse of game text and packed DLC");
+            Console.WriteLine("PASS: "+catalog.Items.Count+" stock items; effect IDS and text lookups, draft, effect, guarded backup, independent reapply, interrupted receipt, locked text retry, reuse of game text and packed DLC");
             return 0;
         }
     }
