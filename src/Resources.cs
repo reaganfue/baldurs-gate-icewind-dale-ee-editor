@@ -580,20 +580,6 @@ namespace ThreeRealms
     }
     public sealed class ItemInfo
     {
-        // These stock resrefs implement spell-created weapons, shapeshift attacks and test weapons.
-        // Several carry ordinary equipment flags (and PLYMSTAR even has a sale price).
-        private static readonly HashSet<string> InternalWeaponCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "ENMACE", "ENMORN", "ENSTAFF", "ENSW1H01", "ENSW1H02", "ENSW2H",
-            "FIRESEED", "PLYMSTAR", "GODBOW", "KILLSW01"
-        };
-        // In some editions these bound copies use an imported text table entry rather
-        // than the local weapon's text. Only match them to an actual item of the same type and icon.
-        private static readonly HashSet<string> BoundCreatureCopies = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "COMPB05", "COMPS01", "SAHSPEAR", "SAHSTAFF", "SKELCLUB", "SKELWASU",
-            "SALACOLD", "SALASPER", "SALGRFIR", "SALGRICE", "HGSALF", "TASLOIIL", "XVARTIL"
-        };
         private static readonly string[] Categories =
         {
             "雜物與任務道具", "護符與項鍊", "護甲", "腰帶", "靴子", "箭矢", "護腕與臂甲", "頭部裝備",
@@ -608,7 +594,6 @@ namespace ThreeRealms
             "帽子", "手套", "損壞的裝備"
         };
         private readonly byte[] data;
-        private readonly string inventoryIcon;
 
         public string Code { get; private set; }
         public string Name { get; private set; }
@@ -641,46 +626,6 @@ namespace ThreeRealms
                 (a.AttackType==1 || a.AttackType==2 || a.AttackType==4)); }
         }
 
-        internal static HashSet<ItemInfo> WeaponDesignChoices(IEnumerable<ItemInfo> items,string gameId)
-        {
-            var candidates=items.Where(i=>i.IsDesignWeapon && i.IsWeaponDesignCandidate(gameId)).ToList();
-            var portable=candidates.Where(i=>(i.Flags & 4)!=0).ToLookup(i=>i.inventoryIcon,StringComparer.OrdinalIgnoreCase);
-            return new HashSet<ItemInfo>(candidates.Where(i=>(i.Flags & 4)!=0 ||
-                !portable[i.inventoryIcon].Any(i.IsBoundCopyOf)));
-        }
-
-        private bool IsBoundCopyOf(ItemInfo portable)
-        {
-            if (ItemType != portable.ItemType) return false;
-            if (BoundCreatureCopies.Contains(Code)) return true;
-            // Compare both identified and unidentified string references, in every language.
-            return SameTextReference(portable, 0x08) && SameTextReference(portable, 0x0c)
-                && SameTextReference(portable, 0x50) && SameTextReference(portable, 0x54);
-        }
-
-        private bool SameTextReference(ItemInfo other, int offset)
-        {
-            return BitConverter.ToInt32(data, offset) == BitConverter.ToInt32(other.data, offset);
-        }
-
-        private bool IsWeaponDesignCandidate(string gameId)
-        {
-            if (!HasDisplayName || InternalWeaponCodes.Contains(Code)) return false;
-
-            // BG2 equipment imported into BG1 can point at BG1 dialogue in any UI language.
-            // The same string indices in BG2 are real weapon names.
-            int nameRef = BitConverter.ToInt32(data, 0x0c);
-            if (gameId == "BGEE" && (nameRef == 3250 || nameRef == 4422)) return false;
-            if ((Flags & 4) != 0) return true;
-
-            // Bound equipment can still be a useful template (for example BG2's Unholy Reaver).
-            // Natural attacks and stat-only creature items lack the inventory data of a weapon.
-            bool weaponType = (ItemType >= 15 && ItemType <= 30 && ItemType != 28)
-                || ItemType == 44 || ItemType == 57 || ItemType == 69;
-            return weaponType && inventoryIcon.Length!=0 && (Price > 0 || Weight > 0)
-                && !String.IsNullOrWhiteSpace(Description);
-        }
-
         internal ItemInfo(string resRef, byte[] bytes, string path, bool isLoose, DialogTable dialog, string nameOverride = null)
         {
             const int headerSize = 114;
@@ -692,7 +637,6 @@ namespace ThreeRealms
             data = bytes;
 
             Code = resRef;
-            inventoryIcon = Encoding.ASCII.GetString(data,0x3a,8).Split('\0')[0].Trim();
             Path = path;
             IsLoose = isLoose;
             Name = (nameOverride ?? GetItemText(dialog, 0x0c, 0x08)).Trim();

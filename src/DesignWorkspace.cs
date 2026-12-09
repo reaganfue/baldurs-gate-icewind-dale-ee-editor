@@ -19,7 +19,6 @@ namespace ThreeRealms
         Button createDesign,restoreDesign,deleteDesign,saveDesign,applyDesign,addDesign;
         ToolStripMenuItem exportCommand;
         ItemDesign draft;
-        HashSet<ItemInfo> weaponTemplates=new HashSet<ItemInfo>();
         bool changingDesign,dirtyDesign,deploying;
         internal event Action<string> StatusMessage;
         internal event Action<string,IEnumerable<ItemDesign>> SavedDesignsChanged;
@@ -71,10 +70,9 @@ namespace ThreeRealms
             editor.Changed+=delegate {if(!changingDesign && !updating && draft!=null){dirtyDesign=true;UpdateDesignButtons();}};
             designPage.Disposed+=delegate {extra.Dispose();};
         }
-        string DesignGroup(ItemInfo item)
+        static string DesignGroup(ItemInfo item)
         {
-            if(item.IsDesignWeapon)return weaponTemplates.Contains(item) ? "武器" : null;
-            return item.Category;
+            return item.IsDesignWeapon ? "武器" : item.Category;
         }
         void Report(string message)
         {
@@ -89,9 +87,8 @@ namespace ThreeRealms
             try
             {
                 if(changed){draft=null;dirtyDesign=false;}
-                weaponTemplates=ItemInfo.WeaponDesignChoices(ordered,game);
                 groups.Items.Clear();
-                groups.Items.AddRange(ordered.Select(DesignGroup).Where(s=>s!=null).Distinct().OrderBy(s=>s=="武器"?0:1).ThenBy(s=>s,StringComparer.CurrentCultureIgnoreCase).ToArray());
+                groups.Items.AddRange(ordered.Select(DesignGroup).Distinct().OrderBy(s=>s=="武器"?0:1).ThenBy(s=>s,StringComparer.CurrentCultureIgnoreCase).ToArray());
                 if(groups.Items.Count>0)groups.SelectedIndex=oldGroup!=null && groups.Items.Contains(oldGroup) ? groups.Items.IndexOf(oldGroup) : 0;
                 FillTemplates(oldTemplate==null ? null : oldTemplate.Code);
                 if(changed || catalog!=null || saved.Items.Count==0)ReloadSaved(draft==null?null:draft.Code);
@@ -195,7 +192,7 @@ namespace ThreeRealms
         }
         void BeginDesign(ItemInfo item)
         {
-            if(item==null || DesignGroup(item)==null || !ConfirmLeaveDesign())return;
+            if(item==null || catalog==null || !ConfirmLeaveDesign())return;
             changingDesign=true;
             try { saved.ClearSelected();groups.SelectedItem=DesignGroup(item);FillTemplates(item.Code); }
             finally {changingDesign=false;}

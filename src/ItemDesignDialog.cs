@@ -50,6 +50,7 @@ namespace ThreeRealms
         private readonly TableLayoutPanel designFields = Table(4);
         private readonly Label[] summaries = new Label[4];
         private readonly Label ammunitionUsage = Caption("");
+        private readonly Label attackProjectile = Caption("");
         private readonly ToolTip hints = new ToolTip();
         private static readonly Color Plum = Color.FromArgb(53,36,55), Muted = Color.FromArgb(89,77,88),
             Ink = Color.FromArgb(43,36,44), Paper = Color.FromArgb(250,247,240);
@@ -59,7 +60,8 @@ namespace ThreeRealms
         private string generatedDescription = "";
         private bool filling;
         internal event EventHandler Changed;
-        private const int AmmunitionRow = 8, FirstActionRow = 9, FirstAttackRow = 13;
+        private const int AmmunitionRow = 8, FirstActionRow = 9, FirstAttackRow = 13,
+            AttackProjectileRow = FirstAttackRow + 1, LastAttackRow = FirstAttackRow + 5;
 
         internal ItemDesignEditor()
         {
@@ -74,7 +76,7 @@ namespace ThreeRealms
             designFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             designFields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 111));
             designFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            foreach (int rowHeight in new[] { 32, 34, 32, 88, 121, 31, 33, 33, 38, 38, 38, 38, 38, 35, 33, 33, 33, 35 })
+            foreach (int rowHeight in new[] { 32, 34, 32, 88, 121, 31, 33, 33, 38, 38, 38, 38, 38, 35, 33, 33, 33, 33, 35 })
                 designFields.RowStyles.Add(new RowStyle(SizeType.Absolute, rowHeight));
             designTitle.Font = new Font(Font.FontFamily, 12F, FontStyle.Bold);
             designFields.Controls.Add(designTitle, 0, 0);
@@ -109,14 +111,18 @@ namespace ThreeRealms
             ActionRow(FirstActionRow + 3, "編輯打擊觸發…", EditStrike);
             DesignRow(FirstAttackRow, 0, "攻擊方式", weapons);
             DesignRow(FirstAttackRow, 2, "傷害類型", baseDamageType);
-            DesignRow(FirstAttackRow + 1, 0, "射程", range);
-            DesignRow(FirstAttackRow + 1, 2, "武器速度", speed);
-            DesignRow(FirstAttackRow + 2, 0, "命中加值", toHit);
-            DesignRow(FirstAttackRow + 2, 2, "固定傷害加值", damageBonus);
-            DesignRow(FirstAttackRow + 3, 0, "傷害骰數", diceCount);
-            DesignRow(FirstAttackRow + 3, 2, "傷害骰面數", diceSize);
-            DesignRow(FirstAttackRow + 4, 0, "附魔傷害類型", extraDamageType);
-            DesignRow(FirstAttackRow + 4, 2, "附魔特效傷害", extraDamageAmount);
+            attackProjectile.AutoEllipsis = true;
+            attackProjectile.ForeColor = Muted;
+            attackProjectile.AccessibleName = "彈藥與投射物";
+            DesignRow(AttackProjectileRow, 0, "彈藥與投射物", attackProjectile, 3);
+            DesignRow(FirstAttackRow + 2, 0, "射程", range);
+            DesignRow(FirstAttackRow + 2, 2, "武器速度", speed);
+            DesignRow(FirstAttackRow + 3, 0, "命中加值", toHit);
+            DesignRow(FirstAttackRow + 3, 2, "固定傷害加值", damageBonus);
+            DesignRow(FirstAttackRow + 4, 0, "傷害骰數", diceCount);
+            DesignRow(FirstAttackRow + 4, 2, "傷害骰面數", diceSize);
+            DesignRow(LastAttackRow, 0, "附魔傷害類型", extraDamageType);
+            DesignRow(LastAttackRow, 2, "附魔特效傷害", extraDamageAmount);
             baseDamageType.Items.AddRange(BaseDamageChoices);
             extraDamageType.Items.AddRange(ExtraDamageChoices);
             Controls.Add(designFields);
@@ -279,8 +285,11 @@ namespace ThreeRealms
             {
                 var a = Attack;
                 bool weapon = a != null;
-                for (int row = FirstAttackRow; row <= FirstAttackRow + 4; row++)
-                    VisibleRow(row, weapon, row == FirstAttackRow || row == FirstAttackRow + 4 ? 35 : 33);
+                bool ranged = weapon && (a.AttackType == 2 || a.AttackType == 4);
+                for (int row = FirstAttackRow; row <= LastAttackRow; row++)
+                    VisibleRow(row, row == AttackProjectileRow ? ranged : weapon, row == FirstAttackRow || row == LastAttackRow ? 35 : 33);
+                attackProjectile.Text = ranged ? ItemDescriptionNumbers.DescribeAttackProjectile(design.Data, a) : "";
+                hints.SetToolTip(attackProjectile, attackProjectile.Text);
                 if (weapon)
                 {
                     int at = a.Offset;
@@ -299,6 +308,7 @@ namespace ThreeRealms
             finally { filling = false; }
             RefreshSummary();
         }
+
         private void RefreshSummary()
         {
             bool selected = design != null;
