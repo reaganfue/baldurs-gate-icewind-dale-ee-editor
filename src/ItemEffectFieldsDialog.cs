@@ -50,7 +50,7 @@ namespace ThreeRealms
             {
                 "法術", "吐息", "麻痺／毒素／死亡", "魔杖", "石化／變形", "略過主要目標", "略過次要目標"
             };
-            private static readonly string GenericParameterHelp = "用途依效果代碼而異。請參照此效果的功能說明。";
+            private const string GenericParameterHelp = "欄位用途依所選的效果而異。";
 
             private sealed class EffectDraft
             {
@@ -188,6 +188,7 @@ namespace ThreeRealms
                 grid.Controls.Add(preview, 1, 11);
                 grid.SetColumnSpan(preview, 3);
                 help.ForeColor = Muted;
+                help.AccessibleName = "目前欄位提示";
                 grid.Controls.Add(help, 0, 12);
                 grid.SetColumnSpan(help, 4);
                 var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
@@ -206,6 +207,7 @@ namespace ThreeRealms
                 ready = true;
                 LoadDraft(adding ? NewDraft(currentOpcode) : CaptureDraft());
                 SetAdvancedLayout();
+                ShowHelp(adding ? (Control)search : opcode);
                 RefreshPreview();
             }
 
@@ -384,6 +386,7 @@ namespace ThreeRealms
                 EffectDraft draft;
                 if (!drafts.TryGetValue(currentOpcode, out draft)) draft = NewDraft(currentOpcode);
                 LoadDraft(draft);
+                ShowHelp(opcode);
                 RefreshPreview();
             }
 
@@ -635,9 +638,12 @@ namespace ThreeRealms
                 byte[] effect = ReadFields(false);
                 string observed = EffectSemantics.Describe(gameId, effect, advanced.Checked || info == null);
                 if (advanced.Checked) observed += "  [#" + OpcodeValue.ToString(CultureInfo.InvariantCulture) + "]";
+                else if (info != null && observed == info.Name) observed = null;
                 string reference = EffectReferenceText(resources, OpcodeValue, effect);
-                string description = info == null ? "此編號沒有已核對的說明。原始值會保留。" : info.Description;
-                string text = String.Join("\n\n", new[] { observed, reference, description }.Where(line => !String.IsNullOrWhiteSpace(line)));
+                string guide = EffectParameterGuide.Format(OpcodeValue) ?? EffectParameterGuide.UnknownFields;
+                string current = observed == null ? null : "目前設定　" + observed;
+                string text = String.Join("\n\n", new[] { current, guide, reference }
+                    .Where(line => !String.IsNullOrWhiteSpace(line)));
                 preview.Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
             }
 

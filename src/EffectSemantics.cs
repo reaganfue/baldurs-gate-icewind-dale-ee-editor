@@ -78,7 +78,7 @@ namespace ThreeRealms
             if(opcode==1 && parameter==1)return "編碼 0 到 5 是整數，6 到 10 對應 0.5 到 4.5 次。百分比模式直接輸入百分比。";
             if(BasicStats.ContainsKey(opcode))return parameter==1 ? "數值依右側模式解讀。":
                 "選擇加減、直接設定或百分比。保留選單之外的原始編碼也可。";
-            return "依所選效果代碼解讀。可保留原值或輸入已知的數值。";
+            return "可在「效果預覽」查看這個效果的參數填法。";
         }
 
         internal static EffectValueChoice[] ParameterChoices(string gameId,ushort opcode,int parameter)
@@ -150,6 +150,12 @@ namespace ThreeRealms
                     return (opcode==279 ? "恢復" : "停用")+option.Label+(opcode==145 ? "" : "按鈕");
                 case 173:
                     return "毒素抗性："+Signed(amount)+"%";
+                case 130:
+                    int bless = amount & 0xff;
+                    if (bless == 0) return "祝福：士氣 +5";
+                    if (bless <= SByte.MaxValue)
+                        return "祝福：命中 " + Signed(bless) + "、武器傷害 " + Signed(bless) + "、士氣 +5";
+                    break;
                 case 206:
                     return includeRaw && resource.Length!=0 && !resource.Any(Char.IsControl)
                         ? "免疫法術："+resource : "免疫指定法術";

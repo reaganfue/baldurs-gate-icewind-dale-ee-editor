@@ -200,8 +200,10 @@ namespace ThreeRealms
                     if (row == null) return null;
                     option = EquipmentEffectOptions.Read(row.Record);
                     var metadata=EffectOpcodeCatalog.Find(gameId,ItemBytes.U16(row.Record,0));
+                    string description = metadata == null || String.IsNullOrEmpty(metadata.Description)
+                        ? "按「編輯效果…」可查看參數填法。" : metadata.Description;
                     return Convert.ToString(entry) + Environment.NewLine
-                        + (option != null ? option.Help : metadata==null ? "按「編輯效果…」可查看原有數值。" : metadata.Description);
+                        + (option != null ? option.Help : description);
                 });
             }
 
