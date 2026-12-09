@@ -177,14 +177,6 @@ namespace ThreeRealms
             return All.FirstOrDefault(option => option.Matches(effect));
         }
 
-        internal static string Describe(byte[] effect,string gameId=null)
-        {
-            string description=EffectSemantics.Describe(gameId,effect);
-            if(effect==null || effect.Length!=EquipmentEffects.RecordSize)return description;
-            int opcode=ItemBytes.U16(effect,0);
-            return description+"  [#"+opcode+"]";
-        }
-
         private static EquipmentEffectOption Ac(uint type, string label)
         {
             return new EquipmentEffectOption(0, type, label, -20, 20);

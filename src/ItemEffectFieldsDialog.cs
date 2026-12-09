@@ -12,17 +12,19 @@ namespace ThreeRealms
     {
         internal readonly long Value;
         internal readonly string Label, Help;
+        private readonly bool showValue;
 
-        internal EffectValueChoice(long value, string label, string help = null)
+        internal EffectValueChoice(long value, string label, string help = null, bool showValue = false)
         {
             Value = value;
             Label = label;
             Help = help;
+            this.showValue = showValue;
         }
 
         public override string ToString()
         {
-            return Value.ToString(CultureInfo.InvariantCulture) + " · " + Label;
+            return showValue ? Label + "  [#" + Value.ToString(CultureInfo.InvariantCulture) + "]" : Label;
         }
     }
 
@@ -48,51 +50,70 @@ namespace ThreeRealms
             {
                 "法術", "吐息", "麻痺／毒素／死亡", "魔杖", "石化／變形", "略過主要目標", "略過次要目標"
             };
-            private static readonly HashSet<ushort> RequiredResources = new HashSet<ushort>
-            {
-                111, 122, 146, 148, 171, 177, 206, 248, 249, 272, 309
-            };
             private static readonly string GenericParameterHelp = "用途依效果代碼而異。請參照此效果的功能說明。";
+
+            private sealed class EffectDraft
+            {
+                internal long[] Values;
+                internal string Resource;
+            }
 
             private readonly byte[] original;
             private readonly string gameId;
+            private readonly ResourceCatalog resources;
+            private readonly Dictionary<ushort, EffectDraft> drafts = new Dictionary<ushort, EffectDraft>();
             private readonly TableLayoutPanel grid = Table(4);
             private readonly List<Action<byte[], bool>> writeFields = new List<Action<byte[], bool>>();
             private readonly TextBox resource = new TextBox { Dock = DockStyle.Fill, MaxLength = 8, AccessibleName = "引用資源" };
             private readonly TextBox search = new TextBox { Dock = DockStyle.Fill, AccessibleName = "搜尋效果代碼或名稱" };
             private readonly TextBox preview = new TextBox { Dock = DockStyle.Fill, BackColor = Color.White,
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, AccessibleName = "效果功能說明" };
-            private readonly ComboBox opcode = Choices("效果代碼");
-            private readonly EditNumber[] parameterNumbers = new EditNumber[2];
-            private readonly ComboBox[] parameterMenus = new ComboBox[2];
-            private readonly Label[] parameterCaptions = new Label[2];
-            private readonly bool[] parameterHasMenu = new bool[2];
+            private readonly ComboBox opcode = Choices("效果類型");
+            private readonly CheckBox advanced = new CheckBox { Text = "顯示進階欄位", Dock = DockStyle.Fill };
+            private readonly Button chooseResource = new Button { Text = "選擇…", Dock = DockStyle.Right, Width = 72 };
+            private readonly Label resourceCaption;
+            private readonly EditNumber[] parameterNumbers = new EditNumber[3];
+            private readonly ComboBox[] parameterMenus = new ComboBox[3];
+            private readonly Label[] parameterCaptions = new Label[3];
+            private readonly Panel[] parameterPanels = new Panel[3];
+            private readonly Button[] parameterPickers = new Button[3];
+            private readonly bool[] parameterHasMenu = new bool[3];
+            private readonly EffectParameterInfo[] parameterInfo = new EffectParameterInfo[3];
             private readonly Label help = Caption("");
             private readonly IReadOnlyList<EffectOpcodeInfo> catalog;
             private readonly string initialResource;
+            private readonly bool adding;
             private bool ready, changing;
+            private ushort currentOpcode;
+            private uint currentMode;
+            private ushort? directSearchMatch;
             internal byte[] Data { get; private set; }
 
-            internal ItemEffectFieldsDialog(Font font, byte[] effect, string gameId = null, bool equipped = false)
+            internal ItemEffectFieldsDialog(Font font, byte[] effect, string gameId, bool equipped,
+                ResourceCatalog resources, bool adding = false)
             {
                 original = effect;
                 this.gameId = gameId;
+                this.resources = resources;
+                this.adding = adding;
+                currentOpcode = (ushort)ItemBytes.U16(effect, 0);
                 catalog = EffectOpcodeCatalog.Choices(gameId);
-                Text = "效果參數";
+                Text = adding ? "新增效果" : "編輯效果";
                 Font = font;
                 StartPosition = FormStartPosition.CenterParent;
-                ClientSize = new Size(768, 526);
-                MinimumSize = new Size(720, 548);
+                ClientSize = new Size(818, 468);
+                MinimumSize = new Size(756, 475);
                 BackColor = Color.White;
                 ShowInTaskbar = MaximizeBox = MinimizeBox = false;
                 grid.Padding = new Padding(12, 8, 12, 8);
-                grid.RowCount = 12;
+                grid.RowCount = 14;
                 for (int i = 0; i < 2; i++)
                 {
-                    grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 138));
+                    grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
                     grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
                 }
-                for (int i = 0; i < 9; i++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 33));
+                for (int i = 0; i < 7; i++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+                for (int i = 7; i <= 10; i++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
                 grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                 grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
                 grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -100,66 +121,91 @@ namespace ThreeRealms
                 grid.Controls.Add(Caption("搜尋效果"), 0, 0);
                 grid.Controls.Add(search, 1, 0);
                 grid.SetColumnSpan(search, 3);
-                SetHelp(search, "輸入名稱、英文關鍵字或代碼，再從「效果代碼」下拉選擇。");
+                SetHelp(search, "輸入名稱、英文關鍵字或代碼，再選擇效果類型。");
 
-                PutField(0, "效果代碼", opcode, "選擇效果代碼可預覽用途及欄位意義。");
+                PutField(0, "效果類型", opcode, "選擇效果類型後，下方會顯示對應的選項與數值。");
                 opcode.DropDownWidth = 438;
-                FillOpcodes((ushort)ItemBytes.U16(effect, 0));
+                FillOpcodes(currentOpcode);
                 opcode.SelectedIndexChanged += delegate
                 {
-                    if (!ready || changing) return;
-                    RefreshParameters();
-                    RefreshPreview();
+                    if (ready && !changing && OpcodeValue != currentOpcode) ChangeOpcode();
                 };
                 search.TextChanged += delegate { FillOpcodes(OpcodeValue); };
+                search.PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e)
+                {
+                    if (e.KeyCode == Keys.Enter && !String.IsNullOrWhiteSpace(search.Text)) e.IsInputKey = true;
+                };
+                search.KeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    if (e.KeyCode != Keys.Down && e.KeyCode != Keys.Enter) return;
+                    if (e.KeyCode == Keys.Enter && String.IsNullOrWhiteSpace(search.Text)) return;
+                    e.SuppressKeyPress = true;
+                    opcode.Focus();
+                    if (e.KeyCode == Keys.Enter && directSearchMatch.HasValue)
+                        opcode.SelectedItem = opcode.Items.Cast<EffectValueChoice>().First(choice => choice.Value == directSearchMatch.Value);
+                    else opcode.DroppedDown = true;
+                };
                 writeFields.Add(delegate(byte[] result, bool strict) { ItemBytes.PutU16(result, 0, OpcodeValue); });
 
                 AddChoices(1, "效果目標", 2, 1, Targets,
                     equipped ? "整件物品的穿戴特效會送到裝備者。此欄顯示及保留記錄內的目標值。"
                         : "決定施加本效果的對象。武器命中常用「投射物命中目標」，也可指定自身。");
-                AddParameter(0);
-                AddParameter(1);
+                AddParameter(0, 2);
+                AddParameter(1, 3);
                 AddChoices(4, "時效模式", 0x0C, 1, TimingModes,
                     "決定何時生效與何時終止。進階刻度模式每秒有 15 刻度。");
                 AddNumber(5, "持續／延遲時間", 0x0E, 4, "依時效模式使用秒數或遊戲刻度。");
                 AddNumber(6, "機率下界", 0x13, 1, "遊戲擲出 0 至 99，包含兩個界限。下界 0、上界 24 表示 25%。");
                 AddNumber(7, "機率上界", 0x12, 1, "原版常用上界 100，涵蓋遊戲的最高擲值 99。");
-                AddNumber(8, "骰數／最高等級", 0x1C, 4, "傷害等效果用作骰數，其他效果可能用作目標等級上限。");
-                AddNumber(9, "骰面／最低等級", 0x20, 4, "傷害等效果用作骰面，其他效果可能用作目標等級下限。");
-                AddChoices(10, "豁免類型旗標", 0x24, 4, SavingChoices(ItemBytes.U32(effect, 0x24)),
+                AddNumber(10, "骰數／最高等級", 0x1C, 4, "傷害等效果用作骰數，其他效果可能用作目標等級上限。");
+                AddNumber(11, "骰面／最低等級", 0x20, 4, "傷害等效果用作骰面，其他效果可能用作目標等級下限。");
+                AddChoices(12, "豁免類型旗標", 0x24, 4, SavingChoices(ItemBytes.U32(effect, 0x24)),
                     "選擇可豁免的類型組合。選單保留原有的其他旗標。");
-                AddNumber(11, "豁免修正", 0x28, 4, "加到目標的豁免擲骰，可填負值。", true);
-                AddNumber(12, "效果威力", 3, 1, "引擎以威力等級判斷部分免疫與反制。");
-                AddChoices(13, "驅散／抗性旗標", 0x0D, 1, DispelNames.Select((name, i) =>
+                AddNumber(13, "豁免修正", 0x28, 4, "加到目標的豁免擲骰，可填負值。", true);
+                AddNumber(14, "效果威力", 3, 1, "引擎以威力等級判斷部分免疫與反制。");
+                AddChoices(15, "驅散／抗性旗標", 0x0D, 1, DispelNames.Select((name, i) =>
                     new EffectValueChoice((effect[0x0D] & ~3) | i, name)),
                     "決定效果能否驅散、是否受魔法抗性影響；選單保留原有的高位元。");
-                AddNumber(14, "特殊欄位", 0x2C, 4, "用途依效果及遊戲版本而異。");
+                AddParameter(2, 9);
                 initialResource = Encoding.ASCII.GetString(effect, 0x14, 8).Split('\0')[0];
                 resource.Text = initialResource;
-                PutField(15, "引用資源", resource, "用途依效果而定，例如法術代碼或區域變數名稱。最長八個 ASCII 字元。");
+                var resourceInput = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+                resourceInput.Controls.Add(resource);
+                resourceInput.Controls.Add(chooseResource);
+                resourceCaption = PutField(8, "引用資源", resourceInput, "");
+                SetHelp(resource, "");
                 resource.TextChanged += delegate { RefreshPreview(); };
+                chooseResource.Click += delegate { ChooseResource(); };
+                advanced.CheckedChanged += delegate
+                {
+                    Height += advanced.Checked ? 136 : -136;
+                    SetAdvancedLayout();
+                };
+                grid.Controls.Add(advanced, 0, 6);
+                grid.SetColumnSpan(advanced, 4);
 
-                grid.Controls.Add(Caption("效果功能"), 0, 9);
-                grid.Controls.Add(preview, 1, 9);
+                grid.Controls.Add(Caption("效果預覽"), 0, 11);
+                grid.Controls.Add(preview, 1, 11);
                 grid.SetColumnSpan(preview, 3);
                 help.ForeColor = Muted;
-                grid.Controls.Add(help, 0, 10);
+                grid.Controls.Add(help, 0, 12);
                 grid.SetColumnSpan(help, 4);
                 var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-                var accept = new Button { Text = "確定", Width = 93, Height = 29 };
+                var accept = new Button { Text = adding ? "加入效果" : "確定", Width = 93, Height = 29 };
                 var cancel = new Button { Text = "取消", Width = 93, Height = 29, DialogResult = DialogResult.Cancel };
                 accept.Click += delegate { AcceptChanges(); };
                 footer.Controls.Add(accept);
                 footer.Controls.Add(cancel);
-                grid.Controls.Add(footer, 0, 11);
+                grid.Controls.Add(footer, 0, 13);
                 grid.SetColumnSpan(footer, 4);
                 Controls.Add(grid);
                 AcceptButton = accept;
                 CancelButton = cancel;
-                ActiveControl = opcode;
+                ActiveControl = adding ? (Control)search : opcode;
 
                 ready = true;
-                RefreshParameters();
+                LoadDraft(adding ? NewDraft(currentOpcode) : CaptureDraft());
+                SetAdvancedLayout();
                 RefreshPreview();
             }
 
@@ -200,16 +246,24 @@ namespace ThreeRealms
             private void FillOpcodes(ushort previous)
             {
                 string query = search.Text.Trim().TrimStart('#');
+                ushort exactCode;
+                bool searchByCode = UInt16.TryParse(query, NumberStyles.None, CultureInfo.InvariantCulture, out exactCode);
                 var options = catalog.Where(info => info.IsSelectable &&
                     (query.Length == 0 || info.Code.ToString(CultureInfo.InvariantCulture).Contains(query) ||
                      (info.Name ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                      (info.ReferenceName ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0))
-                    .Select(info => new EffectValueChoice(info.Code, info.Name, info.Description)).ToList();
+                    .OrderBy(info => !searchByCode || info.Code != exactCode)
+                    .ThenBy(info => info.Name, StringComparer.CurrentCulture)
+                    .Select(info => new EffectValueChoice(info.Code, info.Name, info.Description,
+                        query.Length != 0 && Char.IsDigit(query[0]))).ToList();
+                directSearchMatch = searchByCode && options.Any(choice => choice.Value == exactCode) ? (ushort?)exactCode
+                    : options.Count == 1 ? (ushort?)options[0].Value : null;
                 if (!options.Any(choice => choice.Value == previous))
                 {
                     var current = EffectOpcodeCatalog.Find(gameId, previous);
-                    options.Insert(0, new EffectValueChoice(previous,
-                        current == null ? "原有效果（無已知對照）" : current.Name, current == null ? null : current.Description));
+                    options.Add(new EffectValueChoice(previous,
+                        current == null ? "原有效果（無已知對照）" : current.Name,
+                        current == null ? null : current.Description, true));
                 }
                 changing = true;
                 try { FillChoices(opcode, options, previous); }
@@ -222,7 +276,7 @@ namespace ThreeRealms
                 var selected = rows.FirstOrDefault(choice => choice.Value == value);
                 if (selected == null)
                 {
-                    selected = new EffectValueChoice(value, "原有數值");
+                    selected = new EffectValueChoice(value, "原有數值（" + value.ToString(CultureInfo.InvariantCulture) + "）");
                     rows.Insert(0, selected);
                 }
                 input.BeginUpdate();
@@ -238,7 +292,7 @@ namespace ThreeRealms
             private Label PutField(int index, string label, Control input, string explanation)
             {
                 int column = (index % 2) * 2;
-                int row = index / 2 + 1;
+                int row = index / 2 + 1 + (index >= 10 ? 1 : 0);
                 var caption = Caption(label);
                 caption.AutoEllipsis = true;
                 grid.Controls.Add(caption, column, row);
@@ -290,67 +344,224 @@ namespace ThreeRealms
                 });
             }
 
-            private void AddParameter(int parameter)
+            private void AddParameter(int parameter, int cell)
             {
-                int offset = parameter == 0 ? 4 : 8;
-                string label = parameter == 0 ? "參數一" : "參數二";
-                var panel = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+                int offset = new[] { 4, 8, 0x2c }[parameter];
+                string label = new[] { "參數一", "參數二", "特殊欄位" }[parameter];
+                var panel = parameterPanels[parameter] = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
                 var number = parameterNumbers[parameter] = Number(Int32.MinValue, UInt32.MaxValue, label);
-                number.Value = ReadOriginal(offset, 4, true);
+                number.Value = ReadOriginal(offset, 4, parameter < 2);
                 number.ThousandsSeparator = false;
                 var menu = parameterMenus[parameter] = Choices(label + "選單");
                 menu.DropDownStyle = ComboBoxStyle.DropDown;
+                menu.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+                menu.AutoCompleteSource = AutoCompleteSource.ListItems;
                 menu.DropDownWidth = 462;
                 menu.Visible = false;
+                var pick = parameterPickers[parameter] = new Button { Text = "選擇…", Dock = DockStyle.Right,
+                    Width = 72, AccessibleName = "從遊戲文字選擇", Visible = false };
+                pick.Click += delegate { ChooseString(parameter); };
                 panel.Controls.Add(number);
                 panel.Controls.Add(menu);
-                parameterCaptions[parameter] = PutField(2 + parameter, label, panel, GenericParameterHelp);
+                panel.Controls.Add(pick);
+                parameterCaptions[parameter] = PutField(cell, label, panel, GenericParameterHelp);
                 SetHelp(number, GenericParameterHelp);
                 SetHelp(menu, GenericParameterHelp);
-                number.TextChanged += delegate { RefreshPreview(); };
-                number.ValueChanged += delegate { RefreshPreview(); };
-                menu.TextChanged += delegate { RefreshPreview(); };
-                menu.SelectedIndexChanged += delegate { if (!changing) { ShowHelp(menu); RefreshPreview(); } };
+                number.TextChanged += delegate { ParameterChanged(parameter); };
+                number.ValueChanged += delegate { ParameterChanged(parameter); };
+                menu.TextChanged += delegate { ParameterChanged(parameter); };
+                menu.SelectedIndexChanged += delegate { if (!changing) ShowHelp(menu); ParameterChanged(parameter); };
                 writeFields.Add(delegate(byte[] result, bool strict)
                 {
                     Write(result, offset, 4, ParameterValue(parameter, strict));
                 });
             }
 
-            private void RefreshParameters()
+            private void ChangeOpcode()
+            {
+                drafts[currentOpcode] = CaptureDraft();
+                currentOpcode = OpcodeValue;
+                EffectDraft draft;
+                if (!drafts.TryGetValue(currentOpcode, out draft)) draft = NewDraft(currentOpcode);
+                LoadDraft(draft);
+                RefreshPreview();
+            }
+
+            private EffectDraft CaptureDraft()
+            {
+                return new EffectDraft { Resource = resource.Text,
+                    Values = Enumerable.Range(0, parameterNumbers.Length).Select(i => ParameterValue(i, false)).ToArray() };
+            }
+
+            private EffectDraft NewDraft(ushort code)
+            {
+                var values = new long[parameterNumbers.Length];
+                values[1] = SuggestedValue(ParameterInfo(code, 1, 0));
+                values[0] = SuggestedValue(ParameterInfo(code, 0, unchecked((uint)values[1])));
+                values[2] = SuggestedValue(ParameterInfo(code, 2, unchecked((uint)values[1])));
+                return new EffectDraft { Values = values, Resource = "" };
+            }
+
+            private static long SuggestedValue(EffectParameterInfo field)
+            {
+                if (field == null) return 0;
+                return field.SuggestedValue ?? 0;
+            }
+
+            private EffectParameterInfo ParameterInfo(ushort code, int index, uint mode)
+            {
+                var values = index == 0 && resources != null && EffectParameterCatalog.CreatureIdsFile(code, mode) != null
+                    ? resources.EffectCreatureChoices(mode) : null;
+                return EffectParameterCatalog.Find(gameId, code, index + 1, mode, values);
+            }
+
+            private void LoadDraft(EffectDraft draft)
             {
                 changing = true;
                 try
                 {
-                    for (int i = 0; i < 2; i++)
-                    {
-                        var menu = parameterMenus[i];
-                        var number = parameterNumbers[i];
-                        long value = ParameterValue(i, false);
-                        var options = EffectSemantics.ParameterChoices(gameId, OpcodeValue, i + 1) ?? new EffectValueChoice[0];
-                        var known = options.FirstOrDefault(option => unchecked((uint)option.Value) == unchecked((uint)value));
-                        if (known != null) value = known.Value;
-                        bool useMenu = options.Length != 0;
-                        string name = EffectSemantics.ParameterLabel(OpcodeValue, i + 1);
-                        string description = EffectSemantics.ParameterHelp(OpcodeValue, i + 1);
-                        parameterCaptions[i].Text = String.IsNullOrEmpty(name) ? (i == 0 ? "參數一" : "參數二") : name;
-                        menu.AccessibleDescription = number.AccessibleDescription = String.IsNullOrEmpty(description) ? GenericParameterHelp : description;
-                        if (useMenu)
-                        {
-                            FillChoices(menu, options, value);
-                            menu.BringToFront();
-                        }
-                        else
-                        {
-                            number.Value = value;
-                            number.BringToFront();
-                        }
-                        menu.Visible = useMenu;
-                        number.Visible = !useMenu;
-                        parameterHasMenu[i] = useMenu;
-                    }
+                    currentMode = unchecked((uint)draft.Values[1]);
+                    for (int i = 0; i < draft.Values.Length; i++) ConfigureParameter(i, draft.Values[i]);
+                    resource.Text = draft.Resource;
+                    ConfigureResource();
                 }
                 finally { changing = false; }
+            }
+
+            private void ParameterChanged(int index)
+            {
+                if (!ready || changing) return;
+                uint mode = unchecked((uint)ParameterValue(1, false));
+                if (index == 1 && mode != currentMode)
+                {
+                    changing = true;
+                    try
+                    {
+                        bool otherCreatureList = EffectParameterCatalog.CreatureIdsFile(currentOpcode, mode)
+                            != EffectParameterCatalog.CreatureIdsFile(currentOpcode, currentMode);
+                        currentMode = mode;
+                        ConfigureParameter(0, otherCreatureList ? SuggestedValue(ParameterInfo(currentOpcode, 0, mode))
+                            : ParameterValue(0, false));
+                        ConfigureParameter(2, ParameterValue(2, false));
+                    }
+                    finally { changing = false; }
+                }
+                RefreshPreview();
+            }
+
+            private void ConfigureParameter(int index, long value)
+            {
+                var menu = parameterMenus[index];
+                var number = parameterNumbers[index];
+                var field = parameterInfo[index] = ParameterInfo(currentOpcode, index, currentMode);
+                var options = field != null ? field.Choices :
+                    index < 2 ? EffectSemantics.ParameterChoices(gameId, currentOpcode, index + 1) : null;
+                var known = options == null ? null :
+                    options.FirstOrDefault(option => unchecked((uint)option.Value) == unchecked((uint)value));
+                if (known != null) value = known.Value;
+                else if (field != null && field.DisplayUnsigned) value = unchecked((uint)value);
+                else if (field != null && field.Maximum <= Int32.MaxValue) value = unchecked((int)value);
+                bool useMenu = options != null && options.Length != 0;
+                string name = field != null ? field.Label : index == 2 ? "特殊欄位" :
+                    EffectSemantics.ParameterLabel(currentOpcode, index + 1);
+                string description = field != null ? field.Help : index == 2 ? GenericParameterHelp :
+                    EffectSemantics.ParameterHelp(currentOpcode, index + 1);
+                parameterCaptions[index].Text = menu.AccessibleName = number.AccessibleName = name;
+                menu.AccessibleDescription = number.AccessibleDescription = description;
+                number.Minimum = Int32.MinValue;
+                number.Maximum = UInt32.MaxValue;
+                number.Minimum = Math.Min(value, field == null ? (index == 2 ? 0 : Int32.MinValue) : field.Minimum);
+                number.Maximum = Math.Max(value, field == null ? (long)UInt32.MaxValue : field.Maximum);
+                number.Value = value;
+                if (useMenu) FillChoices(menu, options, value);
+                parameterHasMenu[index] = useMenu;
+                menu.Visible = useMenu;
+                number.Visible = !useMenu;
+                parameterPickers[index].Visible = resources != null && field != null && field.IsStringReference && !useMenu;
+                SetParameterVisibility(index);
+            }
+
+            private void SetParameterVisibility(int index)
+            {
+                var field = parameterInfo[index];
+                bool show = advanced.Checked || (field != null ? !field.IsUnused : index < 2);
+                parameterPanels[index].Visible = parameterCaptions[index].Visible = show;
+            }
+
+            private void SetAdvancedLayout()
+            {
+                bool show = advanced.Checked;
+                grid.SuspendLayout();
+                try
+                {
+                    for (int row = 7; row <= 10; row++) grid.RowStyles[row].Height = show ? 34 : 0;
+                    foreach (Control control in grid.Controls)
+                        if (grid.GetRow(control) >= 7 && grid.GetRow(control) <= 10) control.Visible = show;
+                    for (int i = 0; i < parameterNumbers.Length; i++) SetParameterVisibility(i);
+                    ConfigureResource();
+                }
+                finally { grid.ResumeLayout(); }
+                RefreshPreview();
+            }
+
+            private void ConfigureResource()
+            {
+                string kind = EffectParameterCatalog.ResourceKind(currentOpcode);
+                bool pairKey = currentOpcode == 144 || currentOpcode == 279;
+                bool variable = currentOpcode == 309;
+                resourceCaption.Text = resource.AccessibleName = kind == "SPL" ? "引用法術" : kind == "ITM" ? "引用物品" :
+                    pairKey ? "配對代碼" : variable ? "局部變數名稱" :
+                    kind == null ? "引用資源" : "引用資源（" + kind + "）";
+                resource.AccessibleDescription = pairKey ? "可留空。停用與恢復按鈕時，可使用同一配對代碼。" :
+                    kind == "SPL" || kind == "ITM" ? "可從目前遊戲的資源中選擇，也可輸入最多八個 ASCII 字元的代碼。" :
+                    "最多八個 ASCII 字元。";
+                chooseResource.AccessibleName = kind == "SPL" ? "從遊戲法術選擇" : "從遊戲物品選擇";
+                chooseResource.Visible = resources != null && (kind == "SPL" || kind == "ITM");
+                var info = EffectOpcodeCatalog.Find(gameId, currentOpcode);
+                bool show = advanced.Checked || kind != null || variable || pairKey || resource.Text.Length != 0 || info == null;
+                resourceCaption.Visible = resource.Parent.Visible = show;
+                var special = parameterInfo[2];
+                grid.RowStyles[5].Height = show || (special != null && !special.IsUnused) ? 34 : 0;
+            }
+
+            private void ChooseResource()
+            {
+                if (resources == null) return;
+                bool spell = EffectParameterCatalog.ResourceKind(currentOpcode) == "SPL";
+                IEnumerable<KeyValuePair<string,string>> entries = spell
+                    ? resources.Spells.Select(item => new KeyValuePair<string,string>(item.Code, SpellPicker.DisplayTitle(item)))
+                    : resources.Items.Select(item => new KeyValuePair<string,string>(item.Code,
+                        String.IsNullOrWhiteSpace(item.Name) ? item.Code : item.Name));
+                string kind = spell ? "法術" : "物品";
+                using (var picker = new EffectReferencePicker(Font, "選擇" + kind, resource.Text, "搜尋" + kind + "名稱或代碼",
+                    query => SearchResources(entries, query)))
+                {
+                    if (picker.ShowDialog(this) == DialogResult.OK) resource.Text = picker.SelectedCode;
+                }
+            }
+
+            private static IEnumerable<KeyValuePair<string,string>> SearchResources(
+                IEnumerable<KeyValuePair<string,string>> entries, string query)
+            {
+                return entries.Where(row => query.Length == 0
+                    || row.Key.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                    || row.Value.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0)
+                    .OrderBy(row => !String.Equals(row.Key, query, StringComparison.OrdinalIgnoreCase))
+                    .ThenBy(row => row.Value, StringComparer.CurrentCultureIgnoreCase);
+            }
+
+            private void ChooseString(int index)
+            {
+                if (resources == null) return;
+                long value = ParameterValue(index, false);
+                string query = value == 0 || value > Int32.MaxValue ? "" : value.ToString(CultureInfo.InvariantCulture);
+                using (var picker = new EffectReferencePicker(Font, "選擇遊戲文字", query,
+                    "輸入文字編號或至少兩個字搜尋", text => resources.FindEffectTexts(text, 151)
+                        .Select(row => new KeyValuePair<string,string>(row.Key.ToString(CultureInfo.InvariantCulture), row.Value))))
+                {
+                    if (picker.ShowDialog(this) == DialogResult.OK)
+                        parameterNumbers[index].Value = Int32.Parse(picker.SelectedCode, CultureInfo.InvariantCulture);
+                }
             }
 
             private long ParameterValue(int index, bool strict)
@@ -359,6 +570,9 @@ namespace ThreeRealms
                 var menu = parameterMenus[index];
                 var selected = menu.SelectedItem as EffectValueChoice;
                 if (selected != null && menu.Text == selected.ToString()) return selected.Value;
+                var match = menu.Items.Cast<EffectValueChoice>().FirstOrDefault(choice =>
+                    String.Equals(choice.ToString(), menu.Text, StringComparison.CurrentCultureIgnoreCase));
+                if (match != null) return match.Value;
                 long number;
                 if (Int64.TryParse(menu.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out number) &&
                     number >= Int32.MinValue && number <= UInt32.MaxValue) return number;
@@ -417,10 +631,13 @@ namespace ThreeRealms
             {
                 if (!ready || changing) return;
                 var info = EffectOpcodeCatalog.Find(gameId, OpcodeValue);
-                Text = "效果參數 · #" + OpcodeValue.ToString(CultureInfo.InvariantCulture) + (info == null ? "" : " " + info.Name);
-                string observed = EffectSemantics.Describe(gameId, ReadFields(false));
+                Text = (adding ? "新增效果" : "編輯效果") + (info == null ? "" : " · " + info.Name);
+                byte[] effect = ReadFields(false);
+                string observed = EffectSemantics.Describe(gameId, effect, advanced.Checked || info == null);
+                if (advanced.Checked) observed += "  [#" + OpcodeValue.ToString(CultureInfo.InvariantCulture) + "]";
+                string reference = EffectReferenceText(resources, OpcodeValue, effect);
                 string description = info == null ? "此編號沒有已核對的說明。原始值會保留。" : info.Description;
-                string text = String.IsNullOrWhiteSpace(description) ? observed : observed + "\n\n" + description;
+                string text = String.Join("\n\n", new[] { observed, reference, description }.Where(line => !String.IsNullOrWhiteSpace(line)));
                 preview.Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
             }
 
@@ -429,9 +646,14 @@ namespace ThreeRealms
                 try
                 {
                     byte[] result = ReadFields(true);
-                    if ((OpcodeValue != ItemBytes.U16(original, 0) || resource.Text != initialResource) &&
-                        RequiredResources.Contains(OpcodeValue) && String.IsNullOrWhiteSpace(EffectSemantics.Resource(result)))
+                    if ((adding || OpcodeValue != ItemBytes.U16(original, 0) || resource.Text != initialResource) &&
+                        (EffectParameterCatalog.ResourceKind(OpcodeValue) != null || OpcodeValue == 309)
+                        && String.IsNullOrWhiteSpace(EffectSemantics.Resource(result)))
                         throw new ArgumentException("這項效果需要引用資源。請依功能說明填入資源代碼或變數名稱。");
+                    uint mode = ItemBytes.U32(result, 8);
+                    if (OpcodeValue == 25 && mode >= 4 &&
+                        (adding || ItemBytes.U16(original, 0) != 25 || ItemBytes.U32(original, 8) != mode))
+                        throw new ArgumentException("請選擇清單中的毒素作用方式。這個代碼需要使用物品內嵌效果以外的格式。");
                     if ((original[0x12] != result[0x12] || original[0x13] != result[0x13])
                         && (result[0x13] > result[0x12] || result[0x13] > 99 || result[0x12] > 100))
                         throw new ArgumentException("機率下界須介於 0 至 99，上界須介於下界至 100。");
@@ -447,6 +669,22 @@ namespace ThreeRealms
             {
                 MessageBox.Show(this, message, "請檢查效果參數", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+        }
+
+        private static string EffectReferenceText(ResourceCatalog catalog, ushort code, byte[] effect)
+        {
+            if (catalog == null) return null;
+            var field = EffectParameterCatalog.Find(null, code, 1, ItemBytes.U32(effect, 8));
+            int index = BitConverter.ToInt32(effect, 4);
+            if (field != null && field.IsStringReference && index >= 0)
+                return catalog.GetText(index);
+            if (EffectParameterCatalog.ResourceKind(code) == "SPL")
+            {
+                string key = EffectSemantics.Resource(effect);
+                var spell = catalog.FindSpell(key);
+                if (SpellPicker.HasTitle(spell)) return spell.Name;
+            }
+            return null;
         }
     }
 }

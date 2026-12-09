@@ -381,7 +381,7 @@ namespace ThreeRealms
             int i = 0;
             foreach (var a in design.Inspect().Abilities)
                 scopes.Add(new EffectScope(a.Offset,(IsWeapon(a) ? "命中效果 · " + AttackLabel(a) : "使用能力") + " " + (++i),EquipmentEffectOptions.ForWeaponHit()));
-            using (var dialog = new EquipmentEffectDialog(Font,design.Data,scopes,design.Name,design.Game))
+            using (var dialog = new EquipmentEffectDialog(Font,design.Data,scopes,design.Name,design.Game,catalog))
                 if (dialog.ShowDialog(this) == DialogResult.OK && !dialog.Data.SequenceEqual(design.Data))
                 { design.Data = dialog.Data; EffectsChanged(refreshAttack: true); }
         }
