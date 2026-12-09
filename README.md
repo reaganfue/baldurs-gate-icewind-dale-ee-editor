@@ -6,6 +6,8 @@
 
 ### 2026-12-09
 
+- **效果預覽、參數說明與祝福修正**。368 個已辨識效果都有實際作用與兩個參數的填法。切換效果時會同步更新欄位提示，祝福（`#130`）也會依目前數值顯示命中、武器傷害與士氣加成。 [PR #9](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/9)
+- **裝備範本與射擊資訊**。圖鑑能讀取的物品都可以作為範本，包括護甲、飾品、彈藥和測試武器。物品設計可查看彈藥需求、投射物和發射動畫，並可沿用 `GODBOW` 範本的免裝彈藥攻擊方式。 [PR #8](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/8)
 - **物品說明與效果編輯**。自製物品會合併相同數值的防禦加成，並以易讀的繁中描述免疫、觸發效果和使用限制。可依名稱或代碼搜尋效果，再直接選擇對象、模式、引用的遊戲資源及數值。 [PR #6](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/6)
 - **沿用遊戲文字與彈藥設定**。遊戲文字表被占用時，可勾選「沿用遊戲名稱與說明」來套用物品數值。自訂名稱和故事會保留在設計中。箭矢、弩矢及投石彈可從「彈藥使用設定…」調整使用上限和耗盡模式。 [PR #5](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/5)
 - **套用失敗後的復原**。文字表被占用時，會在寫入前提示。套用中斷且符合復原條件時，修改器會撤回未完成的變更，讓同一物品代碼可再次套用。 [PR #4](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/4)
