@@ -2,6 +2,16 @@
 
 這是 Windows 上的存檔與物品編輯器，支援《柏德之門 1：加強版》、《柏德之門 2：加強版》和《冰風之谷：加強版》。
 
+## 近期更新
+
+### 2026-12-09
+
+- **物品說明與效果編輯**。自製物品會合併相同數值的防禦加成，並以易讀的繁中描述免疫、觸發效果和使用限制。可依名稱或代碼搜尋效果，再直接選擇對象、模式、引用的遊戲資源及數值。 [PR #6](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/6)
+- **沿用遊戲文字與彈藥設定**。遊戲文字表被占用時，可勾選「沿用遊戲名稱與說明」來套用物品數值。自訂名稱和故事會保留在設計中。箭矢、弩矢及投石彈可從「彈藥使用設定…」調整使用上限和耗盡模式。 [PR #5](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/5)
+- **套用失敗後的復原**。文字表被占用時，會在寫入前提示。套用中斷且符合復原條件時，修改器會撤回未完成的變更，讓同一物品代碼可再次套用。 [PR #4](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/4)
+
+已套用的物品若要換成新版說明，請在「物品設計」開啟該物品，取消勾選「沿用遊戲名稱與說明」，再按「套用到遊戲」。
+
 ## 下載與開啟
 
 1. 在 GitHub 頁面點 **Code → Download ZIP**，或直接[下載最新版 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip)。
