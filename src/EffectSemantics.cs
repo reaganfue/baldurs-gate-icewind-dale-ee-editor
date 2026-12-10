@@ -111,7 +111,7 @@ namespace ThreeRealms
             return Encoding.ASCII.GetString(effect,0x14,8).Split('\0')[0].Trim();
         }
 
-        internal static string Describe(string gameId,byte[] effect,bool includeRaw=true)
+        internal static string Describe(string gameId,byte[] effect,bool includeRaw=true, ResourceCatalog resources=null)
         {
             if(effect==null || effect.Length!=EquipmentEffects.RecordSize)return "無法讀取的效果";
             ushort opcode=(ushort)ItemBytes.U16(effect,0);
@@ -120,6 +120,8 @@ namespace ThreeRealms
             string resource=Resource(effect);
             var info=EffectOpcodeCatalog.Find(gameId,opcode);
             string name=info==null ? (includeRaw ? "未辨識效果 #"+opcode : "未辨識的特殊效果") : info.Name;
+            string creatureEffect = EffectCreaturePresentation.Describe(resources, opcode, name, effect);
+            if (creatureEffect != null) return creatureEffect;
             switch(opcode)
             {
                 case 126:case 176:
@@ -159,15 +161,6 @@ namespace ThreeRealms
                 case 206:
                     return includeRaw && resource.Length!=0 && !resource.Any(Char.IsControl)
                         ? "免疫法術："+resource : "免疫指定法術";
-                case 100:case 219:
-                    string creature=EffectParameterCatalog.CreatureLabel(opcode,mode,unchecked((uint)amount));
-                    if(creature==null && includeRaw)
-                    {
-                        string table=EffectParameterCatalog.CreatureIdsFile(opcode,mode) ?? "分類 "+Number(mode);
-                        creature=table+" #"+Number(unchecked((uint)amount));
-                    }
-                    if(creature==null)return opcode==100 ? "防止特定生物鎖定" : "對特定生物的防禦等級及豁免 +2";
-                    return opcode==100 ? creature+"無法以受術者為目標" : "對抗"+creature+"時，防禦等級及豁免 +2";
                 case 16:
                     var haste=HasteModes.FirstOrDefault(choice=>choice.Value==mode);
                     if(haste!=null)return haste.Label;

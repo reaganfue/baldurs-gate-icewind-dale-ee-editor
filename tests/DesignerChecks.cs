@@ -35,6 +35,7 @@ internal static class DesignerChecks
     {
         string game = GameProfile.All.Single(profile => profile.IsValidInstall(catalog.Root)).Id;
         CheckEffectParameterPreview(catalog, game);
+        CheckCreatureEffects(catalog, game);
         var boot = catalog.Find("BDBOOT05");
         foreach (int opcode in new[] { 142, 176, 309 })
             Need(EffectOpcodeCatalog.Choices(game).Any(choice => choice.Code == opcode), "Missing common opcode.");
@@ -138,6 +139,146 @@ internal static class DesignerChecks
         }
     }
 
+    private static void CheckCreatureEffects(ResourceCatalog catalog, string game)
+    {
+        foreach (ushort opcode in new ushort[] { 55, 100, 109, 175, 177, 178, 179, 185, 219, 238, 283, 319, 344 })
+        {
+            var effect = WornEffect(opcode, 122, 4);
+            string label = EffectSemantics.Describe(game, effect, false, catalog);
+            Need(label.Contains("獸化人類") && EffectParameterCatalog.CreatureIdsFile(opcode, 4) == "RACE.IDS",
+                "Missing creature classification for opcode #" + opcode);
+        }
+
+        CheckCreatureDamageLayout(catalog, game);
+
+        var original = WornEffect(344, 129, 4);
+        ItemBytes.PutU32(original, 0x2c, 3);
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            original, game, true, catalog))
+        {
+            var preview = Field<TextBox>(dialog, "效果功能說明");
+            var selection = Field<ComboBox>(dialog, "指定生物");
+            var selector = Field<ComboBox>(dialog, "生物比對方式");
+            var level = Field<NumericUpDown>(dialog, "武器附魔等級");
+            CheckCreatureAmountPositions(selection, level, selector);
+            Need(preview.Text.Contains("巨魔（食人魔類）") && preview.Text.Contains("RACE.IDS") &&
+                preview.Text.Contains("附魔等級 3"), "Stock race selections and the level must appear in the preview.");
+            var choices = selection.Items.OfType<EffectValueChoice>().ToArray();
+            foreach (string query in new[] { "食人魔類", "TROLL", "129", "0x81" })
+                Need(ItemDesignEditor.ItemEffectFieldsDialog.SearchParameterChoices(choices, query).First().Key == "129",
+                    "Search failed to locate TROLL by alias, original name or code: " + query);
+            Need(choices.Single(x => x.Value == 113).Label == "食人魔", "OGRE must be a distinct entry.");
+
+            selector.SelectedItem = selector.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 3);
+            Need(!preview.Text.Contains("目前設定　攻擊巨魔"), "A RACE selection must not survive unchanged in GENERAL.");
+            selector.SelectedItem = selector.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 4);
+            Need(((EffectValueChoice)selection.SelectedItem).Value == 129, "Switching back must restore the original RACE selection.");
+
+            selection.SelectedItem = selection.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 122);
+            level.Value = 4;
+            Need(preview.Text.Contains("攻擊獸化人類時，以附魔等級 4"), "Changing race or enchantment did not refresh preview.");
+            level.Value = -1;
+            Need(preview.Text.Contains("附魔等級 -1"), "The signed enchantment field must match the preview.");
+            level.Value = 4;
+            var expected = WornEffect(344, 122, 4);
+            ItemBytes.PutU32(expected, 0x2c, 4);
+            Need(ReadEffectDraft(dialog).SequenceEqual(expected), "Changing race or enchantment changed unrelated record bytes.");
+
+            selection.Text = "70001";
+            Need(preview.Text.Contains("70001") && ItemBytes.U32(ReadEffectDraft(dialog), 4) == 70001,
+                "Unlisted mod classifications must stay editable and retain their raw value.");
+        }
+
+        foreach (ushort opcode in new ushort[] { 318, 324, 326 })
+        {
+            var effect = WornEffect(opcode, 129, 104);
+            string label = EffectSemantics.Describe(game, effect, false, catalog);
+            Need(label.Contains("種族") && label.Contains("巨魔（食人魔類）"), "SPLPROT conditional targeting must use the active game's table.");
+            Need(EffectCreatureConditions.Find(catalog, opcode, 1, 1).IsUnused, "A fixed SPLPROT clause must ignore P1.");
+        }
+
+        if (game == "BGEE")
+        {
+            var bow = catalog.Find("BDBOW01");
+            if (bow != null)
+            {
+                var effects = EquipmentEffects.Read(ItemDesign.FromItem(game, bow).Data).Where(effect =>
+                    ItemBytes.U16(effect, 0) == 178 || ItemBytes.U16(effect, 0) == 179).ToArray();
+                Need(effects.Length > 0 && effects.All(effect =>
+                    ItemBytes.U32(effect, 0x2c) == 2 && EffectSemantics.Describe(game, effect, false, catalog).Contains("+2")),
+                    "BDBOW01 must show the creature-specific hit and damage bonuses from its inline Special field.");
+            }
+        }
+    }
+
+    private static void CheckCreatureDamageLayout(ResourceCatalog catalog, string game)
+    {
+        var original = WornEffect(179, 129, 4);
+        ItemBytes.PutU32(original, 0x2c, 2);
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            original, game, true, catalog))
+        {
+            var creature = Field<ComboBox>(dialog, "指定生物");
+            var selector = Field<ComboBox>(dialog, "生物比對方式");
+            var damage = Field<NumericUpDown>(dialog, "武器傷害加值");
+            CheckCreatureAmountPositions(creature, damage, selector);
+            Need(damage.Value == 2 && ReadEffectDraft(dialog).SequenceEqual(original),
+                "Opening a damage bonus must preserve its stored creature, selector and amount.");
+            damage.Value = 4;
+
+            var expected = (byte[])original.Clone();
+            ItemBytes.PutU32(expected, 0x2c, 4);
+            var record = ReadEffectDraft(dialog);
+            Need(record.SequenceEqual(expected), "Editing the amount must write Special and leave raw P1 and P2 intact.");
+            var design = ItemDesign.FromItem(game, catalog.Find("SW1H01"));
+            design.Data = EquipmentEffects.Write(design.Data, new[] { record });
+            string description = ItemDescriptionEffects.Format(design, catalog);
+            Need(description.Split('\n').Any(line => line.TrimEnd('\r') == "• 食人魔類傷害 +4"),
+                "The automatic description must show the exact creature damage line: " + description);
+
+            var opcode = Field<ComboBox>(dialog, "效果類型");
+            opcode.SelectedItem = opcode.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 0);
+            var grid = (TableLayoutPanel)selector.Parent.Parent;
+            Need(grid.GetRow(selector.Parent) == 2 && grid.GetColumn(selector.Parent) == 3,
+                "An ordinary effect must restore Parameter 2 to its original cell.");
+            opcode.SelectedItem = opcode.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 179);
+            CheckCreatureAmountPositions(creature, damage, selector);
+            Need(ReadEffectDraft(dialog).SequenceEqual(expected), "Switching effect types must retain the edited creature damage draft.");
+
+            creature.SelectedItem = creature.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 122);
+            damage.Value = 7;
+            selector.SelectedItem = selector.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 3);
+            creature.SelectedItem = creature.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 4);
+            damage.Value = -2;
+            var undead = ReadEffectDraft(dialog);
+            Need(ItemBytes.U32(undead, 4) == 4 && ItemBytes.U32(undead, 8) == 3,
+                "Choosing a different classification must write that table and creature.");
+            selector.SelectedItem = selector.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 4);
+            damage.Value = 7;
+            var lycanthrope = ReadEffectDraft(dialog);
+            design.Data = EquipmentEffects.Write(design.Data, new[] { undead, lycanthrope });
+            description = ItemDescriptionEffects.Format(design, catalog);
+            Need(description.Contains("• 不死生物傷害 -2") && description.Contains("• 獸化人類傷害 +7"),
+                "Different classifications and signed bonuses must use the same description format: " + description);
+        }
+    }
+
+    private static void CheckCreatureAmountPositions(Control creature, Control amount, Control selector)
+    {
+        var grid = (TableLayoutPanel)creature.Parent.Parent;
+        Need(grid.GetRow(creature.Parent) == 2 && grid.GetColumn(creature.Parent) == 1 &&
+            grid.GetRow(amount.Parent) == 2 && grid.GetColumn(amount.Parent) == 3 &&
+            grid.GetRow(selector.Parent) == 5 && grid.RowStyles[5].Height > 0,
+            "Creature and amount must share the Parameter 1 / Parameter 2 row, with a separate visible category row.");
+    }
+
+    private static byte[] ReadEffectDraft(ItemDesignEditor.ItemEffectFieldsDialog dialog)
+    {
+        var method = dialog.GetType().GetMethod("ReadFields",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        return (byte[])method.Invoke(dialog, new object[] { true });
+    }
+
     private static void CheckArmorDescription(ResourceCatalog catalog)
     {
         var draft = ItemDesign.FromItem("BGEE", catalog.Find("CHAN01"));
@@ -157,7 +298,7 @@ internal static class DesignerChecks
         Need(preview.Contains("對鈍擊、投射、穿刺與揮砍的防禦加值：+20")
             && preview.Contains("機率 25%") && preview.Contains("免疫中毒與疾病")
             && preview.Contains("毒素抗性：+100%") && preview.Contains("防禦等級與豁免各獲得 +2")
-            && preview.Contains("召喚惡魔無法以穿戴者為目標") && preview.Contains("保留的補充"),
+            && preview.Contains("召喚的惡魔無法以穿戴者為目標") && preview.Contains("保留的補充"),
             "The protection summary lost a documented effect or condition: " + preview);
         Need(!preview.Contains("參數一") && !preview.Contains("參數二") && !preview.Contains("65535")
             && !preview.Contains("抑制指定文字訊息") && !preview.Contains("肖像圖示")

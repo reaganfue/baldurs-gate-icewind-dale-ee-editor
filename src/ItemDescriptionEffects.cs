@@ -188,7 +188,7 @@ namespace ThreeRealms
         private static string DescribeEffect(byte[] effect, ResourceCatalog catalog,string gameId)
         {
             ushort opcode = (ushort)ItemBytes.U16(effect, 0);
-            uint amount = ItemBytes.U32(effect, 4), mode = ItemBytes.U32(effect, 8);
+            uint mode = ItemBytes.U32(effect, 8);
             if (opcode == 146 || opcode == 148 || opcode == 206)
             {
                 string id=EffectSemantics.Resource(effect);
@@ -199,17 +199,6 @@ namespace ThreeRealms
             {
                 var blocked = mode <= UInt16.MaxValue ? EffectOpcodeCatalog.Find(gameId, (int)mode) : null;
                 return blocked == null ? "免疫特定效果" : "免疫" + blocked.Name;
-            }
-            if (opcode == 100 || opcode == 177 || opcode == 219)
-            {
-                var choice = catalog == null ? null
-                    : catalog.EffectCreatureChoices(mode).FirstOrDefault(entry => entry.Value == amount);
-                string creature = EffectParameterCatalog.CreatureLabel(opcode, mode, amount) ?? (choice == null ? null : choice.Label);
-                if (opcode == 177) return creature == null ? "附帶特殊效果" : "對" + creature + "附帶特殊效果";
-                if (creature == null) creature = "特定生物";
-                string bearer = effect[2] == 1 && effect[0x0c] == 2 ? "穿戴者" : "受護者";
-                return opcode == 100 ? creature + "無法以" + bearer + "為目標"
-                    : "對抗" + creature + "時，防禦等級與豁免各獲得 +2 加值";
             }
             if (opcode == 144 || opcode == 145)
             {
@@ -222,7 +211,7 @@ namespace ThreeRealms
                 }
             }
             if (opcode == 309) return "附帶特殊效果";
-            return EffectSemantics.Describe(gameId,effect,includeRaw:false);
+            return EffectSemantics.Describe(gameId, effect, includeRaw: false, resources: catalog);
         }
 
         private static string Conditions(byte[] effect, bool showCertainChance)
