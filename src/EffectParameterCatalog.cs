@@ -95,6 +95,7 @@ namespace ThreeRealms
         private static readonly EffectValueChoice[] SpellProtectionMessages =
         {
             new EffectValueChoice(UInt32.MaxValue, "不顯示訊息"),
+            new EffectValueChoice(0, "預設提示（加強版 2.6 不顯示）"),
             new EffectValueChoice(0xF00074, "顯示避開效果"),
             new EffectValueChoice(0xF00080, "顯示免疫效果")
         };

@@ -41,6 +41,13 @@ namespace ThreeRealms
             entries.Add(code, new Entry(outcome, first, second, note));
         }
 
+        internal static string FieldHelp(int code, int parameter)
+        {
+            Entry entry;
+            if (!Entries.TryGetValue(code, out entry)) return null;
+            return parameter == 1 ? entry.First : parameter == 2 ? entry.Second : null;
+        }
+
         internal static string Format(int code)
         {
             Entry entry;

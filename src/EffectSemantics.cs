@@ -159,8 +159,7 @@ namespace ThreeRealms
                         return "祝福：命中 " + Signed(bless) + "、武器傷害 " + Signed(bless) + "、士氣 +5";
                     break;
                 case 206:
-                    return includeRaw && resource.Length!=0 && !resource.Any(Char.IsControl)
-                        ? "免疫法術："+resource : "免疫指定法術";
+                    return SpellImmunityReference.Describe(resources, resource, includeRaw);
                 case 16:
                     var haste=HasteModes.FirstOrDefault(choice=>choice.Value==mode);
                     if(haste!=null)return haste.Label;

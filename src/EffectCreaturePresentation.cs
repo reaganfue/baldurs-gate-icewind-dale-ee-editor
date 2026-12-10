@@ -26,6 +26,17 @@ namespace ThreeRealms
             return choice == null ? EffectParameterCatalog.CreatureLabel(opcode, selector, value) : choice.Label;
         }
 
+        internal static string WeaponTarget(ResourceCatalog resources, byte[] effect)
+        {
+            string creature = Creature(resources, (ushort)ItemBytes.U16(effect, 0), ItemBytes.U32(effect, 8), ItemBytes.U32(effect, 4));
+            switch (creature)
+            {
+                case "獸化人類": return "獸化人";
+                case "巨魔（食人魔類）": return "食人魔類";
+                default: return creature ?? "指定生物";
+            }
+        }
+
         internal static string Selection(ResourceCatalog resources, ushort opcode, byte[] effect)
         {
             uint selector = ItemBytes.U32(effect, 8);

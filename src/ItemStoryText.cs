@@ -43,7 +43,7 @@ namespace ThreeRealms
             @"\s*[（(](?:近身|近[戰战]|遠程|远程|投[擲掷]|melee|ranged|thrown)[）)]\z",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex ConditionalRule = new Regex(
-            @"(?:[對对](?![應应])|豁免|[視视]情[況况]|\bagainst\b|\bversus\b|\bif\b|\bper level\b|saving throw)",
+            @"(?:[對对](?![應应])|豁免|[視视]情[況况]|\bagainst\b|\bversus\b|\bvs\.|\bif\b|\bper level\b|saving throw)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex TrailingBowMinimum = new Regex(
             @"(?:\A|(?<=[。！？\n]))\s*(?:要使用[這这][麼么][強强]力的弓[，,]\s*需要\s*\d+\s*[點点]的力量值|"

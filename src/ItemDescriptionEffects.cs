@@ -27,14 +27,23 @@ namespace ThreeRealms
             @"(?im)^[ \t]*(?:(?:[-–—•][ \t]*)?(?:免疫毒液和疾病|防护邪恶)|防御等级：[ \t]*2（0 vs 劈砍，4 vs 钝击）)[。.]?[ \t]*(?:\n|$)",
             RegexOptions.CultureInvariant);
 
+        private static readonly Regex StockBlightbringerLine = new Regex(
+            @"(?im)^[ \t]*(?:命中|伤害|THAC0|Damage)[:：][ \t]*\+1[，,][ \t]*\+3(?:对矮人和侏儒| +vs\. dwarves and gnomes)[ \t]*(?:\n|$)",
+            RegexOptions.CultureInvariant);
+
         internal static string Format(ItemDesign design, ResourceCatalog catalog)
         {
             ItemInfo item = design.Inspect();
             var attacks = item.Abilities.Where(IsAttack).ToArray();
-            var sections = ItemDescriptionNumbers.Sections(design.Data, item, attacks).ToList();
+            var equipped = EquipmentEffects.Read(design.Data);
+            var weaponModifiers = new HashSet<byte[]>(equipped.Where(effect => attacks.Length != 0 && IsWeaponStatEffect(effect)));
+            var modifiersByStat = equipped.Where(weaponModifiers.Contains).GroupBy(effect => ItemBytes.U16(effect, 0))
+                .ToDictionary(group => group.Key, group => group.Select(effect => "對" + EffectCreaturePresentation.WeaponTarget(catalog, effect)
+                    + " " + Signed(BitConverter.ToInt32(effect, 0x2c))).Distinct().ToArray());
+            var sections = ItemDescriptionNumbers.Sections(design.Data, item, attacks, modifiersByStat).ToList();
             int numberSectionCount = sections.Count;
             var damageLines = new List<string>();
-            var wearing = DescribeWearing(EquipmentEffects.Read(design.Data), catalog, design.Game);
+            var wearing = DescribeWearing(equipped.Where(effect => !weaponModifiers.Contains(effect)).ToArray(), catalog, design.Game);
             if (wearing.Length > 0)
                 sections.Add("【配戴效果】\n" + String.Join("\n", wearing.Select(line => "• " + line)));
 
@@ -44,7 +53,7 @@ namespace ThreeRealms
                 var triggers = new List<byte[]>();
                 foreach (byte[] effect in EquipmentEffects.Read(design.Data, attack.Offset))
                 {
-                    if (!IsPlayerEffect(effect)) continue;
+                    if (!ItemGameEffectText.IsVisible(effect)) continue;
                     string damage = DescribeHitDamage(effect);
                     if (damage == null) triggers.Add(effect);
                     else damageLines.Add(damage + (attacks.Length == 1 ? "" : "（第" + (index + 1) + "種攻擊）"));
@@ -59,8 +68,8 @@ namespace ThreeRealms
             foreach(var ability in item.Abilities.Where(a=>!IsAttack(a)))
             {
                 abilityIndex++;
-                var effects=EquipmentEffects.Read(design.Data,ability.Offset).Where(IsPlayerEffect)
-                    .Select(effect => "• " + DescribeEffect(effect,catalog,design.Game) + Conditions(effect,false)).ToArray();
+                var effects=EquipmentEffects.Read(design.Data,ability.Offset).Where(ItemGameEffectText.IsVisible)
+                    .Select(effect => "• " + ItemGameEffectText.Describe(effect, catalog, design.Game) + Conditions(effect,false)).ToArray();
                 if(effects.Length==0)continue;
                 sections.Add("【使用效果（第"+Number(abilityIndex)+"項能力）】\n"+String.Join("\n",effects));
             }
@@ -73,6 +82,8 @@ namespace ThreeRealms
                 // These stock lines describe BDCHANCA's unedited effects, which are generated above.
                 if (design.Game == "BGEE" && String.Equals(design.Template, "BDCHANCA", StringComparison.OrdinalIgnoreCase))
                     notes = StockHeroArmorLine.Replace(notes, "").Trim();
+                if (design.Game == "BGEE" && String.Equals(design.Template, "BDBOW01", StringComparison.OrdinalIgnoreCase))
+                    notes = StockBlightbringerLine.Replace(notes, "").Trim();
                 if(EmptyEquipmentHeading.IsMatch(notes))notes="";
             }
             if (!String.IsNullOrWhiteSpace(notes))
@@ -87,20 +98,12 @@ namespace ThreeRealms
             return ability.UseLocation==1 && (ability.AttackType==1 || ability.AttackType==2 || ability.AttackType==4);
         }
 
-        private static bool IsPlayerEffect(byte[] effect)
+        private static bool IsWeaponStatEffect(byte[] effect)
         {
-            switch (ItemBytes.U16(effect, 0))
-            {
-                case 142: // Show portrait icon
-                case 169: // Hide portrait icon
-                case 240: // Remove portrait icon
-                case 267: // Suppress display of a text string
-                    return false;
-                case 309: // Internal movement flag used by Boots of Speed in Siege of Dragonspear
-                    return !String.Equals(EffectSemantics.Resource(effect), "BDBOOT05", StringComparison.OrdinalIgnoreCase);
-                default:
-                    return true;
-            }
+            int opcode = ItemBytes.U16(effect, 0);
+            return (opcode == 178 || opcode == 179 || opcode == 344) &&
+                effect[2] == 1 && effect[0x0c] == 2 && Chance(effect) == 100 &&
+                (ItemBytes.U32(effect, 0x24) & 0x1f) == 0;
         }
 
         private static string[] DescribeWearing(byte[][] effects, ResourceCatalog catalog, string gameId)
@@ -132,7 +135,7 @@ namespace ThreeRealms
                 combined.UnionWith(immunities);
             }
 
-            var remaining = effects.Where(effect => IsPlayerEffect(effect) && !combined.Contains(effect)).ToArray();
+            var remaining = effects.Where(effect => ItemGameEffectText.IsVisible(effect) && !combined.Contains(effect)).ToArray();
             Func<byte[], bool> baseAc = effect => ItemBytes.U16(effect, 0) == 0 && ItemBytes.U32(effect, 8) == 16;
             return WearLines(remaining.Where(baseAc), catalog, gameId).Concat(summaries)
                 .Concat(WearLines(remaining.Where(effect => !baseAc(effect)), catalog, gameId)).ToArray();
@@ -141,7 +144,7 @@ namespace ThreeRealms
         private static IEnumerable<string> WearLines(IEnumerable<byte[]> effects, ResourceCatalog catalog, string gameId)
         {
             return effects
-                .Select(effect => DescribeEffect(effect, catalog, gameId) + Conditions(effect, false)).GroupBy(line => line)
+                .Select(effect => ItemGameEffectText.Describe(effect, catalog, gameId) + Conditions(effect, false)).GroupBy(line => line)
                 .Select(group => group.Count() == 1 ? group.Key : group.Key + " × " + Number(group.Count()));
         }
 
@@ -160,7 +163,7 @@ namespace ThreeRealms
             uint dice = ItemBytes.U32(effect, 0x1c), sides = ItemBytes.U32(effect, 0x20);
             string fixedAmount = amount.ToString("+0;-0;0", CultureInfo.InvariantCulture);
             string value = dice == 0 || sides == 0 ? fixedAmount
-                : Number(dice) + "d" + Number(sides) + (amount == 0 ? "" : fixedAmount);
+                : Number(dice) + "D" + Number(sides) + (amount == 0 ? "" : fixedAmount);
             return name + "傷害：" + value + Conditions(effect, false);
         }
 
@@ -169,49 +172,34 @@ namespace ThreeRealms
             var spell = StrikeSpell.Read(effect);
             if (spell != null)
             {
-                SpellInfo info = FindSpell(catalog, spell.Resource);
-                string name = SpellTitle(info);
+                SpellInfo info = catalog == null ? null : catalog.FindSpell(spell.Resource);
+                string name = ItemGameEffectText.SpellTitle(catalog, spell.Resource);
                 string level = spell.Level == 0 ? "依攻擊者等級" : "等級 " + Number(spell.Level);
                 string line = "• 瞬發" + (name == null ? "特殊法術" : "「" + name + "」") + "（" + StrikeSpell.TargetLabel(spell.Target) + "，" + level
-                    + "）— 機率 " + Number(spell.Chance) + "%";
+                    + "）" + (spell.Chance == 100 ? "" : "— 機率 " + Number(spell.Chance) + "%");
                 return !includeDetail || name == null ? line
                     : line + String.Concat(SpellDescriptionLayout.Format(name, info.Description).Select(detail => "\n　" + detail));
             }
 
             WeaponStrikeEffect status = WeaponStrikeEffects.ReadEffect(effect);
-            string label = status != null && status.Template != null ? status.Label : DescribeEffect(effect, catalog,gameId);
-            if (status != null && effect[2] != 2) label += "（" + status.Target + "）";
-            string entry = "• " + label + Conditions(effect, true);
-            return !includeDetail || status == null || status.Template == null ? entry : entry + "\n　" + status.Template.Help;
+            string label = status != null && status.Template != null ? status.Label : ItemGameEffectText.Describe(effect, catalog, gameId);
+            if (effect[2] != 2) label += "（" + StrikeTarget(effect[2]) + "）";
+            return "• " + label + Conditions(effect, false);
         }
 
-        private static string DescribeEffect(byte[] effect, ResourceCatalog catalog,string gameId)
+        private static string StrikeTarget(byte target)
         {
-            ushort opcode = (ushort)ItemBytes.U16(effect, 0);
-            uint mode = ItemBytes.U32(effect, 8);
-            if (opcode == 146 || opcode == 148 || opcode == 206)
+            switch (target)
             {
-                string id=EffectSemantics.Resource(effect);
-                string name = id.Length == 0 ? null : SpellTitle(FindSpell(catalog, id));
-                return (opcode == 206 ? "免疫" : "施放") + (name == null ? "特定法術" : "法術「" + name + "」");
+                case 1: case 9: return "攻擊者";
+                case 3: return "隊伍";
+                case 4: return "所有生物";
+                case 5: return "隊伍以外的生物";
+                case 6: return "施術者陣營";
+                case 7: return "目標陣營";
+                case 8: return "自身以外的生物";
+                default: return "指定對象";
             }
-            if (opcode == 101)
-            {
-                var blocked = mode <= UInt16.MaxValue ? EffectOpcodeCatalog.Find(gameId, (int)mode) : null;
-                return blocked == null ? "免疫特定效果" : "免疫" + blocked.Name;
-            }
-            if (opcode == 144 || opcode == 145)
-            {
-                var choice = EffectParameterCatalog.Find(gameId, opcode, 2, mode).Choices
-                    .FirstOrDefault(entry => entry.Value == mode);
-                if (choice != null)
-                {
-                    if (opcode == 144) return "無法使用「" + choice.Label + "」指令";
-                    return (mode == 2 ? "無法使用" : "無法施放") + choice.Label;
-                }
-            }
-            if (opcode == 309) return "附帶特殊效果";
-            return EffectSemantics.Describe(gameId, effect, includeRaw: false, resources: catalog);
         }
 
         private static string Conditions(byte[] effect, bool showCertainChance)
@@ -223,25 +211,18 @@ namespace ThreeRealms
             if (effect[0x0c] == 0 && duration > 0) fields.Add("持續 " + Number(duration) + " 秒");
             if (effect[0x0c] >= 3 && effect[0x0c] <= 5 && duration > 0)
                 fields.Add("延遲 " + Number(duration) + " 秒");
-            if ((ItemBytes.U32(effect, 0x24) & 0x1f) != 0) fields.Add("有豁免判定");
+            uint save = ItemBytes.U32(effect, 0x24) & 0x1f;
+            if (save != 0)
+            {
+                var names = new[] { "法術", "吐息", "死亡", "魔杖", "石化／變形" };
+                fields.Add("可作" + String.Join("或", names.Where((name, index) => (save & (1u << index)) != 0)) + "豁免");
+            }
             return fields.Count == 0 ? "" : "— " + String.Join("｜", fields);
         }
 
         private static int Chance(byte[] effect)
         {
             return Math.Max(0, Math.Min(99, (int)effect[0x12]) - effect[0x13] + 1);
-        }
-
-        private static SpellInfo FindSpell(ResourceCatalog catalog, string id)
-        {
-            return catalog == null ? null : catalog.Spells.FirstOrDefault(s =>
-                String.Equals(s.Code, id, StringComparison.OrdinalIgnoreCase));
-        }
-
-        private static string SpellTitle(SpellInfo spell)
-        {
-            return spell == null || !SpellPicker.HasTitle(spell) ? null
-                : spell.Name.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
         }
 
         private static string Signed(int value)

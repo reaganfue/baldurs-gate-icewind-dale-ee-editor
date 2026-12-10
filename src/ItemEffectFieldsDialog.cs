@@ -86,7 +86,7 @@ namespace ThreeRealms
             private readonly bool adding;
             private bool ready, changing;
             private ushort currentOpcode;
-            private uint currentMode;
+            private uint currentMode, currentSpecial;
             private ushort? directSearchMatch;
             private Dictionary<uint, long> creatureSelections = new Dictionary<uint, long>();
             internal byte[] Data { get; private set; }
@@ -287,7 +287,8 @@ namespace ThreeRealms
                 var selected = rows.FirstOrDefault(choice => choice.Value == value);
                 if (selected == null)
                 {
-                    selected = new EffectValueChoice(value, "原有數值（" + value.ToString(CultureInfo.InvariantCulture) + "）");
+                    selected = new EffectValueChoice(value, "原有值（" + value.ToString(CultureInfo.InvariantCulture) + "）",
+                        input.AccessibleDescription);
                     rows.Insert(0, selected);
                 }
                 input.BeginUpdate();
@@ -409,9 +410,9 @@ namespace ThreeRealms
             private EffectDraft NewDraft(ushort code)
             {
                 var values = new long[parameterNumbers.Length];
-                values[1] = SuggestedValue(ParameterInfo(code, 1, 0));
-                values[0] = SuggestedValue(ParameterInfo(code, 0, unchecked((uint)values[1])));
-                values[2] = SuggestedValue(ParameterInfo(code, 2, unchecked((uint)values[1])));
+                values[1] = SuggestedValue(ParameterInfo(code, 1, 0, 0));
+                values[0] = SuggestedValue(ParameterInfo(code, 0, unchecked((uint)values[1]), 0));
+                values[2] = SuggestedValue(ParameterInfo(code, 2, unchecked((uint)values[1]), 0));
                 return new EffectDraft { Values = values, Resource = "",
                     CreatureSelections = new Dictionary<uint, long>() };
             }
@@ -422,11 +423,10 @@ namespace ThreeRealms
                 return field.SuggestedValue ?? 0;
             }
 
-            private EffectParameterInfo ParameterInfo(ushort code, int index, uint mode)
+            private EffectParameterInfo ParameterInfo(ushort code, int index, uint mode, uint? special = null)
             {
-                return EffectCreatureConditions.Find(resources, code, index + 1, mode) ??
-                    EffectParameterCatalog.Find(gameId, code, index + 1, mode,
-                        index == 0 ? EffectCreaturePresentation.Choices(resources, code, mode) : null);
+                return EffectEditorFields.Find(gameId, resources, code, index + 1, mode,
+                    special ?? currentSpecial);
             }
 
             private void LoadDraft(EffectDraft draft)
@@ -437,6 +437,7 @@ namespace ThreeRealms
                 {
                     creatureSelections = draft.CreatureSelections;
                     currentMode = unchecked((uint)draft.Values[1]);
+                    currentSpecial = unchecked((uint)draft.Values[2]);
                     PlaceParameter(1, UsesCreatureAmountRow ? 5 : 2);
                     PlaceParameter(2, UsesCreatureAmountRow ? 2 : 5);
                     for (int i = 0; i < draft.Values.Length; i++) ConfigureParameter(i, draft.Values[i]);
@@ -461,6 +462,18 @@ namespace ThreeRealms
             {
                 if (!ready || changing) return;
                 uint mode = unchecked((uint)ParameterValue(1, false));
+                if (index == 2)
+                {
+                    uint special = unchecked((uint)ParameterValue(2, false));
+                    if (currentOpcode == 328 && special != currentSpecial)
+                    {
+                        currentSpecial = special;
+                        changing = true;
+                        try { ConfigureParameter(1, ParameterValue(1, false)); }
+                        finally { changing = false; }
+                    }
+                    currentSpecial = special;
+                }
                 if (index == 1 && mode != currentMode)
                 {
                     changing = true;
@@ -521,9 +534,9 @@ namespace ThreeRealms
                 menu.Visible = useMenu;
                 number.Visible = !useMenu;
                 var picker = parameterPickers[index];
-                bool creaturePicker = useMenu && HasCreaturePicker(index);
-                picker.AccessibleName = creaturePicker ? "搜尋" + name : "從遊戲文字選擇";
-                picker.Visible = creaturePicker || resources != null && field != null && field.IsStringReference && !useMenu;
+                bool parameterPicker = useMenu && HasParameterPicker(index);
+                picker.AccessibleName = parameterPicker ? "搜尋" + name : "從遊戲文字選擇";
+                picker.Visible = parameterPicker || resources != null && field != null && field.IsStringReference && !useMenu;
                 SetParameterVisibility(index);
             }
 
@@ -552,21 +565,22 @@ namespace ThreeRealms
 
             private void ConfigureResource()
             {
-                string kind = EffectParameterCatalog.ResourceKind(currentOpcode);
+                string kind = EffectEditorReferences.Kind(currentOpcode);
+                string resourceType = EffectEditorReferences.KindLabel(kind);
+                bool namedPicker = EffectEditorReferences.HasPicker(kind);
                 bool scriptName = currentOpcode == 319 && currentMode == 11;
-                bool protectedResource = currentOpcode == 318 || currentOpcode == 324;
+                bool protectedResource = kind == "SOURCE";
                 bool pairKey = currentOpcode == 144 || currentOpcode == 279;
                 bool variable = currentOpcode == 309;
-                resourceCaption.Text = resource.AccessibleName = kind == "SPL" ? "引用法術" : kind == "ITM" ? "引用物品" :
-                    protectedResource ? "防護來源代碼" : scriptName ? "角色腳本名稱" :
-                    pairKey ? "配對代碼" : variable ? "局部變數名稱" :
-                    kind == null ? "引用資源" : "引用資源（" + kind + "）";
-                resource.AccessibleDescription = protectedResource ? "輸入要抵擋的法術、物品或外部效果來源代碼（最多八碼）。" :
-                    scriptName ? "輸入最多八個 ASCII 字元。留空比對玩家建立的角色。" : pairKey ? "可留空。停用與恢復按鈕時，可使用同一配對代碼。" :
-                    kind == "SPL" || kind == "ITM" ? "可從目前遊戲的資源中選擇，也可輸入最多八個 ASCII 字元的代碼。" :
+                resourceCaption.Text = resource.AccessibleName = currentOpcode == 206 ? "免疫法術" :
+                    protectedResource ? "效果來源" : scriptName ? "角色腳本名稱" :
+                    pairKey ? "配對代碼" : variable ? "局部變數名稱" : "引用" + resourceType;
+                resource.AccessibleDescription = scriptName ? "輸入最多八個 ASCII 字元。留空比對玩家建立的角色。" :
+                    pairKey ? "可留空。停用與恢復按鈕時，可使用同一配對代碼。" :
+                    namedPicker ? "可按名稱或原始代碼搜尋目前遊戲的" + resourceType + "，也可直接輸入代碼。" :
                     "最多八個 ASCII 字元。";
-                chooseResource.AccessibleName = kind == "SPL" ? "從遊戲法術選擇" : "從遊戲物品選擇";
-                chooseResource.Visible = resources != null && (kind == "SPL" || kind == "ITM");
+                chooseResource.AccessibleName = "從遊戲" + resourceType + "選擇";
+                chooseResource.Visible = resources != null && namedPicker;
                 var info = EffectOpcodeCatalog.Find(gameId, currentOpcode);
                 bool show = advanced.Checked || kind != null || variable || pairKey || scriptName || protectedResource ||
                     resource.Text.Length != 0 || info == null;
@@ -578,12 +592,9 @@ namespace ThreeRealms
             private void ChooseResource()
             {
                 if (resources == null) return;
-                bool spell = EffectParameterCatalog.ResourceKind(currentOpcode) == "SPL";
-                IEnumerable<KeyValuePair<string,string>> entries = spell
-                    ? resources.Spells.Select(item => new KeyValuePair<string,string>(item.Code, SpellPicker.DisplayTitle(item)))
-                    : resources.Items.Select(item => new KeyValuePair<string,string>(item.Code,
-                        String.IsNullOrWhiteSpace(item.Name) ? item.Code : item.Name));
-                string kind = spell ? "法術" : "物品";
+                string resourceType = EffectEditorReferences.Kind(currentOpcode);
+                var entries = EffectEditorReferences.Choices(gameId, resources, resourceType, currentOpcode == 206).ToArray();
+                string kind = EffectEditorReferences.KindLabel(resourceType);
                 using (var picker = new EffectReferencePicker(Font, "選擇" + kind, resource.Text, "搜尋" + kind + "名稱或代碼",
                     query => SearchResources(entries, query)))
                 {
@@ -601,15 +612,16 @@ namespace ThreeRealms
                     .ThenBy(row => row.Value, StringComparer.CurrentCultureIgnoreCase);
             }
 
-            private bool HasCreaturePicker(int index)
+            private bool HasParameterPicker(int index)
             {
                 return index == 0 && EffectParameterCatalog.CreatureTable(currentOpcode, currentMode) != 0 ||
-                    index < 2 && EffectCreatureConditions.Applies(currentOpcode);
+                    index < 2 && EffectCreatureConditions.Applies(currentOpcode) ||
+                    EffectEditorFields.IdentifierTable(currentOpcode, index + 1, currentMode, currentSpecial) != null;
             }
 
             private void ChooseParameter(int index)
             {
-                if (!HasCreaturePicker(index) || !parameterHasMenu[index])
+                if (!HasParameterPicker(index) || !parameterHasMenu[index])
                 {
                     ChooseString(index);
                     return;
@@ -629,11 +641,8 @@ namespace ThreeRealms
             internal static IEnumerable<KeyValuePair<string, string>> SearchParameterChoices(
                 IEnumerable<EffectValueChoice> entries, string query)
             {
-                string id = query.TrimStart('#');
                 long code;
-                bool number = Int64.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out code) ||
-                    id.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
-                    Int64.TryParse(id.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code);
+                bool number = TryParameterCode(query, out code);
                 return entries.Where(entry => number ? entry.Value == code : query.Length == 0 ||
                     entry.Label.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
                     (entry.Help ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
@@ -674,10 +683,19 @@ namespace ThreeRealms
                     String.Equals(choice.ToString(), menu.Text, StringComparison.CurrentCultureIgnoreCase));
                 if (match != null) return match.Value;
                 long number;
-                if (Int64.TryParse(menu.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out number) &&
-                    number >= Int32.MinValue && number <= UInt32.MaxValue) return number;
+                if (TryParameterCode(menu.Text, out number)) return number;
                 if (strict) throw new ArgumentException("請從「" + parameterCaptions[index].Text + "」選擇項目，或輸入有效的整數。");
                 return selected != null ? selected.Value : (long)parameterNumbers[index].Value;
+            }
+
+            private static bool TryParameterCode(string text, out long value)
+            {
+                text = text.Trim().TrimStart('#');
+                if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                    return Int64.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value) &&
+                        value >= 0 && value <= UInt32.MaxValue;
+                return Int64.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out value) &&
+                    value >= Int32.MinValue && value <= UInt32.MaxValue;
             }
 
             private static long NumberValue(EditNumber input, bool strict)
@@ -733,16 +751,21 @@ namespace ThreeRealms
                 var info = EffectOpcodeCatalog.Find(gameId, OpcodeValue);
                 Text = (adding ? "新增效果" : "編輯效果") + (info == null ? "" : " · " + info.Name);
                 byte[] effect = ReadFields(false);
-                string observed = EffectSemantics.Describe(gameId, effect, advanced.Checked || info == null, resources);
+                bool spellImmunity = OpcodeValue == 206;
+                string observed = EffectSemantics.Describe(gameId, effect, spellImmunity || info == null, resources);
                 if (advanced.Checked) observed += "  [#" + OpcodeValue.ToString(CultureInfo.InvariantCulture) + "]";
                 else if (info != null && observed == info.Name) observed = null;
-                string reference = EffectReferenceText(resources, OpcodeValue, effect);
+                string reference = spellImmunity ? SpellImmunityReference.Details(gameId, resources, EffectSemantics.Resource(effect)) :
+                    EffectEditorReferences.Details(gameId, resources, OpcodeValue, effect, false);
                 string guide = EffectParameterGuide.Format(OpcodeValue) ?? EffectParameterGuide.UnknownFields;
                 string current = observed == null ? null : "目前設定　" + observed;
                 string selection = EffectCreaturePresentation.Selection(resources, OpcodeValue, effect);
-                string configured = selection == null ? current : current + "\n" + selection;
-                string text = String.Join("\n\n", new[] { configured, guide, reference }
-                    .Where(line => !String.IsNullOrWhiteSpace(line)));
+                string settings = !spellImmunity && selection == null && info != null
+                    ? EffectEditorFields.Settings(gameId, resources, effect, true) : null;
+                string configured = String.Join("\n", new[] { current, selection,
+                    String.IsNullOrEmpty(settings) ? null : "目前欄位　" + settings }.Where(line => !String.IsNullOrWhiteSpace(line)));
+                var sections = new[] { configured, reference, guide };
+                string text = String.Join("\n\n", sections.Where(line => !String.IsNullOrWhiteSpace(line)));
                 preview.Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
             }
 
@@ -777,20 +800,5 @@ namespace ThreeRealms
             }
         }
 
-        private static string EffectReferenceText(ResourceCatalog catalog, ushort code, byte[] effect)
-        {
-            if (catalog == null) return null;
-            var field = EffectParameterCatalog.Find(null, code, 1, ItemBytes.U32(effect, 8));
-            int index = BitConverter.ToInt32(effect, 4);
-            if (field != null && field.IsStringReference && index >= 0)
-                return catalog.GetText(index);
-            if (EffectParameterCatalog.ResourceKind(code) == "SPL")
-            {
-                string key = EffectSemantics.Resource(effect);
-                var spell = catalog.FindSpell(key);
-                if (SpellPicker.HasTitle(spell)) return spell.Name;
-            }
-            return null;
-        }
     }
 }

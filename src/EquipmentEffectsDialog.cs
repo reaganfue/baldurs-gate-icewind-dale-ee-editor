@@ -249,16 +249,13 @@ namespace ThreeRealms
             private string RowLabel(byte[] record)
             {
                 ushort code = (ushort)ItemBytes.U16(record, 0);
-                string label = EffectSemantics.Describe(gameId, record, false, resources);
-                string reference = EffectReferenceText(resources, code, record);
-                if (String.IsNullOrWhiteSpace(reference)) return label;
-                reference = String.Join(" ", reference.Split(new[] { '\r', '\n', '\t' },
-                    StringSplitOptions.RemoveEmptyEntries)).Trim();
-                if (reference.Length > 50) reference = reference.Substring(0, 50) + "…";
-                if (code == 139 || code == 267) return label + "　「" + reference + "」";
-                string resourceKey = EffectSemantics.Resource(record);
-                return resourceKey.Length != 0 && label.IndexOf(resourceKey, StringComparison.OrdinalIgnoreCase) >= 0
-                    ? label.Replace(resourceKey, reference) : label + "　" + reference;
+                string label = EffectSemantics.Describe(gameId, record, code == 206, resources);
+                if (code == 206) return label;
+                var info = EffectOpcodeCatalog.Find(gameId, code);
+                string settings = info != null && label == info.Name
+                    ? EffectEditorFields.Settings(gameId, resources, record, true) : null;
+                string reference = EffectEditorReferences.Details(gameId, resources, code, record, true);
+                return String.Join("　｜　", new[] { label, settings, reference }.Where(text => !String.IsNullOrWhiteSpace(text)));
             }
 
             private void EditUsage()
