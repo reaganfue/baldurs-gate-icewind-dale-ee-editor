@@ -11,14 +11,16 @@ namespace ThreeRealms
     public sealed class ResourceCatalog
     {
         private const ushort ItemResourceType = 0x03ed, SpellResourceType = 0x03ee;
-        private const ushort IdsResourceType = 0x03f0, TableResourceType = 0x03f4;
+        private const ushort IdsResourceType = 0x03f0, CreatureResourceType = 0x03f1,
+            TableResourceType = 0x03f4, ExternalEffectResourceType = 0x03f8;
         private static readonly HashSet<string> CharacterRuleTables = new HashSet<string>(
-            new[] { "KITLIST", "HATERACE", "SPLPROT" }, StringComparer.OrdinalIgnoreCase);
+            new[] { "KITLIST", "HATERACE", "SPLPROT", "MSCHOOL", "MSECTYPE", "WEAPPROF" }, StringComparer.OrdinalIgnoreCase);
         // These are the IDS table values used by creature-type effects such as #100 and #219.
         private static readonly string[] EffectCreatureTables =
             { "EA", "GENERAL", "RACE", "CLASS", "SPECIFIC", "GENDER", "ALIGN", "KIT" };
         private static readonly HashSet<string> IdentifierRuleTables = new HashSet<string>(
-            EffectCreatureTables.Concat(new[] { "ANIMATE", "ALIGNMEN" }), StringComparer.OrdinalIgnoreCase);
+            EffectCreatureTables.Concat(new[] { "ANIMATE", "ALIGNMEN", "PROJECTL", "SLOTS", "SEQ", "ITEMCAT", "SPLSTATE", "STATE", "MODAL" }),
+            StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> CreatureLabels =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -171,6 +173,9 @@ namespace ThreeRealms
         private readonly Dictionary<string, SpellInfo> spells = new Dictionary<string, SpellInfo>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> characterRules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly EffectValueChoice[][] creatureChoices;
+        private readonly Dictionary<string, EffectValueChoice[]> identifierChoices;
+        internal readonly Dictionary<string, string> EffectCreatures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        internal readonly Dictionary<string, uint> ExternalEffects = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         public List<SpellInfo> Spells { get; private set; }
         public string Root { get; private set; }
         public string Language { get; private set; }
@@ -204,7 +209,7 @@ namespace ThreeRealms
             }
         }
 
-        private string GetSearchableText(int strRef)
+        internal string GetSearchableText(int strRef)
         {
             try { return dialog.GetText(strRef); }
             catch (DecoderFallbackException)
@@ -225,6 +230,12 @@ namespace ThreeRealms
         {
             return table < 2 || table - 2 >= creatureChoices.Length
                 ? Enumerable.Empty<EffectValueChoice>() : creatureChoices[table - 2];
+        }
+
+        internal EffectValueChoice[] EffectIdentifierChoices(string table)
+        {
+            EffectValueChoice[] values;
+            return identifierChoices.TryGetValue(table, out values) ? values : new EffectValueChoice[0];
         }
 
         private EffectValueChoice[] LoadCreatureChoices(int index)
@@ -271,7 +282,7 @@ namespace ThreeRealms
                     displaySymbols = displaySymbols.OrderByDescending(name => name.EndsWith("_ALL", StringComparison.OrdinalIgnoreCase));
                 string label = displaySymbols.Where(CreatureLabels.ContainsKey)
                     .Select(name => CreatureLabels[name]).FirstOrDefault()
-                    ?? entry.Value[0].Replace('_', ' ');
+                    ?? EffectIdentifierLabels.Display(source, entry.Key, entry.Value[0]);
                 string help = source + ".IDS  ·  " + String.Join("／", entry.Value);
                 if (source == "RACE")
                 {
@@ -397,6 +408,9 @@ namespace ThreeRealms
             }
             finally {foreach(var pack in containers)pack.Dispose();}
             creatureChoices = Enumerable.Range(0, EffectCreatureTables.Length).Select(LoadCreatureChoices).ToArray();
+            identifierChoices = IdentifierRuleTables.Where(table => GetRuleTable(table).Length != 0)
+                .ToDictionary(table => table, table => ParseIdentifierChoices(GetRuleTable(table), table).ToArray(),
+                    StringComparer.OrdinalIgnoreCase);
             Spells = spells.Values.OrderBy(v => v.Code, StringComparer.OrdinalIgnoreCase).ToList();
             Items = items.Values.OrderBy(v => v.Code, StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -430,6 +444,8 @@ namespace ThreeRealms
             {
                 case ".itm": return ItemResourceType;
                 case ".spl": return SpellResourceType;
+                case ".cre": return CreatureResourceType;
+                case ".eff": return ExternalEffectResourceType;
                 case ".ids": return IdsResourceType;
                 case ".2da": return TableResourceType;
                 default: return 0;
@@ -442,7 +458,8 @@ namespace ThreeRealms
         }
         private static bool IsCatalogResource(string code, ushort type)
         {
-            return code.Length > 0 && (type == ItemResourceType || type == SpellResourceType || IsRuleResource(code,type));
+            return code.Length > 0 && (type == ItemResourceType || type == SpellResourceType ||
+                type == CreatureResourceType || type == ExternalEffectResourceType || IsRuleResource(code,type));
         }
         private void LoadLooseEntry(string code,ushort type,string path,Func<byte[]> read)
         {
@@ -454,9 +471,7 @@ namespace ThreeRealms
             catch(Exception ex)
             {
                 if (!IsResourceReadError(ex)) throw;
-                if (type == SpellResourceType) spells.Remove(code);
-                else if (type == ItemResourceType) items.Remove(code);
-                else characterRules.Remove(code);
+                RemoveUnreadableResource(code, type);
                 Warnings.Add(code+"："+ex.Message);
             }
         }
@@ -464,7 +479,30 @@ namespace ThreeRealms
         {
             if (type == SpellResourceType) spells[code] = new SpellInfo(code,data,dialog);
             else if (type == ItemResourceType) items[code] = new ItemInfo(code,data,path,isLoose,ItemDialog(code));
+            else if (type == CreatureResourceType)
+            {
+                if (data.Length < 16 || Encoding.ASCII.GetString(data, 0, 8) != "CRE V1.0")
+                    throw new InvalidDataException("不支援的生物資源格式。");
+                string title = GetSearchableText(BitConverter.ToInt32(data, 8)).Trim();
+                if (!SpellPicker.HasText(title)) title = GetSearchableText(BitConverter.ToInt32(data, 12)).Trim();
+                EffectCreatures[code] = SpellPicker.HasText(title) ? title : "";
+            }
+            else if (type == ExternalEffectResourceType)
+            {
+                if (data.Length < 20 || Encoding.ASCII.GetString(data, 0, 8) != "EFF V2.0")
+                    throw new InvalidDataException("不支援的外部效果格式。");
+                ExternalEffects[code] = BitConverter.ToUInt32(data, 0x10);
+            }
             else characterRules[code] = Encoding.UTF8.GetString(data).TrimStart('\uFEFF');
+        }
+
+        private void RemoveUnreadableResource(string code, ushort type)
+        {
+            if (type == SpellResourceType) spells.Remove(code);
+            else if (type == ItemResourceType) items.Remove(code);
+            else if (type == CreatureResourceType) EffectCreatures.Remove(code);
+            else if (type == ExternalEffectResourceType) ExternalEffects.Remove(code);
+            else characterRules.Remove(code);
         }
         private Stream OpenLocalBif(string name)
         {
@@ -552,7 +590,8 @@ namespace ThreeRealms
                     uint size = bif.ReadUInt32();
                     ushort type = bif.ReadUInt16();
                     bif.ReadUInt16();
-                    if (type == ItemResourceType || type == SpellResourceType || type == TableResourceType || type == IdsResourceType)
+                    if (type == ItemResourceType || type == SpellResourceType || type == TableResourceType ||
+                        type == IdsResourceType || type == CreatureResourceType || type == ExternalEffectResourceType)
                         entries[ArchiveKey(type, index)] = new ArchiveResource { Position = position, Size = size };
                 }
 
@@ -567,16 +606,16 @@ namespace ThreeRealms
                         bif.BaseStream.Position = entry.Position;
                         int limit = IsRuleResource(resource.Name,resource.Type) ? MaxRuleBytes : MaxItemBytes;
                         if (entry.Size > limit) throw new InvalidDataException("資源定義檔案過大。");
-                        byte[] data=bif.ReadBytes((int)entry.Size);
+                        int size = resource.Type == CreatureResourceType ? (int)Math.Min(entry.Size, 16u) :
+                            resource.Type == ExternalEffectResourceType ? (int)Math.Min(entry.Size, 20u) : (int)entry.Size;
+                        byte[] data = bif.ReadBytes(size);
                         AddResource(resource.Name,resource.Type,data,archivePath,false);
                     }
                     catch (Exception ex)
                     {
                         if (!IsResourceReadError(ex))
                             throw;
-                        if (resource.Type == SpellResourceType) spells.Remove(resource.Name);
-                        else if (resource.Type == ItemResourceType) items.Remove(resource.Name);
-                        else characterRules.Remove(resource.Name);
+                        RemoveUnreadableResource(resource.Name, resource.Type);
                         warnings.Add(resource.Name + "：" + ex.Message);
                     }
                 }
@@ -664,12 +703,30 @@ namespace ThreeRealms
         }
     }
 
+    internal struct SpellEffectInfo
+    {
+        internal readonly ushort Opcode;
+        internal readonly byte Target, Timing;
+        internal readonly uint Amount, Mode, Duration;
+
+        internal SpellEffectInfo(byte[] data, int offset)
+        {
+            Opcode = BitConverter.ToUInt16(data, offset);
+            Target = data[offset + 2];
+            Timing = data[offset + 0x0c];
+            Amount = BitConverter.ToUInt32(data, offset + 4);
+            Mode = BitConverter.ToUInt32(data, offset + 8);
+            Duration = BitConverter.ToUInt32(data, offset + 0x0e);
+        }
+    }
+
     public sealed class SpellInfo
     {
         public readonly string Code, Name, Description, Icon;
         public readonly bool HasDisplayName, HasAbilities;
         public readonly byte Target;
         public readonly int Level, Range;
+        internal readonly SpellEffectInfo[] Effects;
         public override string ToString() { return Name+"  ["+Code+"]"; }
 
         internal SpellInfo(string code, byte[] data, DialogTable dialog)
@@ -685,8 +742,10 @@ namespace ThreeRealms
             HasAbilities=count>0; Icon="";
             long start=BitConverter.ToUInt32(data,0x64);
             if(count>0 && (start<114 || start+count*40L>data.Length)) throw new InvalidDataException("法術能力表超出檔案範圍。");
-            int end=0, globalCount=BitConverter.ToUInt16(data,0x70);
-            if(globalCount>0)end=globalCount+BitConverter.ToUInt16(data,0x6e);
+            var ranges = new List<KeyValuePair<int, int>>();
+            int globalCount = BitConverter.ToUInt16(data, 0x70);
+            if (globalCount != 0)
+                ranges.Add(new KeyValuePair<int, int>(BitConverter.ToUInt16(data, 0x6e), globalCount));
             for(int i=0;i<count;i++)
             {
                 int a=(int)start+i*40, features=BitConverter.ToUInt16(data,a+0x1e);
@@ -697,10 +756,15 @@ namespace ThreeRealms
                     Icon=Encoding.ASCII.GetString(data,a+4,8).Split('\0')[0].Trim();
                 }
                 else if(data[a+0xc]!=Target) Target=Byte.MaxValue;
-                if(features!=0)end=Math.Max(end,BitConverter.ToUInt16(data,a+0x20)+features);
+                if (features != 0)
+                    ranges.Add(new KeyValuePair<int, int>(BitConverter.ToUInt16(data, a + 0x20), features));
             }
-            long effects=BitConverter.ToUInt32(data,0x6a);
-            if(end>0 && (effects<114 || effects+end*48L>data.Length)) throw new InvalidDataException("法術效果表超出檔案範圍。");
+            long effects = BitConverter.ToUInt32(data, 0x6a);
+            int end = ranges.Count == 0 ? 0 : ranges.Max(range => range.Key + range.Value);
+            if (end > 0 && (effects < 114 || effects + end * 48L > data.Length))
+                throw new InvalidDataException("法術效果表超出檔案範圍。");
+            Effects = ranges.SelectMany(range => Enumerable.Range(range.Key, range.Value)).Distinct()
+                .Select(index => new SpellEffectInfo(data, (int)(effects + index * 48L))).ToArray();
         }
     }
     public sealed class ItemInfo
@@ -771,7 +835,7 @@ namespace ThreeRealms
             Description = GetItemText(dialog, 0x54, 0x50);
             Flags = BitConverter.ToUInt32(data, 0x18);
             ItemType = BitConverter.ToUInt16(data, 0x1c);
-            Category = ItemType < Categories.Length ? Categories[ItemType] : "類別 " + ItemType.ToString(CultureInfo.InvariantCulture);
+            Category = ItemTypeName(ItemType);
             Price = BitConverter.ToUInt32(data, 0x34);
             StackLimit = BitConverter.ToUInt16(data, 0x38);
             Weight = BitConverter.ToUInt32(data, 0x4c);
@@ -794,6 +858,11 @@ namespace ThreeRealms
                 abilities.Add(new ItemAbility(data, offset));
             }
             Abilities = abilities.AsReadOnly();
+        }
+
+        internal static string ItemTypeName(uint value)
+        {
+            return value < Categories.Length ? Categories[value] : "類別 " + value.ToString(CultureInfo.InvariantCulture);
         }
 
         public byte[] CopyData()

@@ -87,7 +87,7 @@ namespace ThreeRealms
         {
             return s != null && s.HasDisplayName && HasText(s.Name);
         }
-        static bool HasText(string value)
+        internal static bool HasText(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return false;
             string text = value.Trim();

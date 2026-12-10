@@ -12,19 +12,23 @@ namespace ThreeRealms
             "未指定", "穿刺", "鈍擊", "揮砍", "投射", "徒手（非致命）", "穿刺／鈍擊", "穿刺／揮砍", "鈍擊／揮砍", "鈍擊投射"
         };
 
-        internal static IEnumerable<string> Sections(byte[] data, ItemInfo item, ItemAbility[] attacks)
+        internal static IEnumerable<string> Sections(byte[] data, ItemInfo item, ItemAbility[] attacks,
+            IReadOnlyDictionary<int, string[]> creatureModifiers)
         {
             var fields = new List<string>();
             if (item.IsDesignWeapon)
             {
-                fields.Add("武器特長類別：" + ItemRequirements.DescribeProficiency(data));
+                string proficiency = ItemRequirements.DescribeProficiency(data);
+                fields.Add("武器特長類別：" + (proficiency.StartsWith("代碼 ", StringComparison.Ordinal) ? "特殊" : proficiency));
                 fields.Add("使用類別：" + ((item.Flags & TwoHanded) != 0 ? "雙手" : "單手"));
             }
 
             fields.Add("重量：" + Number(item.Weight));
-            fields.Add("附魔等級：" + Number(item.Enchantment));
+            fields.Add("附魔等級：" + WithModifiers(Number(item.Enchantment), creatureModifiers, 344));
             fields.Add("使用條件：" + ItemRequirements.DescribeMinimums(data));
-            fields.AddRange(InventoryFlags(item.Flags));
+            if ((item.Flags & Inventory.MovableFlag) == 0) fields.Add("無法移動或丟棄");
+            if ((item.Flags & 1u) != 0) fields.Add("關鍵物品");
+            if ((item.Flags & 0x10u) != 0) fields.Add("詛咒：裝備後無法卸下");
             fields.Add("價格（金幣）：" + Number(item.Price));
             if (item.StackLimit > 1) fields.Add("最大堆疊量：" + Number(item.StackLimit));
             yield return String.Join("\n", fields);
@@ -33,25 +37,36 @@ namespace ThreeRealms
             {
                 var attack = attacks[index];
                 bool launcher = attack.AttackType == 4;
-                string dice = Number(attack.DiceCount) + "d" + Number(attack.DiceSize);
+                string dice = Number(attack.DiceCount) + "D" + Number(attack.DiceSize);
+                string damage = attack.DiceCount == 0 ? Signed(attack.DamageBonus) :
+                    dice + (attack.DamageBonus == 0 ? "" : Signed(attack.DamageBonus));
                 string damageType = attack.DamageType < DamageTypes.Length
-                    ? DamageTypes[attack.DamageType] : "原有類型（代碼 " + Number(attack.DamageType) + "）";
+                    ? DamageTypes[attack.DamageType] : "特殊";
                 if (launcher)
                 {
-                    dice = attack.DiceCount == 0 ? "由彈藥決定" : dice + "（發射器設定）";
-                    damageType = "依彈藥（發射器設定：" + damageType + "）";
+                    damage = attack.DiceCount == 0 ? "由彈藥決定" + (attack.DamageBonus == 0 ? "" : "，" + damage) :
+                        damage + "（武器本身）";
+                    damageType = "依彈藥";
                 }
                 yield return String.Join("\n", new[]
                 {
                     "【武器攻擊（" + AttackTitle(attack, index) + "）】",
-                    "命中加值：" + Signed(attack.ToHitBonus),
-                    "固定傷害加值：" + Signed(attack.DamageBonus),
-                    "傷害骰：" + dice,
+                    "零級命中值：" + WithModifiers(Signed(attack.ToHitBonus), creatureModifiers, 178, omitZero: true),
+                    "傷害力：" + WithModifiers(damage, creatureModifiers, 179, omitZero: true),
                     "傷害類型：" + damageType,
                     "武器速度：" + Number(attack.Speed),
                     "射程：" + Number(attack.Range)
                 });
             }
+        }
+
+        private static string WithModifiers(string baseValue, IReadOnlyDictionary<int, string[]> modifiers, int opcode,
+            bool omitZero = false)
+        {
+            string[] values;
+            if (!modifiers.TryGetValue(opcode, out values)) return baseValue;
+            string suffix = String.Join("，", values);
+            return omitZero && baseValue == "0" ? suffix : baseValue + "，" + suffix;
         }
 
         internal static IEnumerable<string> InventoryFlags(uint flags)

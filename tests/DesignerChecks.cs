@@ -35,6 +35,9 @@ internal static class DesignerChecks
     {
         string game = GameProfile.All.Single(profile => profile.IsValidInstall(catalog.Root)).Id;
         CheckEffectParameterPreview(catalog, game);
+        CheckLocalizedEffectFields(catalog, game);
+        CheckLocalizedWeaponText(catalog, game);
+        CheckSpellImmunity(catalog, game);
         CheckCreatureEffects(catalog, game);
         var boot = catalog.Find("BDBOOT05");
         foreach (int opcode in new[] { 142, 176, 309 })
@@ -139,6 +142,212 @@ internal static class DesignerChecks
         }
     }
 
+    private static void CheckLocalizedEffectFields(ResourceCatalog catalog, string game)
+    {
+        int translatedChoices = 0;
+        for (ushort opcode = 0; opcode < 368; opcode++)
+        {
+            for (int index = 1; index <= 3; index++)
+            {
+                var field = EffectEditorFields.Find(game, catalog, opcode, index, 0, 0);
+                if (index <= 2)
+                    Need(field != null && !String.IsNullOrWhiteSpace(field.Help), "Known effect lacks field guidance: " + opcode);
+                if (field == null || field.Choices.Length == 0) continue;
+                Need(field.Choices.All(option => !String.IsNullOrWhiteSpace(option.Label)) &&
+                    field.Choices.Length == field.Choices.Select(option => unchecked((uint)option.Value)).Distinct().Count(),
+                    "Effect choice has a missing name or duplicate value: #" + opcode + ", field " + index);
+                translatedChoices++;
+            }
+        }
+        Need(translatedChoices >= 120, "Editor did not load the localized menus.");
+        Console.WriteLine(game + " localized settings: 368 guides; " + translatedChoices + " fields with named choices.");
+
+        var invisible = WornEffect(20, 0, 2);
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            invisible, game, true, catalog))
+        {
+            var mode = Field<ComboBox>(dialog, "隱形類型");
+            Need(((EffectValueChoice)mode.SelectedItem).Label == "弱效隱形" &&
+                Field<TextBox>(dialog, "效果功能說明").Text.Contains("隱形類型 弱效隱形"),
+                "Invisibility mode did not show a localized setting in menu and preview.");
+            Need(ReadEffectDraft(dialog).SequenceEqual(invisible), "A translated dropdown changed the record.");
+        }
+
+        var projectile = WornEffect(83, 0, 319);
+        var field83 = EffectEditorFields.Find(game, catalog, 83, 2, 319, 0);
+        Need(field83.Choices.Any(choice => choice.Value == 319 && choice.Label == "蛛網投射物") &&
+            EffectEditorFields.Settings(game, catalog, projectile, true).Contains("蛛網投射物"),
+            "Projectile immunity requires the current installation's named PROJECTL projectile.");
+        var glow = EffectEditorFields.Find(game, catalog, 140, 1, 0, 0);
+        Need(glow.Choices.Any(choice => choice.Value == 2 && choice.Label == "箭矢"),
+            "Visual projectile index must apply the format's +1 offset.");
+
+        var school = EffectEditorFields.Find(game, catalog, 204, 2, 1, 0);
+        var proficiencies = EffectEditorFields.Find(game, catalog, 233, 2, 90, 0);
+        Need(school.Choices.Any(choice => choice.Value == 1 && choice.Label.Contains("防護")) &&
+            proficiencies.Choices.Any(choice => choice.Value == 90 && choice.Label.Contains("長劍")) &&
+            !proficiencies.Choices.Any(choice => choice.Value == 65536 + 99),
+            "School and proficiency options must use installed labels and exclude the unsafe halberd increment.");
+
+        var state = WornEffect(328, 0, 72);
+        ItemBytes.PutU32(state, 0x2c, 1);
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            state, game, true, catalog))
+        {
+            var preview = Field<TextBox>(dialog, "效果功能說明");
+            Need(preview.Text.Contains("無法隱形"), "Extended spell state must use SPLSTATE.IDS.");
+            var special = Children(dialog).OfType<ComboBox>().Single(control =>
+                control.Items.OfType<EffectValueChoice>().Any(choice => choice.Label.Contains("SPLSTATE")));
+            special.SelectedItem = special.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 0);
+            Need(!preview.Text.Split('\n').Any(line => line.Contains("目前欄位") && line.Contains("無法隱形")) &&
+                ItemBytes.U32(ReadEffectDraft(dialog), 8) == 72 &&
+                ItemBytes.U32(ReadEffectDraft(dialog), 0x2c) == 0, "Changing state table must retain the original raw code.");
+        }
+
+        var item = catalog.Find("SW1H01");
+        Need(EffectEditorReferences.ResolvedTitle(game, catalog, "ITM", item.Code) == item.Name,
+            "Item resource title should come from the active localization.");
+        Need(catalog.EffectCreatures.Any(pair => !String.IsNullOrWhiteSpace(pair.Value)) &&
+            catalog.ExternalEffects.Any(pair => EffectOpcodeCatalog.Find(game, (int)pair.Value) != null),
+            "CRE and EFF titles must be indexed from the game resources.");
+        var restriction = WornEffect(180, 1, 0);
+        System.Text.Encoding.ASCII.GetBytes(item.Code).CopyTo(restriction, 0x14);
+        string references = EffectEditorReferences.Details(game, catalog, 180, restriction, false);
+        Need(references.Contains(item.Name), "Effect references must show a resolved item name.");
+    }
+
+    private static void CheckLocalizedWeaponText(ResourceCatalog catalog, string game)
+    {
+        var design = ItemDesign.FromItem(game, catalog.Find("SW1H01"));
+        design.Story = "刃上留著一行舊字。";
+        design.TemplateNotes = "這是鍛造者寫下的備註。";
+        var immunity = WornEffect(318, 0, 0);
+        System.Text.Encoding.ASCII.GetBytes("SPWI304").CopyTo(immunity, 0x14);
+        var effects = new[] { WornEffect(7, 1, 0), WornEffect(8, 1, 0), WornEffect(9, 0, 0),
+            WornEffect(83, 0, 319), WornEffect(20, 0, 2), WornEffect(78, 2, 4), immunity };
+        design.Data = EquipmentEffects.Write(design.Data, effects);
+
+        using (var editor = new ItemDesignEditor())
+        {
+            editor.SetDesign(design, catalog);
+            editor.ApplyDescription(design);
+            string description = design.Description;
+            Need(description.Contains("免疫蛛網投射物") && description.Contains("弱效隱形") &&
+                description.Contains("力量 -2") && description.Contains(catalog.FindSpell("SPWI304").Name),
+                "Game text must show the localized projectile, spell, status and actual stat change: " + description);
+            Need(!description.Contains("SPLPROT") && !description.Contains("PROJECTL") &&
+                !description.Contains("SPWI304") && !description.Contains("套用角色色盤") &&
+                !description.Contains("選擇色彩疊層") && !description.Contains("閃爍色彩") &&
+                SameEffects(effects, EquipmentEffects.Read(design.Data)),
+                "Game-facing description exposed editor internals or changed effect data.");
+            Need(description.StartsWith(design.Story, StringComparison.Ordinal) && description.Contains(design.TemplateNotes),
+                "Generated wording must preserve story and supplemental text.");
+
+            string destination = Path.Combine(Path.GetTempPath(), "ThreeRealms-TextExport-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                ItemWorkshop.Export(destination, design);
+                string package = Directory.GetDirectories(destination).Single();
+                string resourceText = File.ReadAllText(Path.Combine(package, "strings.tra"));
+                Need(resourceText.Contains(description) && File.ReadAllBytes(Path.Combine(package, "item.itm")).SequenceEqual(design.Data),
+                    "Export must use the same game-facing wording and retain item bytes.");
+            }
+            finally
+            {
+                if (Directory.Exists(destination))
+                {
+                    foreach (string package in Directory.GetDirectories(destination))
+                    {
+                        foreach (string file in Directory.GetFiles(package)) File.Delete(file);
+                        Directory.Delete(package);
+                    }
+                    Directory.Delete(destination);
+                }
+            }
+        }
+    }
+
+    private static void CheckSpellImmunity(ResourceCatalog catalog, string game)
+    {
+        const string missingCode = "ZZXMISS";
+        var fireball = catalog.FindSpell("SPWI304");
+        var missile = catalog.FindSpell("SPWI112");
+        Need(SpellPicker.HasTitle(fireball) && SpellPicker.HasTitle(missile), "Known spell fixtures are missing.");
+        byte[] effect = SpellImmunityEffect(fireball.Code);
+        byte[] missing = SpellImmunityEffect(missingCode);
+        string label = EffectSemantics.Describe(game, effect, true, catalog);
+        Need(label.Contains(fireball.Name) && label.Contains(fireball.Code),
+            "The editor summary must identify the actual blocked spell: " + label);
+
+        using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+            effect, game, true, catalog))
+        {
+            var preview = Field<TextBox>(dialog, "效果功能說明");
+            var resource = Field<TextBox>(dialog, "免疫法術");
+            Need(preview.Text.Contains(fireball.Name) && ReadEffectDraft(dialog).SequenceEqual(effect),
+                "Opening the immunity effect must resolve the resource without changing the original record.");
+            resource.Text = missile.Code;
+            Need(preview.Text.Contains(missile.Name) && !preview.Text.Contains(fireball.Name) &&
+                ReadEffectDraft(dialog).SequenceEqual(SpellImmunityEffect(missile.Code)),
+                "Changing the spell must update the preview and store only the new resource reference.");
+            var opcode = Field<ComboBox>(dialog, "效果類型");
+            opcode.SelectedItem = opcode.Items.Cast<EffectValueChoice>().Single(choice => choice.Value == 101);
+            opcode.SelectedItem = opcode.Items.Cast<EffectValueChoice>().Single(choice => choice.Value == 206);
+            Need(resource.Text == missile.Code && preview.Text.Contains(missile.Name),
+                "Switching effect types must restore the selected immunity spell.");
+            resource.Text = missingCode;
+            Need(preview.Text.Contains("未找到法術資源") && preview.Text.Contains(missingCode) &&
+                ReadEffectDraft(dialog).SequenceEqual(missing), "An unresolved reference must remain visible and editable.");
+        }
+
+        var design = ItemDesign.FromItem(game, catalog.Find("SW1H01"));
+        design.Data = EquipmentEffects.Write(design.Data, new[] { effect, missing });
+        string text = ItemDescriptionEffects.Format(design, catalog);
+        Need(text.Contains(fireball.Name) && !text.Contains(fireball.Code) &&
+            (text.Contains("免疫指定法術") || text.Contains("免疫特定法術")) && !text.Contains(missingCode) &&
+            SameEffects(new[] { effect, missing }, EquipmentEffects.Read(design.Data)),
+            "The in-game description must resolve known spells, omit resource IDs and preserve the effects.");
+
+        if (game == "BGEE" && catalog.FindSpell("BDBELDIS") != null)
+        {
+            byte[] disease = SpellImmunityEffect("bdbeldis");
+            string diseaseLabel = EffectSemantics.Describe(game, disease, true, catalog);
+            Need(diseaseLabel.Contains("疾病（力量、體質各 -2）") && diseaseLabel.Contains("BDBELDIS"),
+                "The unnamed BDBELDIS reference must identify the disease and preserve its exact resource.");
+            using (var dialog = new ItemDesignEditor.ItemEffectFieldsDialog(System.Drawing.SystemFonts.MessageBoxFont,
+                disease, game, true, catalog))
+            {
+                string preview = Field<TextBox>(dialog, "效果功能說明").Text;
+                Need(preview.Contains("疾病（力量、體質各 -2）") && preview.Contains("60 秒") &&
+                    ReadEffectDraft(dialog).SequenceEqual(disease),
+                    "The BDBELDIS preview must explain its duration without modifying the record.");
+            }
+        }
+
+        var owner = typeof(ItemDesignEditor);
+        const System.Reflection.BindingFlags constructor = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var scopeType = owner.GetNestedType("EffectScope", System.Reflection.BindingFlags.NonPublic);
+        var scopes = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(scopeType));
+        scopes.Add(Activator.CreateInstance(scopeType, constructor, null,
+            new object[] { -1, "配戴效果", EquipmentEffectOptions.Equipped() }, null));
+        var editorType = owner.GetNestedType("EquipmentEffectDialog", System.Reflection.BindingFlags.NonPublic);
+        using (var dialog = (Form)Activator.CreateInstance(editorType, constructor, null,
+            new object[] { System.Drawing.SystemFonts.MessageBoxFont, design.Data, scopes, design.Name, game, catalog }, null))
+        {
+            var list = Field<ListBox>(dialog, "現有效果");
+            Need(list.Items.Count == 2 && list.Items[0].ToString().Contains(fireball.Name) &&
+                list.Items[1].ToString().Contains(missingCode), "The equipment effects list must distinguish both references.");
+        }
+    }
+
+    private static byte[] SpellImmunityEffect(string spellCode)
+    {
+        byte[] record = WornEffect(206, 0xF00080, 0);
+        System.Text.Encoding.ASCII.GetBytes(spellCode, 0, spellCode.Length, record, 0x14);
+        return record;
+    }
+
     private static void CheckCreatureEffects(ResourceCatalog catalog, string game)
     {
         foreach (ushort opcode in new ushort[] { 55, 100, 109, 175, 177, 178, 179, 185, 219, 238, 283, 319, 344 })
@@ -150,6 +359,7 @@ internal static class DesignerChecks
         }
 
         CheckCreatureDamageLayout(catalog, game);
+        CheckCreatureWeaponDescription(catalog, game);
 
         var original = WornEffect(344, 129, 4);
         ItemBytes.PutU32(original, 0x2c, 3);
@@ -208,6 +418,40 @@ internal static class DesignerChecks
                     ItemBytes.U32(effect, 0x2c) == 2 && EffectSemantics.Describe(game, effect, false, catalog).Contains("+2")),
                     "BDBOW01 must show the creature-specific hit and damage bonuses from its inline Special field.");
             }
+            CheckStockCreatureWeaponNotes(catalog, game);
+        }
+    }
+
+    private static void CheckStockCreatureWeaponNotes(ResourceCatalog catalog, string game)
+    {
+        foreach (string language in new[] { "zh_CN", "en_US" })
+        {
+            if (!ResourceCatalog.Languages(catalog.Root).Contains(language)) continue;
+            var localized = catalog.Language == language ? catalog : ResourceCatalog.Open(catalog.Root, language);
+            var stockBow = localized.Find("BDBOW01");
+            if (stockBow == null) continue;
+            var bow = ItemDesign.FromItem(game, stockBow);
+            bow.ImportTemplateStory(stockBow.Description);
+            string description = ItemDescriptionEffects.Format(bow, localized);
+            foreach (string prefix in new[] { "零級命中值：", "傷害力：" })
+            {
+                string stat = StatLine(description, prefix);
+                Need(stat.Contains("對矮人 +2") && stat.Contains("對地侏 +2"),
+                    "BDBOW01's worn bonuses should appear in the weapon statistics.");
+            }
+            string diseaseNote = bow.TemplateNotes.Split('\n').First(line => line.StartsWith("–", StringComparison.Ordinal));
+            Need(!description.Contains("+3对矮人和侏儒") && !description.Contains("+3 vs. dwarves and gnomes") &&
+                description.Contains(diseaseNote), "Duplicate stock damage lines must not remove unrelated notes.");
+
+            var stockSword = localized.Find("SW1H03");
+            var sword = ItemDesign.FromItem(game, stockSword);
+            sword.ImportTemplateStory(stockSword.Description);
+            string swordDescription = ItemDescriptionEffects.Format(sword, localized);
+            string hitNote = language == "zh_CN" ? "零级命中值：+1，对变形怪+3" : "THAC0: +1, +3 vs. shapeshifters";
+            string damageNote = language == "zh_CN" ? "伤害力：2d4+1，对变形怪+3" : "Damage: 2d4+1, +3 vs. shapeshifters";
+            Need(swordDescription.Contains(hitNote) && swordDescription.Contains(damageNote) &&
+                !swordDescription.Contains("判斷武器能否傷及目標"),
+                "Imported hit/damage rules with no regenerated equivalent must survive the condensed enchantment display.");
         }
     }
 
@@ -233,8 +477,8 @@ internal static class DesignerChecks
             var design = ItemDesign.FromItem(game, catalog.Find("SW1H01"));
             design.Data = EquipmentEffects.Write(design.Data, new[] { record });
             string description = ItemDescriptionEffects.Format(design, catalog);
-            Need(description.Split('\n').Any(line => line.TrimEnd('\r') == "• 食人魔類傷害 +4"),
-                "The automatic description must show the exact creature damage line: " + description);
+            Need(StatLine(description, "傷害力：").EndsWith("，對食人魔類 +4", StringComparison.Ordinal),
+                "The automatic damage stat must include the exact creature bonus: " + description);
 
             var opcode = Field<ComboBox>(dialog, "效果類型");
             opcode.SelectedItem = opcode.Items.OfType<EffectValueChoice>().Single(choice => choice.Value == 0);
@@ -258,8 +502,63 @@ internal static class DesignerChecks
             var lycanthrope = ReadEffectDraft(dialog);
             design.Data = EquipmentEffects.Write(design.Data, new[] { undead, lycanthrope });
             description = ItemDescriptionEffects.Format(design, catalog);
-            Need(description.Contains("• 不死生物傷害 -2") && description.Contains("• 獸化人類傷害 +7"),
+            string damageLine = StatLine(description, "傷害力：");
+            Need(damageLine.Contains("對不死生物 -2") && damageLine.Contains("對獸化人 +7"),
                 "Different classifications and signed bonuses must use the same description format: " + description);
+        }
+    }
+
+    private static string StatLine(string description, string prefix)
+    {
+        return description.Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal));
+    }
+
+    private static void CheckCreatureWeaponDescription(ResourceCatalog catalog, string game)
+    {
+        var design = ItemDesign.FromItem(game, catalog.Find("SW1H01"));
+        var attack = design.Inspect().Abilities.First(ability => ability.AttackType == 1 && ability.UseLocation == 1);
+        ItemBytes.PutU16(design.Data, attack.Offset + 0x14, 1);
+        ItemBytes.PutU16(design.Data, attack.Offset + 0x16, 4);
+        ItemBytes.PutU16(design.Data, attack.Offset + 0x18, 2);
+        ItemBytes.PutU16(design.Data, attack.Offset + 0x1a, 1);
+        var hit = WornEffect(178, 122, 4);
+        var damage = WornEffect(179, 122, 4);
+        var enchantment = WornEffect(344, 122, 4);
+        ItemBytes.PutU32(hit, 0x2c, 4);
+        ItemBytes.PutU32(damage, 0x2c, 4);
+        ItemBytes.PutU32(enchantment, 0x2c, 20);
+        design.Data = EquipmentEffects.Write(design.Data, new[] { hit, damage, enchantment });
+
+        var onHit = WornEffect(179, 129, 4);
+        onHit[0x0c] = 0;
+        onHit[0x12] = 39;
+        ItemBytes.PutU32(onHit, 0x0e, 6);
+        ItemBytes.PutU32(onHit, 0x2c, 8);
+        design.Data = EquipmentEffects.Write(design.Data, new[] { onHit }, attack.Offset);
+        design.Story = "劍刃上刻著鍛造者的名字。";
+        const string notes = "零級命中值：只有在月光下對狼人更有效。\n這柄劍是家族的傳家寶。";
+        design.TemplateNotes = notes;
+        byte[] before = (byte[])design.Data.Clone();
+
+        using (var editor = new ItemDesignEditor())
+        {
+            editor.SetDesign(design, catalog);
+            editor.ApplyDescription(design);
+            string text = design.Description;
+            // The manually retained stat note is in a separate generated section.
+            string automatic = text.Substring(0, text.IndexOf(ItemStoryText.NotesHeading, StringComparison.Ordinal));
+            Need(StatLine(automatic, "零級命中值：") == "零級命中值：+1，對獸化人 +4" &&
+                StatLine(automatic, "傷害力：") == "傷害力：2D4+1，對獸化人 +4" &&
+                StatLine(automatic, "附魔等級：").EndsWith("，對獸化人 +20", StringComparison.Ordinal) &&
+                !text.Contains("判斷武器能否傷及目標") && !text.Contains("武器傷害 +4"),
+                "Creature effects should use concise weapon stat lines: " + text);
+            Need(automatic.Split('\n').Any(line => line.StartsWith("• ", StringComparison.Ordinal) &&
+                line.Contains("食人魔類") && line.Contains("+8") && line.Contains("機率 40%")) &&
+                !StatLine(automatic, "傷害力：").Contains("+8"),
+                "An on-hit damage bonus must retain its chance and stay out of the static stat line: " + text);
+            Need(text.StartsWith(design.Story + "\n", StringComparison.Ordinal) && text.Contains(notes) &&
+                design.TemplateNotes == notes && before.SequenceEqual(design.Data),
+                "Updating displayed effects must keep player-written text and item data intact.");
         }
     }
 
@@ -288,6 +587,7 @@ internal static class DesignerChecks
             WornEffect(0, 20, 16), WornEffect(0, 20, 1), WornEffect(0, 20, 2),
             WornEffect(0, 20, 4), WornEffect(0, 20, 8), WornEffect(0, 2, 8),
             WornEffect(101, 0, 25), WornEffect(101, 0, 78),
+            WornEffect(7, 1, 0), WornEffect(7, 2, 1), WornEffect(7, 3, 2),
             WornEffect(142, 0, 30), WornEffect(169, 0, 6), WornEffect(267, 31238, 78),
             WornEffect(100, 9, 7), WornEffect(219, 3, 8), WornEffect(173, 100, 0),
             WornEffect(144, 0, 1), WornEffect(145, 0, 0), WornEffect(65535, 55, 66)
@@ -301,7 +601,7 @@ internal static class DesignerChecks
             && preview.Contains("召喚的惡魔無法以穿戴者為目標") && preview.Contains("保留的補充"),
             "The protection summary lost a documented effect or condition: " + preview);
         Need(!preview.Contains("參數一") && !preview.Contains("參數二") && !preview.Contains("65535")
-            && !preview.Contains("抑制指定文字訊息") && !preview.Contains("肖像圖示")
+            && !preview.Contains("抑制指定文字訊息") && !preview.Contains("肖像圖示") && !preview.Contains("套用角色色盤")
             && !preview.Contains("防御等级") && !preview.Contains("防护邪恶")
             && SameEffects(effects, EquipmentEffects.Read(draft.Data)),
             "The description shows implementation details or changed the underlying data.");
@@ -385,7 +685,7 @@ internal static class DesignerChecks
             Field<NumericUpDown>(editor, "命中加值").Value = -4;
             Field<NumericUpDown>(editor, "固定傷害加值").Value = 6;
             Need(preview.Text.Contains("重量：9") && preview.Text.Contains("附魔等級：7") &&
-                preview.Text.Contains("命中加值：-4") && preview.Text.Contains("固定傷害加值：+6") &&
+                preview.Text.Contains("零級命中值：-4") && preview.Text.Contains("傷害力：由彈藥決定，+6") &&
                 ItemDesign.SameDescription(design.Description, design.Story + "\n\n" + preview.Text),
                 "Inline number edits did not immediately update the composed description.");
         }

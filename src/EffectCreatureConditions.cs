@@ -27,15 +27,20 @@ namespace ThreeRealms
             { 0x102, "角色圓圈大小" }, { 0x106, "區域類型" }, { 0x111, "角色狀態" }, { 0x112, "法術狀態" },
             { 0x115, "召喚生物數量" }, { 0x116, "章節" }
         };
-        private static readonly Dictionary<uint, string> StateNames = new Dictionary<uint, string>
-        {
-            { 4, "恐慌" }, { 16, "隱形" }, { 0x40000, "目盲" }, { 0x400000, "高等隱形" }
-        };
-        private static readonly Dictionary<uint, string> SpellStateNames = new Dictionary<uint, string>
-        {
-            { 38, "耳聾" }, { 46, "霉菌之觸" }, { 47, "烈焰裹身" }, { 101, "防護不死生物卷軸" },
-            { 102, "狂野魔法區域" }, { 116, "靜電充能" }
-        };
+        private static readonly Dictionary<uint, EffectValueChoice> StateNames =
+            new[]
+            {
+                StateChoice(4, "恐慌", "STATE_PANIC"), StateChoice(16, "隱形", "STATE_INVISIBLE"),
+                StateChoice(0x40000, "目盲", "STATE_BLIND"), StateChoice(0x400000, "高等隱形", "STATE_IMPROVEDINVISIBILITY")
+            }.ToDictionary(choice => (uint)choice.Value);
+        private static readonly Dictionary<uint, EffectValueChoice> SpellStateNames =
+            new[]
+            {
+                StateChoice(38, "耳聾", "DEAFENED"), StateChoice(46, "霉菌之觸", "MOLD_TOUCH"),
+                StateChoice(47, "烈焰裹身", "SHROUD_OF_FLAME"),
+                StateChoice(101, "防護不死生物卷軸", "SCROLL_OF_PROTECTION_FROM_UNDEAD"),
+                StateChoice(102, "狂野魔法區域", "WILD_MAGIC_AREA"), StateChoice(116, "靜電充能", "STATIC_CHARGE")
+            }.ToDictionary(choice => (uint)choice.Value);
         private static readonly ConditionalWeakTable<ResourceCatalog, ConditionTable> Tables =
             new ConditionalWeakTable<ResourceCatalog, ConditionTable>();
 
@@ -60,8 +65,10 @@ namespace ThreeRealms
                     isUnused: true, displayUnsigned: true);
 
             uint selector = CreatureSelector(row.Stat);
-            var choices = selector == 0 ? null : table.CreatureChoices[selector];
-            string label = selector == 0 ? "條件比對值" : "比對" + Subject(row.Stat);
+            var choices = selector != 0 ? table.CreatureChoices[selector] :
+                row.Stat == 0x112 && (row.Relation == 1 || row.Relation == 5) ? table.SpellStates : null;
+            string label = selector != 0 || row.Stat == 0x112 ? "比對" + Subject(row.Stat) :
+                row.Stat == 0x111 ? "角色狀態遮罩" : "條件比對值";
             return new EffectParameterInfo(label, "此條件使用參數一。" + Describe(row, table, null) + "。", choices,
                 displayUnsigned: selector != 0 || row.Relation >= 6 || row.Stat >= 0x100);
         }
@@ -74,6 +81,24 @@ namespace ThreeRealms
             if (table == null || !table.Rows.TryGetValue(conditionRow, out row))
                 return "SPLPROT 條件 #" + Number(conditionRow) + "（比對值 " + Number(value) + "）";
             return Describe(row, table, value);
+        }
+
+        internal static string DescribeForGame(ResourceCatalog resources, ushort opcode, uint value, uint conditionRow)
+        {
+            if (!Applies(opcode) || resources == null) return null;
+            var table = Tables.GetValue(resources, catalog => new ConditionTable(catalog));
+            ConditionRow row;
+            if (!table.Rows.TryGetValue(conditionRow, out row)) return null;
+
+            uint effectiveValue = row.UsesParameter ? value : row.Value;
+            if (row.Stat == 0x10a && row.Relation == 4 && effectiveValue == 0) return "";
+            if (row.Relation != 1 && row.Relation != 5) return null;
+
+            string name = ValueName(row, table, effectiveValue);
+            if (name == null || !name.Any(character => character >= 0x3400 && character <= 0x9fff)) return null;
+            if (row.Stat == 0x112) return (row.Relation == 1 ? "帶有" : "未帶有") + "「" + name + "」效果";
+            if (row.Stat == 0x111) return null;
+            return (row.Relation == 1 ? "對象為" : "對象並非") + name;
         }
 
         private static string Describe(ConditionRow row, ConditionTable table, uint? parameter)
@@ -109,18 +134,20 @@ namespace ThreeRealms
         {
             if (!value.HasValue) return "指定值";
             uint selector = CreatureSelector(row.Stat);
-            string name = null;
-            if (selector != 0)
-            {
-                var choice = table.CreatureChoices[selector].FirstOrDefault(item => item.Value == value.Value);
-                if (choice != null) name = choice.Label;
-            }
-            else if (row.Stat == 0x111) StateNames.TryGetValue(value.Value, out name);
-            else if (row.Stat == 0x112) SpellStateNames.TryGetValue(value.Value, out name);
+            string name = ValueName(row, table, value.Value);
             string number = Number(value.Value);
             if (row.Relation >= 6) number = "0x" + value.Value.ToString("X", CultureInfo.InvariantCulture);
             else if (row.Stat < 0x100 && selector == 0) number = unchecked((int)value.Value).ToString(CultureInfo.InvariantCulture);
             return name == null ? number : "「" + name + "」（" + number + "）";
+        }
+
+        private static string ValueName(ConditionRow row, ConditionTable table, uint value)
+        {
+            uint selector = CreatureSelector(row.Stat);
+            var choices = selector != 0 ? table.CreatureChoices[selector] :
+                row.Stat == 0x111 ? table.States : row.Stat == 0x112 ? table.SpellStates : null;
+            var choice = choices == null ? null : choices.FirstOrDefault(item => item.Value == value);
+            return choice == null ? null : choice.Label;
         }
 
         private static string Subject(uint stat)
@@ -137,6 +164,11 @@ namespace ThreeRealms
         }
 
         private static string Number(uint value) { return value.ToString(CultureInfo.InvariantCulture); }
+
+        private static EffectValueChoice StateChoice(uint value, string label, string symbol)
+        {
+            return new EffectValueChoice(value, label, symbol, showValue: true);
+        }
 
         private sealed class ConditionRow
         {
@@ -157,15 +189,32 @@ namespace ThreeRealms
         {
             internal readonly Dictionary<uint, ConditionRow> Rows = new Dictionary<uint, ConditionRow>();
             internal readonly Dictionary<uint, EffectValueChoice[]> CreatureChoices = new Dictionary<uint, EffectValueChoice[]>();
-            internal readonly EffectValueChoice[] Choices;
+            internal readonly EffectValueChoice[] Choices, States, SpellStates;
 
             internal ConditionTable(ResourceCatalog resources)
             {
                 for (uint selector = 2; selector <= 9; selector++)
                     CreatureChoices.Add(selector, resources.EffectCreatureChoices(selector).ToArray());
+                States = LoadStateChoices(resources, "STATE", StateNames);
+                SpellStates = LoadStateChoices(resources, "SPLSTATE", SpellStateNames);
                 Load(resources.GetRuleTable("SPLPROT"));
                 Choices = Rows.OrderBy(pair => pair.Key).Select(pair => new EffectValueChoice(pair.Key,
                     Describe(pair.Value, this, null), "SPLPROT.2DA  ·  " + pair.Value.Name, showValue: true)).ToArray();
+            }
+
+            private static EffectValueChoice[] LoadStateChoices(ResourceCatalog resources, string table,
+                Dictionary<uint, EffectValueChoice> fallback)
+            {
+                var installed = resources.EffectIdentifierChoices(table);
+                if (installed.Length == 0) return fallback.Values.OrderBy(choice => choice.Value).ToArray();
+                return installed.Select(choice =>
+                {
+                    EffectValueChoice known;
+                    if (fallback.TryGetValue((uint)choice.Value, out known) &&
+                        String.Equals(choice.Label, known.Help.Replace('_', ' '), StringComparison.OrdinalIgnoreCase))
+                        return new EffectValueChoice(choice.Value, known.Label, choice.Help, showValue: true);
+                    return choice;
+                }).ToArray();
             }
 
             private void Load(string data)
