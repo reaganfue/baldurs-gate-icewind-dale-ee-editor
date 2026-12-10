@@ -49,6 +49,9 @@ namespace ThreeRealms
                 "IDS V1.0\n3\n0x9 SUMMONED_DEMON // stock value\n9 DEMON_ALIAS\n42 MY_CUSTOM_CREATURE");
             File.WriteAllText(Path.Combine(overrides, "alignmen.ids"), "15\n 0x03 MASK_EVIL\n0x11 LAWFUL_GOOD");
             File.WriteAllText(Path.Combine(overrides, "kit.ids"), "IDS\n-2147483648 WILDMAGE");
+            File.WriteAllText(Path.Combine(overrides, "race.ids"),
+                "IDS V1.0\n113 OGRE\n122 LYCANTHROPE\n129 TROLL\n530 MOD_CREATURE");
+            File.WriteAllText(Path.Combine(overrides, "class.ids"), "IDS V1.0\n202 LONG_BOW\n202 MAGE_ALL");
             string customTextFile = Path.Combine(fixture, "custom.tlk");
             WriteLookupDialog(customTextFile, "", "受到毒素影響");
             var catalog = new ResourceCatalog(fixture, "zh_TW", customTextFile);
@@ -58,8 +61,18 @@ namespace ThreeRealms
                 genders[0].Help.Contains("DEMON_ALIAS") && genders[1].Value == 42 &&
                 genders[1].Label == "MY CUSTOM CREATURE", "effect IDS hex, aliases and custom override");
             Check(catalog.EffectCreatureChoices(8).First().Label == "所有邪惡陣營" &&
+                catalog.EffectCreatureChoices(9).Single().Label == "狂野法師" &&
                 catalog.EffectCreatureChoices(9).Single().Value == 0x80000000L &&
                 !catalog.EffectCreatureChoices(UInt32.MaxValue).Any(), "effect IDS fallback, signed encoding, unknown table");
+            var races = catalog.EffectCreatureChoices(4).ToDictionary(choice => choice.Value);
+            Check(races[113].Label == "食人魔" && races[113].Help.Contains("OGRE") &&
+                races[122].Label == "獸化人類" && races[122].Help.Contains("LYCANTHROPE") &&
+                races[129].Label == "巨魔（食人魔類）" && races[129].Help.Contains("TROLL") &&
+                races[530].Label == "MOD CREATURE", "effect race localization, search aliases and unknown symbols");
+            var role = catalog.EffectCreatureChoices(5).Single();
+            Check(role.Value == 202 && role.Label == "所有法師類" &&
+                role.Help.Contains("LONG_BOW") && role.Help.Contains("MAGE_ALL"),
+                "effect class alias prefers the creature matching rule");
             Check(catalog.FindEffectTexts("#1", 20).Single().Value == "受到毒素影響" &&
                 catalog.FindEffectTexts("3", 20).Single().Value == "疾病", "effect TLK exact, custom and base fallback");
             Check(catalog.FindEffectTexts("毒素", 1).Single().Key == 1 &&

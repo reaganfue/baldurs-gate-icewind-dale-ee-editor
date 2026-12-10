@@ -249,7 +249,7 @@ namespace ThreeRealms
             private string RowLabel(byte[] record)
             {
                 ushort code = (ushort)ItemBytes.U16(record, 0);
-                string label = EffectSemantics.Describe(gameId, record, false);
+                string label = EffectSemantics.Describe(gameId, record, false, resources);
                 string reference = EffectReferenceText(resources, code, record);
                 if (String.IsNullOrWhiteSpace(reference)) return label;
                 reference = String.Join(" ", reference.Split(new[] { '\r', '\n', '\t' },

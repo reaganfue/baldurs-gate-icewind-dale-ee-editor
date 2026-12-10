@@ -50,13 +50,28 @@ namespace ThreeRealms
             "降低體質", "降低智力", "降低智慧", "降低魅力", "緩慢", "霉菌之觸（單一）",
             "霉菌之觸（遞減）", "傳染病").Select(choice => new EffectValueChoice(choice.Value + 4, choice.Label))).ToArray();
         private static readonly string[] CreatureTables = { "EA", "GENERAL", "RACE", "CLASS", "SPECIFIC", "GENDER", "ALIGN", "KIT" };
-        private static readonly EffectValueChoice[] CreatureSelectors =
+        private static readonly string[] CreatureTableNames = { "敵我關係", "生物分類", "種族", "職業", "特定分類", "性別與特殊身分", "善惡與秩序陣營", "職業專精" };
+        private static readonly EffectValueChoice[] CreatureSelectors = Enumerable.Range(0, CreatureTables.Length)
+            .Select(index => CreatureTableChoice(index, 2)).ToArray();
+        private static readonly EffectValueChoice[] CreatureStateSelectors = Enumerable.Range(0, CreatureTables.Length - 1)
+            .Select(index => CreatureTableChoice(index, 0)).ToArray();
+        private static readonly EffectValueChoice[] ItemUsabilitySelectors = CreatureSelectors.Concat(new[]
         {
-            new EffectValueChoice(2, "敵我關係"), new EffectValueChoice(3, "生物分類"),
-            new EffectValueChoice(4, "種族"), new EffectValueChoice(5, "職業"),
-            new EffectValueChoice(6, "特定分類"), new EffectValueChoice(7, "性別與特殊身分"),
-            new EffectValueChoice(8, "善惡與秩序陣營"),
-            new EffectValueChoice(9, "職業專精", "部分 EE 版本的專精比對有已知問題。")
+            new EffectValueChoice(10, "角色姓名", "從遊戲文字表選擇姓名。填 -1 可比對玩家建立的角色。", showValue: true),
+            new EffectValueChoice(11, "角色腳本名稱", "以腳本名稱欄位比對角色。留空可比對玩家建立的角色。", showValue: true)
+        }).ToArray();
+        private static readonly EffectValueChoice[] CharmModes = Names("中性魅惑", "敵對魅惑", "中性強效魅惑", "敵對強效魅惑",
+            "神術控制", "奴役魅惑").Concat(new[]
+        {
+            new EffectValueChoice(1000, "中性魅惑（無訊息）"), new EffectValueChoice(1001, "敵對魅惑（無訊息）"),
+            new EffectValueChoice(1002, "中性支配（無訊息）"), new EffectValueChoice(1003, "敵對支配（無訊息）"),
+            new EffectValueChoice(1004, "神術控制（無訊息）"), new EffectValueChoice(1005, "奴役魅惑（無訊息）")
+        }).ToArray();
+        private static readonly EffectValueChoice[] Races =
+        {
+            new EffectValueChoice(113, "食人魔", "OGRE", showValue: true),
+            new EffectValueChoice(122, "獸化人類", "LYCANTHROPE", showValue: true),
+            new EffectValueChoice(129, "巨魔（食人魔類）", "TROLL", showValue: true)
         };
         private static readonly EffectValueChoice[] Genders =
         {
@@ -76,7 +91,7 @@ namespace ThreeRealms
             new EffectValueChoice(0x31, "混亂善良生物"), new EffectValueChoice(0x32, "混亂中立生物"),
             new EffectValueChoice(0x33, "混亂邪惡生物")
         };
-        private static readonly EffectValueChoice[] AnyCreature = { new EffectValueChoice(0, "所有生物") };
+        private static readonly EffectValueChoice[] AnyCreature = { new EffectValueChoice(0, "所有生物", showValue: true) };
         private static readonly EffectValueChoice[] SpellProtectionMessages =
         {
             new EffectValueChoice(UInt32.MaxValue, "不顯示訊息"),
@@ -129,20 +144,55 @@ namespace ThreeRealms
             return Attacks(key).ToString("0.##", CultureInfo.InvariantCulture) + " 次";
         }
 
-        private static bool UsesCreatureTable(ushort opcode)
+        private static EffectValueChoice CreatureTableChoice(int index, int firstSelector)
         {
-            return opcode == 100 || opcode == 177 || opcode == 219;
+            return new EffectValueChoice(index + firstSelector,
+                CreatureTableNames[index] + "（" + CreatureTables[index] + ".IDS）", showValue: true);
+        }
+
+        internal static bool CreatureUsesSelector(ushort opcode)
+        {
+            switch (opcode)
+            {
+                case 55: case 72: case 100: case 109: case 175: case 177: case 178:
+                case 179: case 185: case 219: case 238: case 283: case 319: case 344:
+                    return true;
+                default: return false;
+            }
+        }
+
+        private static bool UsesGeneralForCharm(ushort opcode)
+        {
+            return opcode == 5 || opcode == 241;
+        }
+
+        // ResourceCatalog uses a common set of table codes, independent of each opcode's binary encoding.
+        internal static uint CreatureTable(ushort opcode, uint selector)
+        {
+            if (UsesGeneralForCharm(opcode)) return 3;
+            if (opcode == 72) return selector <= 6 ? selector + 2 : 0;
+            return CreatureUsesSelector(opcode) && selector >= 2 && selector <= 9 ? selector : 0;
         }
 
         internal static string CreatureIdsFile(ushort opcode, uint selector)
         {
-            return UsesCreatureTable(opcode) && selector >= 2 && selector <= 9 ? CreatureTables[selector - 2] + ".IDS" : null;
+            uint table = CreatureTable(opcode, selector);
+            return table != 0 ? CreatureTables[table - 2] + ".IDS" : null;
+        }
+
+        internal static string CreatureTableLabel(ushort opcode, uint selector)
+        {
+            uint table = CreatureTable(opcode, selector);
+            if (table != 0) return CreatureTableNames[table - 2];
+            if (opcode == 319 && (selector == 10 || selector == 11)) return ItemUsabilitySelectors[selector - 2].Label;
+            return null;
         }
 
         private static EffectValueChoice[] DefaultCreatureValues(uint selector)
         {
             switch (selector)
             {
+                case 4: return Races;
                 case 7: return Genders;
                 case 8: return Alignments;
                 default: return new EffectValueChoice[0];
@@ -157,12 +207,19 @@ namespace ThreeRealms
 
         internal static string CreatureLabel(ushort opcode, uint selector, uint value)
         {
-            return AllowsAnyCreature(opcode, selector) && value == 0 ? AnyCreature[0].Label : CreatureLabel(selector, value);
+            return AllowsAnyCreature(opcode, selector) && value == 0 ? AnyCreature[0].Label : CreatureLabel(CreatureTable(opcode, selector), value);
         }
 
-        private static bool AllowsAnyCreature(ushort opcode, uint selector)
+        internal static bool AllowsAnyCreature(ushort opcode, uint selector)
         {
-            return (opcode == 100 || opcode == 177) && selector == 2;
+            if (UsesGeneralForCharm(opcode)) return true;
+            if (selector != 2) return false;
+            // These effects use the unrestricted EA entry in stock EE resources.
+            switch (opcode)
+            {
+                case 55: case 100: case 109: case 175: case 177: case 185: case 238: case 283: return true;
+                default: return false;
+            }
         }
 
         internal static string ResourceKind(ushort opcode)
@@ -170,7 +227,7 @@ namespace ThreeRealms
             switch (opcode)
             {
                 case 111: case 112: case 122: case 123: return "ITM";
-                case 146: case 147: case 148: case 171: case 172: case 206: case 207: case 266: return "SPL";
+                case 146: case 147: case 148: case 171: case 172: case 206: case 207: case 266: case 326: return "SPL";
                 case 177: case 248: case 249: case 272: case 283: return "EFF";
                 case 174: return "WAV";
                 default: return null;
@@ -196,6 +253,19 @@ namespace ThreeRealms
         {
             if (parameter == 3)
             {
+                if (opcode == 344)
+                    return new EffectParameterInfo("武器附魔等級", "攻擊符合條件的生物時，以此數值判定武器的附魔等級。填 3 代表附魔 +3。",
+                        maximum: Int32.MaxValue, suggestedValue: 3);
+                if (opcode == 178 || opcode == 179)
+                    return new EffectParameterInfo(opcode == 178 ? "命中加值" : "武器傷害加值",
+                        "攻擊符合條件的生物時，將此數值加到" + (opcode == 178 ? "命中" : "武器傷害") + "。填正數提高，負數降低。",
+                        maximum: Int32.MaxValue, suggestedValue: 1);
+                if (opcode == 109)
+                    return new EffectParameterInfo("麻痺外觀", "假石化會讓非隊伍目標呈現石化外觀，仍保留一般麻痺的停動效果。",
+                        Names("一般麻痺", "假石化"));
+                if (opcode == 319)
+                    return new EffectParameterInfo("無法使用時的訊息", "選擇角色無法使用物品時顯示的遊戲文字。",
+                        minimum: -1, maximum: Int32.MaxValue, isStringReference: true);
                 if (opcode == 145)
                     return new EffectParameterInfo("施法限制提示", "施法受限時是否顯示訊息。", SpellMessages);
                 if (opcode == 25 || opcode == 78 || opcode == 218)
@@ -207,21 +277,28 @@ namespace ThreeRealms
 
             if (parameter != 1 && parameter != 2) return null;
 
-            if (UsesCreatureTable(opcode))
+            if (CreatureUsesSelector(opcode) || UsesGeneralForCharm(opcode))
             {
                 if (parameter == 2)
-                    return new EffectParameterInfo("生物比對方式", opcode == 219
-                        ? "對符合條件的生物，防禦等級與豁免各獲得固定 2 點加值。" : "先選比對方式，再選擇對應的對象。",
-                        CreatureSelectors, suggestedValue: opcode == 219 ? 8 : opcode == 100 ? 7 : 2);
+                    return CreatureSelectorInfo(opcode);
+                if (opcode == 319 && parameter2 == 10)
+                    return new EffectParameterInfo("角色姓名文字編號", "從遊戲文字表選擇姓名。填 -1 比對玩家建立的角色。",
+                        minimum: -1, maximum: Int32.MaxValue, suggestedValue: -1, isStringReference: true);
+                if (opcode == 319 && parameter2 == 11) return Unused;
+                uint table = CreatureTable(opcode, parameter2);
                 var choices = (creatureValues ?? Enumerable.Empty<EffectValueChoice>()).ToArray();
-                if (choices.Length == 0) choices = DefaultCreatureValues(parameter2);
+                if (choices.Length == 0) choices = DefaultCreatureValues(table);
                 if (AllowsAnyCreature(opcode, parameter2))
                     choices = AnyCreature.Concat(choices.Where(choice => choice.Value != 0)).ToArray();
-                var suggested = choices.FirstOrDefault(choice => (opcode == 219 && parameter2 == 8 && choice.Value == 3) ||
-                    (opcode == 100 && parameter2 == 7 && choice.Value == 9))
-                    ?? choices.FirstOrDefault();
-                return new EffectParameterInfo("對象", "選擇指定分類中的對象。可輸入遊戲模組使用的原始分類代碼。",
-                    choices, minimum: 0, displayUnsigned: true, suggestedValue: suggested == null ? (long?)null : suggested.Value);
+                var suggested = choices.FirstOrDefault(choice =>
+                    (opcode == 219 && parameter2 == 8 && choice.Value == 3) ||
+                    (opcode == 100 && parameter2 == 7 && choice.Value == 9));
+                string name = UsesGeneralForCharm(opcode) ? "指定生物分類" : opcode == 72 ? "新分類值" : "指定生物";
+                string help = opcode == 72 ? "目標會被設定成此分類。可輸入遊戲模組使用的原始分類代碼。" :
+                    table == 0 ? "此生物比對代碼沒有對應的分類清單，仍可保留或輸入原始數值。" :
+                    "從 " + CreatureIdsFile(opcode, parameter2) + " 選擇對象，或輸入遊戲模組使用的原始分類代碼。";
+                return new EffectParameterInfo(name, help, choices, minimum: 0, displayUnsigned: true,
+                    suggestedValue: suggested == null ? (long?)null : suggested.Value);
             }
 
             string stat;
@@ -328,6 +405,23 @@ namespace ThreeRealms
                 default:
                     return null;
             }
+        }
+
+        private static EffectParameterInfo CreatureSelectorInfo(ushort opcode)
+        {
+            if (UsesGeneralForCharm(opcode))
+                return new EffectParameterInfo("魅惑方式", "選擇魅惑、強效魅惑或控制等方式。指定生物固定從 GENERAL.IDS 選擇。", CharmModes);
+            if (opcode == 72)
+                return new EffectParameterInfo("要修改的分類", "選擇要改寫的目標分類。立即永久是可可靠修改此資料的時效。",
+                    CreatureStateSelectors);
+            if (opcode == 319)
+                return new EffectParameterInfo("生物比對方式", "選擇比對角色的分類、姓名或腳本名稱。進階欄位的效果威力 0 表示禁止，1 表示僅限。",
+                    ItemUsabilitySelectors, suggestedValue: 4);
+            string help = opcode == 219 ? "對符合條件的生物，防禦等級與豁免各獲得固定 2 點加值。" : "先選分類，再選擇要比對的生物。";
+            if (opcode == 100 || opcode == 178 || opcode == 179 || opcode == 219)
+                help += "部分加強版的職業專精比對有已知問題。";
+            long suggested = opcode == 219 ? 8 : opcode == 100 ? 7 : opcode == 177 ? 2 : 4;
+            return new EffectParameterInfo("生物比對方式", help, CreatureSelectors, suggestedValue: suggested);
         }
     }
 }

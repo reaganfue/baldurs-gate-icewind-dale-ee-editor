@@ -13,7 +13,7 @@ namespace ThreeRealms
         private const ushort ItemResourceType = 0x03ed, SpellResourceType = 0x03ee;
         private const ushort IdsResourceType = 0x03f0, TableResourceType = 0x03f4;
         private static readonly HashSet<string> CharacterRuleTables = new HashSet<string>(
-            new[] { "KITLIST", "HATERACE" }, StringComparer.OrdinalIgnoreCase);
+            new[] { "KITLIST", "HATERACE", "SPLPROT" }, StringComparer.OrdinalIgnoreCase);
         // These are the IDS table values used by creature-type effects such as #100 and #219.
         private static readonly string[] EffectCreatureTables =
             { "EA", "GENERAL", "RACE", "CLASS", "SPECIFIC", "GENDER", "ALIGN", "KIT" };
@@ -22,38 +22,146 @@ namespace ThreeRealms
         private static readonly Dictionary<string, string> CreatureLabels =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            // IDS symbols are translated here. The ID is always read from the installed table.
             { "ANYONE", "任何對象" }, { "INANIMATE", "無生命物體" }, { "PC", "隊伍成員" },
             { "FAMILIAR", "魔寵" }, { "ALLY", "盟友" }, { "CONTROLLED", "已受控制" },
             { "CHARMED", "受魅惑" }, { "REALLYCHARMED", "完全受魅惑" },
+            { "GOODBUTRED", "友善對象（紅圈）" }, { "GOODBUTBLUE", "友善對象（藍圈）" },
+            { "EVILBUTGREEN", "敵對對象（綠圈）" }, { "EVILBUTBLUE", "敵對對象（藍圈）" }, { "CHARMED_PC", "遭敵方魅惑" },
             { "GOODCUTOFF", "所有友善對象" }, { "NOTGOOD", "所有非友善對象" },
             { "AREAOBJECT", "區域物件" }, { "ANYTHING", "任何類型" }, { "NOTNEUTRAL", "所有非中立對象" },
             { "NOTEVIL", "所有非敵對對象" }, { "EVILCUTOFF", "所有敵對對象" }, { "ENEMY", "敵人" },
             { "GENERAL_ITEM", "一般物品" }, { "HUMANOID", "類人生物" }, { "ANIMAL", "動物" },
             { "DEAD", "已死亡" }, { "UNDEAD", "不死生物" }, { "GIANTHUMANOID", "巨型類人生物" },
             { "FROZEN", "已凍結" }, { "PLANT", "植物" }, { "MONSTER", "怪物" },
+            { "WEAPON", "武器" }, { "ARMOR", "護甲" }, { "AMULET", "護符" }, { "BELT", "腰帶" },
+            { "BOOTS", "靴子" }, { "AMMO", "彈藥" }, { "HELMET", "頭盔" }, { "KEY", "鑰匙" },
+            { "POTION", "藥水" }, { "RING", "戒指" }, { "SCROLL", "卷軸" }, { "SHIELD", "盾牌" }, { "GLOVES", "手套" },
+
             { "HUMAN", "人類" }, { "ELF", "精靈" }, { "HALF_ELF", "半精靈" },
             { "DWARF", "矮人" }, { "HALFLING", "半身人" }, { "GNOME", "地侏" }, { "HALFORC", "半獸人" },
             { "ANKHEG", "掘地蟲" }, { "BEAR", "熊" }, { "DOG", "狗" }, { "CAT", "貓" }, { "WOLF", "狼" },
             { "GHOUL", "食屍鬼" }, { "HOBGOBLIN", "大地精" }, { "OGRE", "食人魔" }, { "SPIDER", "蜘蛛" },
             { "SKELETON", "骷髏" }, { "DEMONIC", "惡魔類" }, { "BEHOLDER", "眼魔" },
+            { "LYCANTHROPE", "獸化人類" }, { "TROLL", "巨魔" }, { "SNOW_TROLL", "雪地巨魔" },
             { "MIND_FLAYER", "奪心魔" }, { "VAMPIRE", "吸血鬼" }, { "ORC", "獸人" }, { "GOBLIN", "地精" },
             { "GOLEM", "魔像" }, { "ELEMENTAL", "元素生物" }, { "DRAGON", "龍" },
-            { "ZOMBIE", "殭屍" }, { "LICH", "巫妖" }, { "TROLL", "巨魔" },
+            { "ZOMBIE", "殭屍" }, { "LICH", "巫妖" }, { "DEMILICH", "半巫妖" },
+            { "BASILISK", "石化蜥蜴" }, { "CARRIONCRAWLER", "腐屍爬蟲" }, { "DOPPLEGANGER", "變形怪" },
+            { "ETTERCAP", "蛛人" }, { "GIBBERLING", "狂猿" }, { "GNOLL", "豺狼人" }, { "KOBOLD", "狗頭人" },
+            { "WYVERN", "雙足飛龍" }, { "SLIME", "黏液怪" }, { "FAIRY", "妖精" }, { "VAMPYRE", "吸血怪" },
+            { "OTYUGH", "腐食獸" }, { "RAKSHASA", "羅剎" }, { "UMBERHULK", "巨怪" }, { "SAHUAGIN", "沙華魚人" },
+            { "SHADOW", "幽影" }, { "SPECTRE", "幽靈" }, { "WRAITH", "怨靈" }, { "KUO-TOA", "寇濤魚人" },
+            { "MIST", "霧怪" }, { "DUERGAR", "灰矮人" }, { "MEPHIT", "魔蝠" }, { "MIMIC", "擬態怪" },
+            { "IMP", "小魔鬼" }, { "GIANT", "巨人" }, { "GENIE", "巨靈" }, { "STATUE", "雕像" },
+            { "RABBIT", "兔子" }, { "GITHYANKI", "吉斯洋基人" }, { "TIEFLING", "提夫林" }, { "YUANTI", "蛇人" },
+            { "SOLAR", "熾天神使" }, { "ANTISOLAR", "墮落熾天神使" },
+            { "PLANATAR", "異界神使" }, { "DARKPLANATAR", "黑暗異界神使" },
+            { "BEETLE", "甲蟲" }, { "LIZARDMAN", "蜥蜴人" }, { "MYCONID", "蕈人" }, { "BUGBEAR", "熊地精" },
+            { "FEYR", "驚怖魔" }, { "POMAB_IMAGE", "波馬的虛像" },
+            { "HOOK_HORROR", "鉤爪恐獸" }, { "SHRIEKER", "尖嘯蕈" }, { "SALAMANDER", "蠑螈怪" },
+            { "BIRD", "鳥類" }, { "MINOTAUR", "牛頭人" }, { "DRIDER", "蛛化卓爾" }, { "SIMULACRUM", "擬像" },
+            { "HARPY", "鷹身女妖" }, { "SPECTRAL_UNDEAD", "虛體不死生物" }, { "SHAMBLING_MOUND", "蔓生怪" },
+            { "CHIMERA", "奇美拉" }, { "HALF_DRAGON", "半龍" }, { "YETI", "雪怪" }, { "KEG", "木桶" },
+            { "WILL-O-WISP", "鬼火" }, { "MAMMAL", "哺乳類" }, { "REPTILE", "爬蟲類" }, { "TREANT", "樹人" },
+            { "AASIMAR", "阿斯莫" }, { "ETTIN", "雙頭巨人" }, { "MANTICORE", "獅蠍" },
+            { "SVIRFNEBLIN", "深地地侏" }, { "CHICKEN", "雞" }, { "NO_RACE", "無種族" },
+            { "SWORD", "劍" }, { "BOW", "弓" }, { "XBOW", "弩" }, { "STAFF", "法杖" }, { "SLING", "投石索" },
+            { "MACE", "釘頭錘" }, { "DAGGER", "匕首" }, { "SPEAR", "長矛" }, { "FIST", "拳" },
+            { "HAMMER", "錘" }, { "MORNINGSTAR", "晨星錘" }, { "ROBES", "長袍" },
+            { "LEATHER", "皮甲" }, { "CHAIN", "鎖甲" }, { "PLATE", "板甲" },
+
             { "MAGE", "法師" }, { "FIGHTER", "戰士" }, { "CLERIC", "牧師" }, { "THIEF", "盜賊" },
             { "BARD", "吟遊詩人" }, { "PALADIN", "聖武士" }, { "DRUID", "德魯伊" }, { "RANGER", "遊俠" },
             { "SORCERER", "術士" }, { "MONK", "武僧" }, { "SHAMAN", "薩滿" },
+            { "FIGHTER_MAGE", "戰士／法師" }, { "FIGHTER_CLERIC", "戰士／牧師" },
+            { "FIGHTER_THIEF", "戰士／盜賊" }, { "FIGHTER_DRUID", "戰士／德魯伊" },
+            { "FIGHTER_MAGE_THIEF", "戰士／法師／盜賊" }, { "FIGHTER_MAGE_CLERIC", "戰士／法師／牧師" },
+            { "MAGE_THIEF", "法師／盜賊" }, { "CLERIC_MAGE", "牧師／法師" },
+            { "CLERIC_THIEF", "牧師／盜賊" }, { "CLERIC_RANGER", "牧師／遊俠" },
             { "MAGE_ALL", "所有法師類" }, { "FIGHTER_ALL", "所有戰士類" }, { "CLERIC_ALL", "所有牧師類" },
             { "THIEF_ALL", "所有盜賊類" }, { "BARD_ALL", "所有吟遊詩人類" }, { "PALADIN_ALL", "所有聖武士類" },
-            { "DRUID_ALL", "所有德魯伊類" }, { "RANGER_ALL", "所有遊俠類" },
+            { "DRUID_ALL", "所有德魯伊類" }, { "RANGER_ALL", "所有遊俠類" }, { "NO_CLASS", "無職業" },
+            { "BASILISK_GREATER", "高等石化蜥蜴" }, { "BEAR_BLACK", "黑熊" }, { "BEAR_BROWN", "棕熊" },
+            { "BEAR_CAVE", "洞熊" }, { "BEAR_POLAR", "北極熊" }, { "BEETLE_RHINO", "獨角甲蟲" },
+            { "DOG_WAR", "戰犬" }, { "DOG_WILD", "野犬" }, { "DOPPLEGANGER_GREATER", "高等變形怪" },
+            { "ELEMENTAL_AIR", "氣元素" }, { "ELEMENTAL_EARTH", "土元素" },
+            { "ELEMENTAL_FIRE", "火元素" }, { "ELEMENTAL_WATER", "水元素" },
+            { "FAIRY_DRYAD", "樹精" }, { "FAIRY_NEREID", "海仙女" }, { "FAIRY_NYMPH", "寧芙" }, { "FAIRY_SIRINE", "海妖女" },
+            { "DRIZZT", "崔斯特" }, { "ELMINSTER", "伊爾明斯特" }, { "SAREVOK", "沙洛佛克" }, { "VOLO", "瓦羅" },
+            { "GHOUL_GHAST", "妖鬼" }, { "GHOUL_REVEANT", "亡魂" }, { "OGRE_OGRILLON", "魔獸人" },
+            { "NEOTHELID", "奪心巨蟲" }, { "REMORHAZ", "冰蠕蟲" },
+            { "GENIE_DJINNI", "風巨靈" }, { "GENIE_DAO", "土巨靈" }, { "GENIE_EFREETI", "火巨靈" },
+            { "GENIE_NOBLE_DJINNI", "貴族風巨靈" }, { "GENIE_NOBLE_EFREETI", "貴族火巨靈" },
+            { "GOLEM_CLAY", "黏土魔像" }, { "GOLEM_FLESH", "血肉魔像" }, { "GOLEM_ICE", "寒冰魔像" },
+            { "GOLEM_IRON", "鋼鐵魔像" }, { "GOLEM_STONE", "石魔像" },
+            { "GREEN_DRAGON", "綠龍" }, { "RED_DRAGON", "紅龍" }, { "SHADOW_DRAGON", "影龍" }, { "SILVER_DRAGON", "銀龍" },
+            { "GREEN_SLIME", "綠色黏液怪" }, { "GREY_OOZE", "灰泥怪" }, { "MUSTARD_JELLY", "芥末膠怪" },
+            { "OCRE_JELLY", "赭色膠怪" }, { "OLIVE_SLIME", "橄欖色黏液怪" },
+            { "DEATHKNIGHT", "死亡騎士" }, { "TANARI", "塔那厘惡魔" }, { "SPECTRAL_TROLL", "幽靈巨魔" },
+            { "SKELETON_WARRIOR", "骷髏戰士" }, { "WEREWOLF", "狼人" }, { "WOLFWERE", "人化狼" }, { "WIGHT", "屍妖" },
+            { "OGRE_HALFOGRE", "半食人魔" }, { "OGRE_MAGE", "食人魔法師" },
+            { "SPIDER_GIANT", "巨型蜘蛛" }, { "SPIDER_HUGE", "大型蜘蛛" },
+            { "SPIDER_PHASE", "相位蜘蛛" }, { "SPIDER_SWORD", "劍蛛" }, { "SPIDER_WRAITH", "怨靈蛛" },
+            { "SPIDER_CENTEOL", "珊蒂兒的蜘蛛" }, { "FOOD_CREATURE", "獵物" }, { "HUNTER_CREATURE", "獵手" },
+            { "WOLF_WORG", "座狼" }, { "WOLF_DIRE", "凶暴狼" }, { "WOLF_WINTER", "冬狼" },
+            { "WOLF_VAMPIRIC", "吸血狼" }, { "WOLF_DREAD", "恐狼" }, { "ZOMBIE_NORMAL", "一般殭屍" },
+            { "SALAMANDER_FIRE", "火焰蠑螈" }, { "SALAMANDER_FROST", "冰霜蠑螈" },
+            { "INNOCENT", "平民" }, { "FLAMING_FIST", "焰拳" }, { "TOWN_GUARD", "城鎮衛兵" },
+            { "CANDLEKEEP_WATCHER", "燭堡守衛" }, { "AMNISH_SOLDIER", "安姆士兵" },
+            { "WIZARD_EYE", "法師之眼" }, { "LONG_SWORD", "長劍" }, { "LONG_BOW", "長弓" },
+
+            { "ALLIES", "友方群組" }, { "ALLIES2", "友方群組 2" }, { "ALLIES3", "友方群組 3" },
+            { "ALLIES_NEUTRAL", "中立友方群組" }, { "ALLIES_NEUTRAL2", "中立友方群組 2" },
+            { "HOSTILES", "敵方群組" }, { "HOSTILES2", "敵方群組 2" }, { "HOSTILES3", "敵方群組 3" },
+            { "HOSTILES4", "敵方群組 4" }, { "NEUTRALS", "中立群組" }, { "NORMAL", "一般" },
+            { "MAGIC", "魔法類" }, { "NO_MAGIC", "非魔法類" }, { "CULTIST", "教團信徒" },
+            { "DARK_DRUID", "黑暗德魯伊" }, { "GOOD_DRUID", "善良德魯伊" }, { "DROW", "卓爾精靈" },
+            { "FIEND", "邪魔" }, { "FIEND_SUMMONED", "召喚的邪魔" }, { "IRON_THRONE", "鐵王座" },
+            { "PETRIFIED", "已石化" }, { "PRIEST", "祭司" }, { "SACRIFICE", "祭品" },
+            { "SHARRAN", "莎爾信徒" }, { "SLAYER", "殺戮者" }, { "SPIRIT", "靈體" },
+            { "UNDERDARK", "幽暗地域" }, { "WATER_DWELLING", "水棲" }, { "CRUSADERS", "遠征軍" },
+            { "AUTINN_CREW", "奧廷的同夥" }, { "LUCILLA_CREW", "露西拉的同夥" }, { "CULAK_SPIDER", "庫拉克蜘蛛群組" },
+
             { "MALE", "男性" }, { "FEMALE", "女性" }, { "OTHER", "其他" }, { "NIETHER", "無性別" },
             { "BOTH", "兼具兩種性別" }, { "SUMMONED", "召喚生物" }, { "ILLUSIONARY", "幻象" },
             { "SUMMONED_DEMON", "召喚的惡魔" }, { "IMPRISONED_SUMMONED", "被禁錮的召喚生物" },
+            { "EXTRA", "額外分類 1" }, { "EXTRA2", "額外分類 2" }, { "EXTRA3", "額外分類 3" },
+            { "EXTRA4", "額外分類 4" }, { "EXTRA5", "額外分類 5" }, { "EXTRA6", "額外分類 6" },
+            { "EXTRA7", "額外分類 7" }, { "EXTRA8", "額外分類 8" }, { "EXTRA9", "額外分類 9" },
+            { "EXTRA10", "額外分類 10" },
             { "NONE", "無" }, { "LAWFUL_GOOD", "守序善良" }, { "LAWFUL_NEUTRAL", "守序中立" },
             { "LAWFUL_EVIL", "守序邪惡" }, { "NEUTRAL_GOOD", "中立善良" }, { "NEUTRAL", "中立" },
             { "NEUTRAL_EVIL", "中立邪惡" }, { "CHAOTIC_GOOD", "混亂善良" }, { "CHAOTIC_NEUTRAL", "混亂中立" },
             { "CHAOTIC_EVIL", "混亂邪惡" }, { "MASK_GOOD", "所有善良陣營" }, { "MASK_EVIL", "所有邪惡陣營" },
             { "MASK_GENEUTRAL", "所有善惡中立陣營" }, { "MASK_LCNEUTRAL", "所有秩序中立陣營" },
-            { "MASK_LAWFUL", "所有守序陣營" }, { "MASK_CHAOTIC", "所有混亂陣營" }
+            { "MASK_LAWFUL", "所有守序陣營" }, { "MASK_CHAOTIC", "所有混亂陣營" },
+
+            { "TRUECLASS", "基礎職業" }, { "BERSERKER", "狂戰士" }, { "WIZARDSLAYER", "法師殺手" },
+            { "KENSAI", "劍聖" }, { "CAVALIER", "騎士" }, { "INQUISITOR", "審判者" },
+            { "UNDEADHUNTER", "不死生物獵人" }, { "MAGESCHOOL_ABJURER", "防護師" }, { "MAGESCHOOL_CONJURER", "咒法師" },
+            { "MAGESCHOOL_DIVINER", "預言師" }, { "MAGESCHOOL_ENCHANTER", "惑控師" }, { "MAGESCHOOL_GENERALIST", "通才法師" },
+            { "MAGESCHOOL_ILLUSIONIST", "幻術師" }, { "MAGESCHOOL_INVOKER", "塑能師" },
+            { "MAGESCHOOL_NECROMANCER", "死靈師" }, { "MAGESCHOOL_TRANSMUTER", "變化師" },
+            { "FERALAN", "弓箭手" }, { "STALKER", "追蹤者" }, { "BEASTMASTER", "馴獸師" },
+            { "ASSASIN", "刺客" }, { "ASSASSIN", "刺客" }, { "BOUNTYHUNTER", "賞金獵人" },
+            { "SWASHBUCKLER", "豪俠" }, { "BLADE", "劍舞者" }, { "JESTER", "弄臣" }, { "SKALD", "戰歌詩人" },
+            { "GODTALOS", "塔洛斯祭司" }, { "GODHELM", "海姆祭司" }, { "GODLATHANDER", "洛山達祭司" },
+            { "TOTEMIC", "圖騰德魯伊" }, { "SHAPESHIFTER", "變形者" }, { "BEASTFRIEND", "復仇者" },
+            { "BARBARIAN", "野蠻人" }, { "WILDMAGE", "狂野法師" }, { "BLACKGUARD", "黑衛" },
+            { "SHADOWDANCER", "影舞者" }, { "DWARVEN_DEFENDER", "矮人防禦者" },
+            { "DRAGON_DISCIPLE", "龍脈術士" }, { "DARK_MOON", "暗月武僧" }, { "SUN_SOUL", "日魂武僧" },
+            { "GRIZZLY_BEAR", "灰熊" }, { "OHTYR", "提爾祭司" }, { "OHTEMPUS", "坦帕斯祭司" }
+        };
+        private static readonly Dictionary<string, string> RaceSearchAliases =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "OGRE", "歐格" },
+            { "TROLL", "食人魔類／巨魔類" },
+            { "LYCANTHROPE", "獸化人／獸化症生物" },
+            { "GNOME", "侏儒" },
+            { "DEMONIC", "惡魔" },
+            { "YUANTI", "袁提" }
         };
         private const int MaxRuleBytes = 1024 * 1024;
         private const uint ResourceIndexMask = 0x3fff;
@@ -62,6 +170,7 @@ namespace ThreeRealms
         private readonly Dictionary<string, ItemInfo> items = new Dictionary<string, ItemInfo>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, SpellInfo> spells = new Dictionary<string, SpellInfo>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> characterRules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly EffectValueChoice[][] creatureChoices;
         public List<SpellInfo> Spells { get; private set; }
         public string Root { get; private set; }
         public string Language { get; private set; }
@@ -114,15 +223,20 @@ namespace ThreeRealms
 
         internal IEnumerable<EffectValueChoice> EffectCreatureChoices(uint table)
         {
-            if (table < 2 || table - 2 >= EffectCreatureTables.Length) return Enumerable.Empty<EffectValueChoice>();
-            string source = EffectCreatureTables[table - 2];
+            return table < 2 || table - 2 >= creatureChoices.Length
+                ? Enumerable.Empty<EffectValueChoice>() : creatureChoices[table - 2];
+        }
+
+        private EffectValueChoice[] LoadCreatureChoices(int index)
+        {
+            string source = EffectCreatureTables[index];
             string definitions = GetRuleTable(source);
-            if (table == 8 && String.IsNullOrWhiteSpace(definitions))
+            if (source == "ALIGN" && String.IsNullOrWhiteSpace(definitions))
             {
                 source = "ALIGNMEN";
                 definitions = GetRuleTable(source);
             }
-            return ParseIdentifierChoices(definitions, source);
+            return ParseIdentifierChoices(definitions, source).ToArray();
         }
 
         private static IEnumerable<EffectValueChoice> ParseIdentifierChoices(string definitions, string source)
@@ -152,11 +266,21 @@ namespace ThreeRealms
 
             foreach (var entry in names.OrderBy(pair => pair.Key))
             {
-                string label = entry.Value.Where(CreatureLabels.ContainsKey)
+                IEnumerable<string> displaySymbols = entry.Value;
+                if (source == "CLASS")
+                    displaySymbols = displaySymbols.OrderByDescending(name => name.EndsWith("_ALL", StringComparison.OrdinalIgnoreCase));
+                string label = displaySymbols.Where(CreatureLabels.ContainsKey)
                     .Select(name => CreatureLabels[name]).FirstOrDefault()
                     ?? entry.Value[0].Replace('_', ' ');
-                yield return new EffectValueChoice(entry.Key, label,
-                    source + ".IDS  ·  " + String.Join("／", entry.Value));
+                string help = source + ".IDS  ·  " + String.Join("／", entry.Value);
+                if (source == "RACE")
+                {
+                    if (label == "巨魔") label += "（食人魔類）";
+                    string aliases = String.Join("／", entry.Value.Where(RaceSearchAliases.ContainsKey)
+                        .Select(name => RaceSearchAliases[name]));
+                    if (aliases.Length != 0) help += "　可搜尋 " + aliases;
+                }
+                yield return new EffectValueChoice(entry.Key, label, help, showValue: true);
             }
         }
 
@@ -272,6 +396,7 @@ namespace ThreeRealms
                 }
             }
             finally {foreach(var pack in containers)pack.Dispose();}
+            creatureChoices = Enumerable.Range(0, EffectCreatureTables.Length).Select(LoadCreatureChoices).ToArray();
             Spells = spells.Values.OrderBy(v => v.Code, StringComparer.OrdinalIgnoreCase).ToList();
             Items = items.Values.OrderBy(v => v.Code, StringComparer.OrdinalIgnoreCase).ToList();
         }
