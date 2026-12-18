@@ -77,7 +77,7 @@ namespace ThreeRealms
         }
     }
 
-    internal static class ItemWorkshop
+    internal static partial class ItemWorkshop
     {
         static readonly int[] TextReferences={8,12,0x50,0x54};
 
@@ -217,13 +217,17 @@ namespace ThreeRealms
         }
         internal static bool Apply(string root,string language,ItemDesign d,string exe)
         {
+            return WithResourceLock(root,path=>ApplyLocked(path,language,d,exe));
+        }
+        static T WithResourceLock<T>(string root,Func<string,T> operation)
+        {
             root=Path.GetFullPath(root);
             string key=Digest(Utf8(root.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar).ToUpperInvariant()));
             using(var guard=new Mutex(false,"Local\\ThreeRealmsResources-"+key))
             {
                 try { if(!guard.WaitOne(0)) throw new IOException("另一個修改器正在套用這款遊戲的物品。"); }
                 catch(AbandonedMutexException) { /* The previous process already exited. Recheck files below. */ }
-                try { return ApplyLocked(root,language,d,exe); }
+                try { return operation(root); }
                 finally {guard.ReleaseMutex();}
             }
         }
@@ -246,13 +250,21 @@ namespace ThreeRealms
             return copy;
         }
 
+        private static bool CanReuseText(ItemDesign d,ItemInfo template)
+        {
+            return template!=null && template.HasDisplayName &&
+                (d.UseGameText || (template.Name==d.Name && ItemDesign.SameDescription(template.Description,d.Description)));
+        }
+
         private static bool ApplyOriginalTextCopy(string root,string language,ItemDesign d)
         {
             var current=ResourceCatalog.Open(root,language);
             var template=current.Find(d.Template);
-            if(template==null || !template.HasDisplayName ||
-                (!d.UseGameText && (template.Name!=d.Name || !ItemDesign.SameDescription(template.Description,d.Description))))
-                throw new IOException("目前生效的文字表來自玩家資料夾或未合併 DLC。勾選「沿用遊戲名稱與說明」可套用範本文字。使用自訂文字時，請先整合玩家文字表；未合併 DLC 可使用 DLC Merger。");
+            if(!CanReuseText(d,template))
+                throw new IOException((ResourceCatalog.HomeOverridesText(root,language)
+                    ? "玩家資料夾的 "+language+" 文字表優先於遊戲。請先核對玩家文字表，修改器會保留該檔。"
+                    : "目前有未整合的 DLC。自動整合只支援《柏德之門 1》的單一《龍矛圍城》封包。")+
+                    "若只需修改數值，可勾選「沿用遊戲名稱與說明」。");
             CopyTextReferences(d,template);
             string records=Path.Combine(root,"ThreeRealms-ItemBackups",d.Code);
             string receipt=Path.Combine(records,"sha256.txt");
@@ -285,6 +297,7 @@ namespace ThreeRealms
             if(!GameProfile.All.Single(profile=>profile.Id==d.Game).IsValidInstall(root)) throw new InvalidDataException("物品設計與遊戲安裝版本不符。");
             language=ResourceCatalog.Languages(root).FirstOrDefault(name=>name.Equals((language??"").Trim(),StringComparison.OrdinalIgnoreCase));
             if(language==null || !Regex.IsMatch(language,@"\A[A-Za-z0-9_]+\z")) throw new InvalidDataException("請先載入此安裝的遊戲語系。");
+            if(d.Game=="BGEE") CheckSodState(root);
             if(ResourceCatalog.HomeOverridesText(root,language) || PackedDlc.HasPackedText(root)) return ApplyOriginalTextCopy(root,language,d.Copy());
 
             string originalMod=PackageName(d);

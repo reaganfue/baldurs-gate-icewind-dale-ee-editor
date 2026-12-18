@@ -4,6 +4,10 @@
 
 ## 近期更新
 
+### 2026-12-18
+
+- **自動整合《龍矛圍城》**。在《柏德之門 1：加強版》首次套用需要新增文字的物品時，關閉遊戲，按「套用到遊戲」→「整合並套用」。修改器會備份整份安裝、執行隨附的 DLC Merger、核對資源，接著套用物品。免另行下載或操作安裝程式。若只沿用範本文字，可跳過整合。[適用條件與還原](使用說明.txt)
+
 ### 2026-12-10
 
 - **效果設定中文化**。逐項補查 368 個效果的參數說明。隱形種類、投射物、法術狀態、學派和武器專擅等可按名稱選擇；預覽也會顯示引用的物品、法術、生物與遊戲文字。可保留或輸入模組自訂代碼。
@@ -26,7 +30,7 @@
 1. 在 GitHub 頁面點 **Code → Download ZIP**，或直接[下載最新版 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip)。
 2. 將 ZIP **全部解壓縮**到電腦上的資料夾。
 3. 雙擊 **「啟動修改器.cmd」**。第一次啟動會使用 Windows 的 .NET Framework 4.x C# 編譯器，在同一資料夾建置並開啟「柏德之門與冰風之谷修改器.exe」。之後可繼續雙擊啟動器。
-4. 請將 `src` 和 `tools` 留在修改器資料夾內。套用自製物品時會使用 `tools` 中的 WeiDU。
+4. 請將 `src` 和 `tools` 留在修改器資料夾內。更新時請解壓到新資料夾，或關閉舊版後依下方「手動建置」重新編譯，避免啟動舊執行檔。
 
 ## 第一次編輯
 
@@ -41,3 +45,5 @@
 如需重新編譯，請先關閉修改器，再於專案根目錄執行 `.\啟動修改器.cmd --build-only`，或在 PowerShell 執行 `.\build.ps1`。兩者都會在同一資料夾輸出執行檔。
 
 套用自製物品使用 WeiDU 251.00。其[授權](tools/WeiDU/COPYING)、[來源與雜湊](tools/WeiDU/來源.txt)和對應原始碼存於 `tools/WeiDU`。
+
+隨附 Argent77 的 [DLC Merger v2.1](https://github.com/Argent77/A7-DlcMerger/releases/tag/v2.1) 原版 `DlcMerger-v2.1.iemod`，依 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授權，未修改。內含作者說明和解壓工具的授權。套件 SHA-256 為 `ea7584fd7285330cfaa52cfc217677ef4f8cf8151fdec666ea8af199e479db0e`。
