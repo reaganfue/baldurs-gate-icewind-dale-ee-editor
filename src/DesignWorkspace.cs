@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Drawing;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace ThreeRealms
@@ -346,17 +348,86 @@ namespace ThreeRealms
         }
         void InstallDesign()
         {
-            if(draft==null || catalog==null)return;
+            if(deploying || draft==null || catalog==null)return;
             SaveActive();string id=draft.Code;
             bool keepGameText=draft.UseGameText;
+            string root=install,language=catalog.Language;
+            string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tools","WeiDU","weidu.exe");
+            string backup=null;
+            bool? updated=null;
             deploying=true;designPage.UseWaitCursor=true;UpdateDesignButtons();
-            bool updated;
-            try {updated=ItemWorkshop.Apply(install,catalog.Language,draft,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tools","WeiDU","weidu.exe"));}
-            finally {deploying=false;designPage.UseWaitCursor=false;UpdateDesignButtons();}
-            if(updated && ItemResourcesChanged!=null)ItemResourcesChanged(this,EventArgs.Empty);
-            Report(updated
+            try
+            {
+                if(ItemWorkshop.NeedsSodMerge(catalog,draft))
+                    updated=ConfirmSodMergeAndApply(root,language,draft.Copy(),exe,out backup);
+                else updated=ItemWorkshop.Apply(root,language,draft,exe);
+            }
+            finally
+            {
+                deploying=false;designPage.UseWaitCursor=false;UpdateDesignButtons();
+                if((updated==true || backup!=null) && ItemResourcesChanged!=null)ItemResourcesChanged(this,EventArgs.Empty);
+            }
+            if(!updated.HasValue)return;
+            string message=updated.Value
                 ? "已套用 "+id+"。"+(keepGameText ? "已沿用遊戲名稱與說明。" : "重新載入遊戲後即可使用。")
-                : id+" 已是最新版本。");
+                : id+" 已是最新版本。";
+            Report(backup==null ? message : "已整合《龍矛圍城》。"+message+" 整合前備份在 "+backup);
+        }
+        bool? ConfirmSodMergeAndApply(string root,string language,ItemDesign design,string exe,out string backup)
+        {
+            bool running=false,updated=false;
+            string mergeBackup=null;
+            Exception error=null;
+            using(var dialog=new Form {Name="SodMergeDialog",Text="整合《龍矛圍城》並套用物品",Font=Font,
+                BackColor=ReferenceUi.Paper,ClientSize=new Size(650,248),FormBorderStyle=FormBorderStyle.FixedDialog,
+                StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false})
+            {
+                var layout=ReferenceUi.Table(1);layout.Padding=new Padding(12);Rows(layout,24,32,-100,24,12,36);
+                layout.Controls.Add(ReferenceUi.Caption("遊戲資料夾　｜　語系 "+language),0,0);
+                layout.Controls.Add(new TextBox {Text=root,ReadOnly=true,Dock=DockStyle.Fill,AccessibleName="遊戲資料夾"},0,1);
+                var explanation=ReferenceUi.Caption(
+                    "請先關閉遊戲。修改器會在遊戲資料夾旁備份整份安裝，自動安裝 DLC Merger，再套用物品。\r\n"+
+                    "整合會影響共用資源，重新開啟遊戲後適用於所有進度。此操作不改寫存檔。\r\n"+
+                    "請預留約一份遊戲資料夾加上兩倍 DLC 封包大小的額外空間。");
+                layout.Controls.Add(explanation,0,2);
+                var status=ReferenceUi.Caption("");
+                var progress=new ProgressBar {Dock=DockStyle.Fill,Visible=false,Style=ProgressBarStyle.Marquee};
+                layout.Controls.Add(status,0,3);
+                layout.Controls.Add(progress,0,4);
+                var buttons=ReferenceUi.Table(3);Columns(buttons,-100,132,96);
+                var accept=ReferenceUi.Button("整合並套用","MergeAndApply",true);
+                var cancel=ReferenceUi.Button("取消","CancelMerge");
+                cancel.DialogResult=DialogResult.Cancel;
+                buttons.Controls.Add(accept,1,0);buttons.Controls.Add(cancel,2,0);
+                layout.Controls.Add(buttons,0,5);dialog.Controls.Add(layout);
+                dialog.CancelButton=cancel;dialog.ActiveControl=cancel;
+                dialog.FormClosing+=delegate(object sender,FormClosingEventArgs e) {if(running)e.Cancel=true;};
+                accept.Click+=async delegate {
+                    if(running)return;
+                    running=true;accept.Enabled=false;cancel.Enabled=false;dialog.CancelButton=null;
+                    status.Text="正在備份並整合《龍矛圍城》…";progress.Visible=true;
+                    try
+                    {
+                        mergeBackup=await Task.Run(()=>ItemWorkshop.MergeSod(root,language,exe));
+                        status.Text="整合完成，正在套用物品…";
+                        updated=await Task.Run(()=>ItemWorkshop.Apply(root,language,design,exe));
+                    }
+                    catch(Exception ex)
+                    {
+                        error=mergeBackup==null ? ex : new IOException(
+                            "《龍矛圍城》已整合，但物品套用失敗。\r\n整合前備份："+mergeBackup+"\r\n\r\n"+ex.Message,ex);
+                    }
+                    finally
+                    {
+                        running=false;
+                        dialog.DialogResult=error==null ? DialogResult.OK : DialogResult.Abort;
+                    }
+                };
+                DialogResult result=dialog.ShowDialog(FindForm());
+                backup=mergeBackup;
+                if(error!=null)ExceptionDispatchInfo.Capture(error).Throw();
+                return result==DialogResult.OK ? (bool?)updated : null;
+            }
         }
         void AddDesignToActor()
         {

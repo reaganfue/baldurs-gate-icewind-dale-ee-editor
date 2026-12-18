@@ -19,7 +19,7 @@ namespace ThreeRealms
                 if(!Directory.Exists(folder))continue;
                 bool workshop=Path.GetFileName(folder).Equals("workshop",StringComparison.OrdinalIgnoreCase);
                 foreach(string file in Directory.EnumerateFiles(folder,workshop?"*.mod":"*.zip").OrderBy(p=>p,StringComparer.OrdinalIgnoreCase))
-                    if(Path.GetFileName(file).IndexOf("dlc",StringComparison.Ordinal)>=0)yield return file;
+                    if(Path.GetFileName(file).IndexOf("dlc",StringComparison.OrdinalIgnoreCase)>=0)yield return file;
             }
         }
         public PackedDlc(string filename)
