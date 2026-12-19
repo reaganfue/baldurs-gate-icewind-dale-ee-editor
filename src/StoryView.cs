@@ -18,7 +18,7 @@ namespace ThreeRealms
             info = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None,
                 BackColor = ReferenceUi.Paper, ScrollBars = ScrollBars.Vertical };
         readonly Button apply, undo, raw, references, relatedButton, compare, clearComparison;
-        readonly Button bring, revertBatch;
+        readonly Button bring, revertBatch, progress;
         readonly List<StoryRule> rows = new List<StoryRule>(), shown = new List<StoryRule>();
         SaveData data;
         GlobalVariables comparison;
@@ -29,7 +29,7 @@ namespace ThreeRealms
         bool busy, canRead;
         internal event Action<string> Changed, Inspect;
         internal event Action<StoryRule> Related;
-        internal event Action Sources, Compare, ClearComparison, Bring, UndoBatch;
+        internal event Action Sources, Compare, ClearComparison, Bring, UndoBatch, Review;
 
         internal StoryView(bool deaths)
         {
@@ -78,6 +78,7 @@ namespace ThreeRealms
             compare = ReferenceUi.Button("比較存檔…",prefix+"Compare");
             clearComparison = ReferenceUi.Button("結束比較",prefix+"ClearCompare");
             bring = ReferenceUi.Button("帶入差異…",prefix+"Bring");
+            progress = ReferenceUi.Button("檢查進度…",prefix+"Progress");
             revertBatch = ReferenceUi.Button("復原帶入",prefix+"RevertBatch");
             state.Items.AddRange(new[] { "全部紀錄", "已記錄", "未記錄", "已修改" });
             if (npc) state.Items.Add("計數大於零");
@@ -96,6 +97,7 @@ namespace ThreeRealms
             compare.Click += delegate { if (Compare != null) Compare(); };
             clearComparison.Click += delegate { if (ClearComparison != null) ClearComparison(); };
             bring.Click += delegate { if (Bring!=null) Bring(); };
+            progress.Click += delegate { if (Review!=null) Review(); };
             revertBatch.Click += delegate { if (UndoBatch!=null) UndoBatch(); };
         }
 
@@ -156,10 +158,11 @@ namespace ThreeRealms
             body.Controls.Add(split,0,1);
             summary.AutoEllipsis = true;
             summary.ForeColor = ReferenceUi.Muted;
-            var footer = Columns(0,115,109);
+            var footer = Columns(0,112,115,109);
             footer.Controls.Add(summary,0,0);
-            footer.Controls.Add(bring,1,0);
-            footer.Controls.Add(revertBatch,2,0);
+            footer.Controls.Add(progress,1,0);
+            footer.Controls.Add(bring,2,0);
+            footer.Controls.Add(revertBatch,3,0);
             body.Controls.Add(footer,0,2);
             return body;
         }
@@ -205,7 +208,7 @@ namespace ThreeRealms
                     }
                     list.Columns[3].Visible = comparison != null;
                 }
-                compare.Enabled = data != null;
+                progress.Enabled = compare.Enabled = data != null;
                 clearComparison.Enabled = comparison != null;
                 rows.Clear();
                 if (data != null)

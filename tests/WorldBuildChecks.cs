@@ -117,12 +117,15 @@ internal static class WorldBuildChecks
                     world.SelectedIndex = 0;
                     Get<ListBox>(editor,"GlobalGroups").SelectedIndex = 2;
                     Need(isolated() && grid.RowCount==2 && save.Enabled,"Wrong pending batch");
+                    VerifyProgress(editor,true);
+                    Need(save.Enabled && isolated() && File.ReadAllBytes(slot).SequenceEqual(prior),"Inspection saved changes");
                     save.PerformClick();
                     Need(isolated() && !save.Enabled && Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",
                         SearchOption.AllDirectories).Any(path=>File.ReadAllBytes(path).SequenceEqual(prior)),"Bad second backup");
                 }
                 else if (pass==2)
                 {
+                    VerifyProgress(editor,false);
                     world.SelectedIndex = 2;
                     Get<TextBox>(editor,"StorySearch").Text = "DRIZZTGNOLLS";
                     Need((string)Get<DataGridView>(editor,"StoryList").CurrentRow.Cells[2].Value=="12","Story choice not persisted");
@@ -162,7 +165,41 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, four backups, five startups, favorite, guided story, NPC count, comparison, selected import and related changes");
+        Console.WriteLine("PASS built editor, discovery, index, edit, four backups, five startups, favorite, guided story, NPC count, progress review, comparison, selected import and related changes");
+    }
+
+    static void VerifyProgress(Form editor,bool pending)
+    {
+        Exception error=null;
+        using(var timer=new System.Windows.Forms.Timer {Interval=75})
+        {
+            timer.Tick+=delegate {
+                timer.Stop();
+                var dialog=Application.OpenForms.Cast<Form>().Single(f=>f.Modal);
+                try
+                {
+                    Get<ComboBox>(dialog,"ReviewGroup").SelectedItem="待儲存";
+                    var list=Get<DataGridView>(dialog,"ReviewList");
+                    var detail=Get<DataGridView>(dialog,"ReviewFields");
+                    Need(list.RowCount==(pending ? 2 : 0),"Incorrect pending count across restart");
+                    var keys=new[]{"DRIZZTGNOLLS","SPRITE_IS_DEADDRIZZT"};
+                    for(int i=0;i<list.RowCount;i++)
+                    {
+                        list.CurrentCell=list[0,i];
+                        Need(detail.RowCount==1 && (string)detail[1,0].Value==keys[i] &&
+                            (string)detail[2,0].Value=="未記錄" && (string)detail[3,0].Value==(i==0 ? "12" : "1"),
+                            "Built progress review showed the wrong saved or draft value");
+                    }
+                    Need(pending || detail.RowCount==0,"Stale progress details after restart");
+                }
+                catch(Exception ex) { error=ex; }
+                finally { dialog.Close(); }
+            };
+            timer.Start();
+            Get<Button>(editor,"CheckProgress").PerformClick();
+            Need(!timer.Enabled,"Missing progress review in the built editor");
+        }
+        if(error!=null) throw error;
     }
 
     static void VerifyRelated(Form editor,TabControl tabs,string root,string slot,Func<bool> isolated)

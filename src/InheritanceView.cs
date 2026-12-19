@@ -338,17 +338,26 @@ namespace ThreeRealms
         internal static HashSet<string> HeldItems(SaveData save, out bool unreadable)
         {
             var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            unreadable = false;
+            unreadable = !ReadHeldItems(save, (actor, code) => held.Add(code));
+            return held;
+        }
+
+        internal static bool ReadHeldItems(SaveData save, Action<Actor, string> found)
+        {
+            bool complete = true;
             foreach (Actor actor in save.Actors)
             {
+                Inventory inventory;
                 try
                 {
-                    foreach (InventoryEntry item in new Inventory(actor.Creature).Entries.Where(item => item.Slots.Count != 0))
-                        held.Add(item.Code);
+                    inventory = new Inventory(actor.Creature);
                 }
-                catch (InvalidDataException) { unreadable = true; }
+                catch (InvalidDataException) { complete = false; continue; }
+                foreach (string code in inventory.Entries.Where(item => item.Slots.Count != 0)
+                    .Select(item => item.Code).Distinct(StringComparer.OrdinalIgnoreCase))
+                    found(actor, code);
             }
-            return held;
+            return complete;
         }
 
         private static string InventoryEvidence(SaveData save)
@@ -365,66 +374,51 @@ namespace ThreeRealms
         private void ShowDrizztDetails()
         {
             if (!One && !Two) return;
-            SaveData first = One ? target : null;
-            string firstSlot = One ? targetField.Text : "未選一代來源";
-            string firstUnavailable = "未選一代來源";
-            if (Two && source != null)
-            {
-                firstSlot = source.Target;
-                if (!SourceReady)
-                    firstSlot += "（待確認為一代來源）";
-                else if (SourceChanged())
-                    firstSlot += "（來源已變更或無法核對，請重新選擇）";
-                else
-                    first = source.Game;
-                firstUnavailable = "未能核對";
-            }
-            else if (Two && sourceProblem != null)
-            {
-                firstSlot = sourceProblem;
-                firstUnavailable = "未能核對";
-            }
-
+            string firstSlot, firstUnavailable;
+            var first = FirstGameForInspection(out firstSlot, out firstUnavailable);
             using (var dialog = new DrizztDialog(first, firstSlot, firstUnavailable,
                 Two ? target : null, Two ? targetField.Text : "未選二代目標", Font))
                 dialog.ShowDialog(this);
+        }
+
+        private SaveData FirstGameForInspection(out string slot, out string unavailable)
+        {
+            slot = "未選一代來源";
+            unavailable = slot;
+            if (One)
+            {
+                slot = targetField.Text;
+                return target;
+            }
+            if (source != null)
+            {
+                slot = source.Target;
+                unavailable = "未能核對";
+                if (!SourceReady)
+                    slot = "待確認為一代來源　" + slot;
+                else if (SourceChanged())
+                    slot = "來源已變更或無法核對，請重新選擇。　" + slot;
+                else
+                    return source.Game;
+            }
+            else if (sourceProblem != null)
+            {
+                slot = sourceProblem;
+                unavailable = "未能核對";
+            }
+            return null;
         }
 
         private void ShowItemRules()
         {
             if (!One && !Two) return;
             var before = target;
-            var first = One ? target : SourceReady ? source.Game : null;
-            bool unreadable = false;
-            var held = first == null ? null : HeldItems(first,out unreadable);
-            using (var dialog = new Form { Name = "ImportItems", Text = "跨代物品條件", StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(830,555), MinimumSize = new Size(715,370), Font = Font, Padding = new Padding(12) })
-            {
-                var layout = ReferenceUi.Table();
-                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-                layout.RowStyles.Add(new RowStyle(SizeType.Absolute,58));
-                layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-                layout.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
-                layout.Controls.Add(ReferenceUi.Caption("只核對一代隊伍直接持有的裝備與背包。二代開場另檢查物品，《龍矛圍城》另需 BD_HAVE_SOD = 1。\r\n標記無法證明已領取物品。查閱或調整變數都不會搬移物品。"),0,0);
-                var table = BagLayout.Grid("跨代物品條件",new[] { "物品", "代碼", "一代持有", "二代開場標記", "二代草稿" },
-                    new[] { 25,16,15,28,16 });
-                table.Name = "ImportItemsList";
-                foreach (var item in ImportItem.Rules)
-                    table.Rows.Add(item.Name,item.Code,held == null ? "未選來源" :
-                        held.Contains(item.Code) ? "持有" : unreadable ? "未能核對" : "未發現",
-                        item.Variable, Two ? ValueText(target.Globals.Find(item.Variable)) : "未選目標");
-                layout.Controls.Add(table,0,1);
-                var jump = ReferenceUi.Button("查看選定的二代變數","InspectImportKey",true);
-                var close = ReferenceUi.Button("關閉","CloseItems");
-                close.DialogResult = DialogResult.Cancel;
-                jump.Enabled = Two;
-                jump.DialogResult = DialogResult.OK;
-                dialog.CancelButton = close;
-                layout.Controls.Add(Fields(0,new[] { 132 },jump,close),0,2);
-                dialog.Controls.Add(layout);
+            string firstSlot, firstUnavailable;
+            var first = FirstGameForInspection(out firstSlot, out firstUnavailable);
+            using (var dialog = new ImportItemsDialog(first, firstSlot, firstUnavailable,
+                Two ? target : null, Two ? targetField.Text : ImportItemsDialog.SecondUnavailable, Font))
                 if (dialog.ShowDialog(this) == DialogResult.OK && target == before && Two && InspectVariable != null &&
-                    table.CurrentRow != null) InspectVariable((string)table.CurrentRow.Cells[3].Value);
-            }
+                    dialog.SelectedVariable != null) InspectVariable(dialog.SelectedVariable);
         }
 
         private void ResetSource()

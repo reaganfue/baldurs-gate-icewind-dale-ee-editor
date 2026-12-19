@@ -43,26 +43,32 @@ namespace ThreeRealms
         }
 
         // These flags can coexist in saves. Report their actual values without resolving branches for the player.
-        sealed class Branches
+        internal sealed class Branches
         {
             internal readonly int Value;
-            internal readonly string Note;
+            internal readonly string Title, Note;
             internal readonly string[] Keys;
-            internal Branches(int value,string note,string keys)
+            internal Branches(int value,string title,string note,string keys)
             {
                 Value = value;
+                Title = title;
                 Note = note;
                 Keys = keys.Split(' ');
             }
         }
         static readonly Branches[] Checks = {
-            new Branches(1,"兩方的效力標記都會是 1","WORKINGFORARAN WORKINGFORBODHI"),
-            new Branches(1,"受封與落選標記都會是 1","ANOMENISKNIGHT ANOMENISNOTKNIGHT"),
-            new Branches(1,"瑪茲與戈爾夫都標記為決鬥勝方","MAZZYWONFIGHT GORFWONFIGHT"),
-            new Branches(1,"守住與投降標記都會是 1","BD_BRIDGEFORT_SAVED BD_BRIDGEFORT_SURRENDERED"),
-            new Branches(2,"有多段確認關係的標記","AERIEROMANCEACTIVE JAHEIRAROMANCEACTIVE VICONIAROMANCEACTIVE ANOMENROMANCEACTIVE NEERAROMANCEACTIVE DORNROMANCEACTIVE RASAADROMANCEACTIVE HEXXATROMANCEACTIVE"),
-            new Branches(2,"有多段繼續關係的標記","BD_CORWIN_ROMANCEACTIVE BD_DORN_ROMANCEACTIVE BD_GLINT_ROMANCEACTIVE BD_NEERA_ROMANCEACTIVE BD_RASAAD_ROMANCEACTIVE BD_SAFANA_ROMANCEACTIVE BD_VOGHILN_ROMANCEACTIVE")
+            new Branches(1,"效力對象｜艾朗與芭荻","兩方的效力標記都會是 1","WORKINGFORARAN WORKINGFORBODHI"),
+            new Branches(1,"阿諾門｜騎士團受封結果","受封與落選標記都會是 1","ANOMENISKNIGHT ANOMENISNOTKNIGHT"),
+            new Branches(1,"瑪茲與戈爾夫｜決鬥勝方","瑪茲與戈爾夫都標記為決鬥勝方","MAZZYWONFIGHT GORFWONFIGHT"),
+            new Branches(1,"橋頭堡｜守住與投降","守住與投降標記都會是 1","BD_BRIDGEFORT_SAVED BD_BRIDGEFORT_SURRENDERED"),
+            new Branches(2,"二代｜已確認的感情關係","有多段確認關係的標記","AERIEROMANCEACTIVE JAHEIRAROMANCEACTIVE VICONIAROMANCEACTIVE ANOMENROMANCEACTIVE NEERAROMANCEACTIVE DORNROMANCEACTIVE RASAADROMANCEACTIVE HEXXATROMANCEACTIVE"),
+            new Branches(2,"龍矛圍城｜繼續的感情關係","有多段繼續關係的標記","BD_CORWIN_ROMANCEACTIVE BD_DORN_ROMANCEACTIVE BD_GLINT_ROMANCEACTIVE BD_NEERA_ROMANCEACTIVE BD_RASAAD_ROMANCEACTIVE BD_SAFANA_ROMANCEACTIVE BD_VOGHILN_ROMANCEACTIVE")
         };
+        internal static IEnumerable<Branches> BranchGroups(StoryRule[] rules)
+        {
+            var keys=new HashSet<string>(rules.Select(r=>r.Key),StringComparer.OrdinalIgnoreCase);
+            return Checks.Where(g=>g.Keys.All(keys.Contains));
+        }
         internal static IEnumerable<string> RelatedKeys(StoryRule rule)
         {
             var group = Checks.FirstOrDefault(g => g.Keys.Contains(rule.Key));

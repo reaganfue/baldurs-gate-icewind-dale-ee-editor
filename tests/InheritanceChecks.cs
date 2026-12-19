@@ -180,11 +180,98 @@ internal static class InheritanceChecks
                 Need(!setDrizzt.Visible && !apply.Visible, "A different game cannot use either write action.");
                 CheckTransferPreview(view, source, temp);
                 CheckDrizztDetails(view, temp);
+                CheckItemDetails(view, temp);
             }
             Console.WriteLine("Inheritance checks passed.");
             if (args.Length == 2) CheckCloudSlots(type, args[0], args[1]);
         }
         finally { Directory.Delete(temp, true); }
+    }
+
+    static void CheckItemDetails(UserControl view, string root)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "import-items")).FullName;
+        string sourcePath = Path.Combine(folder, "BALDUR.GAM");
+        byte[] sourceBytes = Fixture(new[] { "SW1H15", "SW1H16" }, 1);
+        Word(sourceBytes, 0xb4 + 2, 4);
+        File.WriteAllBytes(sourcePath, sourceBytes);
+        string targetPath = Path.Combine(folder, "target", "BALDUR.GAM");
+        byte[] targetSlot = Fixture(new[] { "CHAN06", "BDSW2H01" }, 2,
+            "BG1DRIZZTITEM", 0, "BD_HAVE_SOD", 1, "BD_SOD_IMPORT_11", 1);
+        Word(targetSlot, 0xb4 + 2, 2);
+        var second = SaveData.Parse(targetSlot);
+        second.Globals.Remove("BD_HAVE_SOD");
+        second.Globals.Remove("BD_SOD_IMPORT_11");
+        second.Globals.Set("BG1PANTALOONS", 0);
+        byte[] targetBytes = second.Bytes;
+        Context(view, "BG2EE", second, targetPath);
+        Source(view, sourcePath);
+        var confirm = Control<CheckBox>(view, "ConfirmInheritanceSource");
+        confirm.Checked = true;
+
+        byte[] changedSource = (byte[])sourceBytes.Clone();
+        changedSource[0x18] ^= 1;
+        DateTime originalStamp = File.GetLastWriteTimeUtc(sourcePath);
+        File.WriteAllBytes(sourcePath, changedSource);
+        File.SetLastWriteTimeUtc(sourcePath, originalStamp);
+        InspectItems(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "SW1H15", 2) == "未能核對", "The item panel must not report a stale source snapshot as holding equipment.");
+        });
+
+        Source(view, sourcePath);
+        InspectItems(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "SW1H15", 2) == "未能核對" && Control<TextBox>(dialog, "ImportFirstSlot").Text.Contains("待確認"),
+                "An unconfirmed source is distinct from an unchecked or absent item.");
+        });
+        confirm.Checked = true;
+        using (File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            InspectItems(view, delegate(Form dialog, DataGridView table) {
+                Need(Cell(table, "SW1H15", 2) == "未能核對", "An occupied source must not be treated as current.");
+            });
+
+        InspectItems(view, delegate(Form dialog, DataGridView table) {
+            Need(table.ReadOnly && table.RowCount == 15 && Cell(table, "SW1H15", 2) == "持有 · 隊員 5" &&
+                Cell(table, "SW1H16", 2) == "未發現" && Cell(table, "CHAN06", 4) == "持有 · 隊員 3" &&
+                Cell(table, "BDSW2H01", 4) == "持有 · 隊員 3", "Holdings must identify saved party positions, including a party with empty positions.");
+            Need(Cell(table, "CHAN06", 3) == "BG1DRIZZTITEM" && Cell(table, "SW1H16", 5) == "0" &&
+                Cell(table, "SW1H16", 6) == "—" && Cell(table, "SW1H16", 7).Contains("共用"),
+                "The three Drizzt items share the originally recorded zero flag.");
+            Need(Cell(table, "MISC47", 5) == "未記錄" && Cell(table, "MISC47", 6) == "0" &&
+                Cell(table, "BDSW2H01", 5) == "1" && Cell(table, "BDSW2H01", 6) == "待刪除",
+                "Absent, zero, saved one, and pending deletion must remain separate in the preview.");
+            string sod = Control<Label>(dialog, "ImportSodCondition").Text;
+            Need(sod.Contains("BD_HAVE_SOD") && sod.Contains("已存 1") && sod.Contains("草稿 待刪除"),
+                "The separate SoD prerequisite must reflect the target's saved flag and deletion draft.");
+        });
+        Need(targetBytes.SequenceEqual(second.Bytes) && changedSource.SequenceEqual(File.ReadAllBytes(sourcePath)),
+            "Item details must preserve the first slot and second-game drafts.");
+
+        string selectedVariable = null;
+        Action<string> capture = name => selectedVariable = name;
+        var inherit = (InheritanceView)view;
+        inherit.InspectVariable += capture;
+        try
+        {
+            InspectItems(view, delegate(Form dialog, DataGridView table) {
+                table.CurrentCell = table[0, 14];
+                Control<Button>(dialog, "InspectImportKey").PerformClick();
+            });
+        }
+        finally { inherit.InspectVariable -= capture; }
+        Need(selectedVariable == "BD_SOD_IMPORT_11", "The existing jump must open the selected second-game variable.");
+
+        second.Actors[0].Creature[0x33] = 2;
+        Context(view, "BG2EE", second, Path.Combine(folder, "other-target", "BALDUR.GAM"));
+        InspectItems(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "SW1H15", 2) == "未選一代來源" && Cell(table, "CHAN06", 4) == "未能核對",
+                "An unreadable target must not assert absence, and changing the slot clears the first game selection.");
+        });
+        Context(view, "BGEE", SaveData.Parse(sourceBytes), sourcePath);
+        InspectItems(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "SW1H15", 2).Contains("持有") && Cell(table, "SW1H15", 5) == "未選二代目標" &&
+                !Control<Button>(dialog, "InspectImportKey").Enabled,
+                "Starting from the first game supports inspection without a second-game editing entry.");
+        });
     }
 
     static void CheckTransferPreview(UserControl view, string source, string root)
@@ -336,8 +423,18 @@ internal static class InheritanceChecks
 
     static void InspectDrizzt(UserControl view, Action<Form,DataGridView> check)
     {
-        var button = view.Controls.Find("ViewDrizztDetails", true).OfType<Button>().SingleOrDefault();
-        Need(button != null && button.Enabled, "The cross-game tab must provide a Drizzt details button.");
+        InspectDialog(view, "ViewDrizztDetails", "DrizztDetails", "DrizztDetailsList", check);
+    }
+
+    static void InspectItems(UserControl view, Action<Form,DataGridView> check)
+    {
+        InspectDialog(view, "ViewImportItems", "ImportItems", "ImportItemsList", check);
+    }
+
+    static void InspectDialog(UserControl view, string buttonName, string formName, string tableName, Action<Form,DataGridView> check)
+    {
+        var button = Control<Button>(view, buttonName);
+        Need(button.Enabled, "The cross-game details button must be available: " + buttonName);
         Exception failure = null;
         bool opened = false;
         using (var timer = new Timer { Interval = 25 })
@@ -349,8 +446,8 @@ internal static class InheritanceChecks
                 opened = true;
                 try
                 {
-                    Need(dialog.Name == "DrizztDetails", "Unexpected modal from the Drizzt details button.");
-                    check(dialog, Control<DataGridView>(dialog, "DrizztDetailsList"));
+                    Need(dialog.Name == formName, "Unexpected modal from " + buttonName);
+                    check(dialog, Control<DataGridView>(dialog, tableName));
                 }
                 catch (Exception ex) { failure = ex; }
                 finally { dialog.Close(); }
@@ -359,7 +456,7 @@ internal static class InheritanceChecks
             button.PerformClick();
         }
         if (failure != null) throw failure;
-        Need(opened, "The Drizzt details button did not open a modal.");
+        Need(opened, "The button did not open a modal: " + buttonName);
     }
 
     // Optional Steam paths are read only. The resulting target bytes stay in memory.
