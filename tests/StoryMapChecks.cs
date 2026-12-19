@@ -57,6 +57,110 @@ namespace ThreeRealms
             return path;
         }
         const string Counter="DRIZZTGNOLLS", Help="HELPDRIZZT";
+        static void BrowsePerson(Form host,string script,string key,string otherBook,string[] args)
+        {
+            Exception error=null;
+            bool found=false;
+            using(var timer=new Timer {Interval=50})
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms["QuestFlowDialog"];
+                    if(form==null || !form.Visible) return;
+                    timer.Stop();
+                    try
+                    {
+                        var query=Box(form,"FlowSearch");
+                        var book=Get<ComboBox>(form,"FlowBook");
+                        var list=Get<ListBox>(form,"FlowList");
+                        var field=Box(form,"FlowKey");
+                        Need(query.Text=="@"+script && field.Text==key,"Person lost on handoff "+script);
+                        int total=list.Items.Count;
+                        if(otherBook!=null)
+                        {
+                            book.SelectedIndex=2;
+                            Need(list.Items.Count>0 && list.Items.Count<total &&
+                                list.Items.Cast<QuestFlow>().Any(f=>f.Steps.Any(s=>s.Key==otherBook)),"Missing other book for "+script);
+                            form.Size=form.MinimumSize;
+                            Picture(form,args[2],"PersonRoutes"+script);
+                            book.SelectedIndex=0;
+                        }
+                        query.Text="@"+script.ToLowerInvariant();
+                        Need(list.Items.Count==total,"Case changed script lookup");
+                        query.Text="@"+script.Substring(0,script.Length-1);
+                        Need(list.Items.Count==0 && field.Text=="" && !Btn(form,"FlowPeople").Enabled,
+                            "Partial script name selected another person");
+                        query.Text="";
+                        Need(list.Items.Count>total,"Unable to leave person search");
+                        found=true;
+                    }
+                    catch(Exception ex){error=ex;}
+                    finally {form.Close();}
+                };
+                Inspect(host,"NpcProfile","NpcProfileDialog",form=>{
+                    Box(form,"ProfileSearch").Text=script;
+                    var all=Btn(form,"ProfileAllFlows");
+                    Need(all.Enabled && !Btn(form,"ProfileFlow").Enabled &&
+                        Box(form,"ProfileKey").Text==StoryCatalog.Death+script,"Death row should offer this person's quests");
+                    timer.Start();
+                    all.PerformClick();
+                });
+            }
+            if(error!=null) throw error;
+            Need(found,"No quest list for "+script);
+            Console.WriteLine("PASS all quests from death row, exact script, filters and clearing for "+script);
+        }
+        static void SwitchPerson(Form host,string from,string to)
+        {
+            Exception error=null;
+            string branch=null,key=null;
+            string query="@"+to.ToLowerInvariant();
+            int stage=0;
+            using(var timer=new Timer {Interval=60})
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                    if(form==null) return;
+                    timer.Stop();
+                    try
+                    {
+                        stage++;
+                        if(stage==1)
+                        {
+                            Need(Box(form,"FlowSearch").Text=="@"+from,"Lost original actor");
+                            Box(form,"FlowSearch").Text=query;
+                            Btn(form,"FlowNextHit").PerformClick();
+                            branch=Get<Label>(form,"FlowStepTitle").Text;
+                            key=Box(form,"FlowKey").Text;
+                            Need(key!="" && Btn(form,"FlowPeople").Enabled,"Missing profile link "+to);
+                            timer.Start();
+                            Btn(form,"FlowPeople").PerformClick();
+                        }
+                        else if(stage==2)
+                        {
+                            Need(Box(form,"ProfileId").Text==StoryCatalog.Death+to && Box(form,"ProfileKey").Text==key,
+                                "Selected the previous actor after changing the exact search to "+query);
+                            timer.Start();
+                            Btn(form,"ProfileFlow").PerformClick();
+                        }
+                        else
+                        {
+                            Need(Box(form,"FlowKey").Text==key && Get<Label>(form,"FlowStepTitle").Text==branch &&
+                                Box(form,"FlowSearch").Text==query,"Changed filtered branch on return");
+                            form.Close();
+                        }
+                    }
+                    catch(Exception ex){error=ex;timer.Stop();form.Close();}
+                };
+                Inspect(host,"NpcProfile","NpcProfileDialog",form=>{
+                    Box(form,"ProfileSearch").Text=from;
+                    timer.Start();
+                    Btn(form,"ProfileAllFlows").PerformClick();
+                });
+            }
+            if(error!=null) throw error;
+            Need(stage==3,"Missing filtered return to "+to);
+            Console.WriteLine("PASS exact search change, matching profile and branch return "+from+" -> "+to);
+        }
         static void Profiles(Form host,WorldStateView world,string[] args,string root)
         {
             const string id="SPRITE_IS_DEADDRIZZT", mod="SPRITE_IS_DEADMODONLY";
@@ -80,6 +184,8 @@ namespace ThreeRealms
             var pages=Get<TabControl>(host,"WorldPages");
             pages.SelectedIndex=3;
             Box(host,"NpcSearch").Text="崔斯特瑞姆";
+            BrowsePerson(host,"DRIZZT","DRIZZTFIGHT",null,args);
+            SwitchPerson(host,"BDPETSG","BDPETSG2");
             Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
                 var grid=Get<DataGridView>(dialog,"ProfileRecords");
                 var search=Box(dialog,"ProfileSearch");
@@ -108,7 +214,8 @@ namespace ThreeRealms
                 Picture(dialog,args[2],"ProfileChange");
                 search.Text="modonly";
                 Need(key.Text==mod && grid.RowCount==1 && (string)grid[2,0].Value=="未記錄" &&
-                    (string)grid[3,0].Value=="2" && !Btn(dialog,"ProfileFlow").Enabled,"Unknown comparison record");
+                    (string)grid[3,0].Value=="2" && !Btn(dialog,"ProfileFlow").Enabled &&
+                    !Btn(dialog,"ProfileAllFlows").Enabled,"Unknown comparison record");
                 scope.SelectedItem="有草稿變更";
                 Need(grid.RowCount==0 && key.Text=="" && detail.Text=="" && Box(dialog,"ProfileId").Text=="" &&
                     !Btn(dialog,"ProfileOpen").Enabled && !Btn(dialog,"ProfileSources").Enabled,"Stale actions after empty filter");
@@ -479,6 +586,9 @@ namespace ThreeRealms
             pages.SelectedIndex=2;
             Box(host,"StorySearch").Text=Counter;
             FlowFilters(host,args);
+            var routes=QuestFlow.For("BGEE").SelectMany(f=>f.Steps).ToArray();
+            var missing=StoryCatalog.Story("BGEE").Select(r=>r.Key).Except(routes.Select(s=>s.Key)).ToArray();
+            Need(missing.Length==0,"First game still missing "+missing.Length+" keys "+String.Join(" ",missing.Take(5)));
             FollowPeople(host,true,args);
             ChangeEvent(host);
             WalkFlows(host,true,args);
@@ -532,8 +642,7 @@ namespace ThreeRealms
             pages.SelectedIndex=2;
             Box(host,"StorySearch").Text="CHAPTER";
             Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
-                if(!QuestFlow.For("BGEE").Any(f=>f.Steps.Any(s=>s.Key=="CHAPTER")))
-                    Need(Get<Label>(dialog,"FlowStatus").Text.Contains("未收錄"),"Missing scope boundary");
+                Need(Box(dialog,"FlowKey").Text=="CHAPTER","Chapter did not open at the selected record");
                 Get<ComboBox>(dialog,"FlowScope").SelectedItem="有草稿變更";
                 Need(!Btn(dialog,"OpenFlowRecord").Enabled,"Empty draft filter offered unrelated choice");
             });
@@ -658,6 +767,11 @@ namespace ThreeRealms
         {
             string game=first ? "BGEE" : "BG2EE";
             var profiles=NpcPortrait.For(game);
+            if(first)
+            {
+                var mapped=QuestFlow.For(game).SelectMany(f=>f.Steps).Select(s=>s.Key).Distinct().ToArray();
+                Need(profiles.All(p=>p.Keys.All(k=>mapped.Contains(k))),"Unmapped first-game biography");
+            }
             Need(profiles.Length>=(first ? 228 : 234),game+" story-linked profiles missing");
             var catalog=ResourceCatalog.Open(first ? args[3] : args[4],"zh_CN");
             var data=session.Game;
@@ -689,6 +803,7 @@ namespace ThreeRealms
             var pages=Get<TabControl>(host,"WorldPages");
             pages.SelectedIndex=3;
             Box(host,"NpcSearch").Text=first ? "DRIZZT" : "C6DRIZZ2";
+            if(first) BrowsePerson(host,"DORN","DORN_AMBUSH","BD_DORN_JOIN",args);
             Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
                 var search=Box(dialog,"ProfileSearch");
                 var scope=Get<ComboBox>(dialog,"ProfileScope");

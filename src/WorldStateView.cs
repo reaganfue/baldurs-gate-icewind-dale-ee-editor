@@ -178,7 +178,8 @@ namespace ThreeRealms
             var resources=catalog;
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
             var roster=npcs.AllRules();
-            var counts=NpcHistory.CountPeople(roster,NpcPortrait.For(game.Id));
+            var actors=NpcHistory.PeopleByEvent(roster,NpcPortrait.For(game.Id));
+            string filterScript=null;
             QuestFlowDialog.Bookmark previous=null;
             string person=people ? key : null;
             Func<bool> current=()=>target==before && source==comparisonSession && profile==game && catalog==resources;
@@ -195,19 +196,31 @@ namespace ThreeRealms
                     {
                         if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
                         key=dialog.SelectedName;
-                        if(dialog.FlowRequested) {person=dialog.SelectedPerson;people=false;continue;}
+                        if(dialog.FlowRequested)
+                        {
+                            person=dialog.SelectedPerson;
+                            filterScript=dialog.FilterScript;
+                            if(filterScript!=null) previous=null;
+                            people=false;
+                            continue;
+                        }
                         showSources=dialog.SourcesRequested;
                     }
                 }
                 else
                 {
                     using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
-                        before.Game.Globals,other,available,index,counts,previous))
+                        before.Game.Globals,other,available,index,actors,previous,filterScript))
                     {
                         if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
                         key=dialog.SelectedName;
                         previous=dialog.ProfileLocation;
-                        if(previous!=null) {people=true;continue;}
+                        if(previous!=null)
+                        {
+                            person=dialog.ProfileAnchor ?? person;
+                            people=true;
+                            continue;
+                        }
                         showSources=dialog.SourcesRequested;
                     }
                 }

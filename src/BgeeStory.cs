@@ -1749,7 +1749,7 @@ namespace ThreeRealms
                 new StoryChoice(2, "吸血鬼現身的交鋒階段"), new StoryChoice(3, "已獲追入墓穴的線索"),
                 new StoryChoice(4, "已走狩獵後的回報分支")),
             new StoryRule("BD_123_TSOLAK_DEAD", "任務進度", "龍矛｜索拉克在墓穴被消滅的標記",
-                "棺木和墓穴腳本可寫 1。獵人以此開放事後談話，並各自依另一位獵人的生死選擇回應。",
+                "石棺腳本可寫 1，墓穴腳本檢查這個標記。獵人以此開放事後談話，並各自依另一位獵人的生死選擇回應。",
                 "BDCOF01.BCS、BD0115.BCS、BDIKROS.DLG、BDISABEL.DLG", "BD_123_STATUS BD_123_SIDED_WITH_TSOLAK SPRITE_IS_DEADBDIKROS SPRITE_IS_DEADBDISABEL",
                 new StoryChoice(0, "未記墓穴消滅結果"), new StoryChoice(1, "已記索拉克被消滅的墓穴結果")),
             new StoryRule("BD_123_TAKOS", "任務進度", "龍矛｜向獵人提及塔科斯的盾牌",
