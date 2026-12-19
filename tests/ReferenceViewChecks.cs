@@ -296,7 +296,20 @@ namespace ThreeRealms
                 Inspect(form,"CheckProgress","ProgressDialog",review=>{
                     Find<TextBox>(review,"ReviewSearch").Text=Counter;
                     Inspect(review,"ReviewSources","ReferenceDialog",dialog=>{
-                        world.SetContext(GameProfile.All[0],session,otherCatalog);
+                        Find<TextBox>(dialog,"ReferenceSearch").Text="DRIZZT.DLG";
+                        Find<ComboBox>(dialog,"ReferenceKind").SelectedItem="判斷";
+                        Inspect(dialog,"ShowSection","SectionDialog",section=>{
+                            Inspect(section,"EditSection","RelatedDialog",plan=>{
+                                var choice=Find<ComboBox>(plan,"RelatedChoice");
+                                choice.SelectedItem=choice.Items.OfType<StoryChoice>().Single(c=>c.Value==0);
+                                Button(plan,"PreviewRelated").PerformClick();
+                                Need(Button(plan,"ApplyRelated").Enabled,"No section preview before catalog switch");
+                                world.SetContext(GameProfile.All[0],session,otherCatalog);
+                                Need(plan.DialogResult==DialogResult.Cancel,"Old plan survived a catalog switch");
+                                Button(plan,"ApplyRelated").PerformClick();
+                            });
+                            Need(section.DialogResult==DialogResult.Cancel,"Old condition block remained open");
+                        });
                         Need(dialog.DialogResult==DialogResult.Cancel,"Old references stayed open after the catalog changed");
                     });
                     Need(review.DialogResult==DialogResult.Cancel,"Progress remained tied to a stale catalog");
@@ -328,6 +341,11 @@ namespace ThreeRealms
                 "GlobalsEqual(\"Score_A\",\"BadField\")\nGlobalsGT(\"Score_B\",\"Score_C\")\n");
             var data=SaveData.Parse(Slot.ReadGam(args[0]));
             data.Globals.Set("SCORE_A",-8);
+            Dialogue(Path.Combine(root,"override"),"KNOWN",
+                "GlobalsGT(\"DrizztGnolls\",\"HelpDrizzt\")\nGlobal(\"HELPDRIZZT\",\"GLOBAL\",1)\n"+
+                "Global(\"DUPE\",\"GLOBAL\",3)\nGlobal(\"REMOVED\",\"GLOBAL\",0)\n");
+            data.Globals.Set(Counter,12);
+            data.Globals.Set("HELPDRIZZT",0);
             data.Globals.Set("SCORE_B",-4);
             data.Globals.Set("REMOVED",-8);
             data.Globals.Set("DUPE",3);
@@ -385,7 +403,15 @@ namespace ThreeRealms
                             grid.Rows.Cast<DataGridViewRow>().Any(r=>r.Cells[3].Value.ToString().Contains("待刪除")),
                             "Lost ambiguous operands in the section");
                         Picture(section,args,"PairSection");
+                        Need(!Button(section,"EditSection").Enabled && Find<TabControl>(section,"SectionPages").TabCount==1,
+                            "Unknown pair offered edits or invented a dialogue response");
                     });
+                    filter.SelectedItem="條件有腳本動作";
+                    Need(filter.Text=="條件有腳本動作" && list.RowCount==0 && !Button(dialog,"ShowSection").Enabled,
+                        "Missing action filter or a spurious dialogue action");
+                    filter.SelectedItem="動作可反查條件";
+                    Need(filter.Text=="動作可反查條件" && list.RowCount==0,
+                        "A dialogue expression was treated as an indexed write");
                     filter.SelectedItem="與對照判斷不同";
                     Need(list.RowCount==1,"Pair difference missing");
                     filter.SelectedItem="草稿缺值或無法判讀";
@@ -437,6 +463,49 @@ namespace ThreeRealms
                 });
                 Need(bytes.SequenceEqual(File.ReadAllBytes(target.Target)) && comparisonBytes.SequenceEqual(File.ReadAllBytes(compared)) &&
                     draft.SequenceEqual(target.Game.Bytes),"Pair inspection changed a save or draft");
+                Find<TextBox>(form,"GlobalSearch").Text=Counter;
+                Action<Action<Form>> pair=check=>Inspect(form,"GlobalSources","ReferenceDialog",dialog=>{
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="KNOWN.DLG";
+                    Inspect(dialog,"ShowSection","SectionDialog",section=>{
+                        Inspect(section,"EditSection","RelatedDialog",plan=>{
+                            var table=Grid(plan,"RelatedList");
+                            Need(table.Columns[4].Visible && table.RowCount==4,"Unrelated keys or missing comparison");
+                            Action<string> select=key=>table.CurrentCell=table.Rows.Cast<DataGridViewRow>().Single(r=>
+                                String.Equals((string)r.Cells[1].Value,key,StringComparison.OrdinalIgnoreCase)).Cells[0];
+                            var choice=Find<ComboBox>(plan,"RelatedChoice");
+                            select("DUPE");
+                            Need(!choice.Enabled,"Ambiguous pair condition editable");
+                            select("REMOVED");
+                            Need(!choice.Enabled && table.CurrentRow.Cells[3].Value.ToString().Contains("待刪除"),"Deletion lost");
+                            select(Counter);
+                            choice.SelectedItem=choice.Items.OfType<StoryChoice>().Single(c=>c.Value==0);
+                            select("HELPDRIZZT");
+                            choice.SelectedItem=choice.Items.OfType<StoryChoice>().Single(c=>c.Value==1);
+                            Button(plan,"PreviewRelated").PerformClick();
+                            var forecast=Find<Label>(plan,"SectionForecast").Text;
+                            Need(table.RowCount==2 && forecast.Contains("符合 1") && forecast.Contains("不符合 1") &&
+                                forecast.Contains("無法判讀 2") && Find<TextBox>(plan,"RelatedDetail").Text.Contains("不符合"),
+                                "Pair forecast ignored a chosen operand, a deletion or an unknown");
+                            Picture(plan,args,"PairForecast");
+                            check(plan);
+                        });
+                    });
+                });
+                pair(plan=>Button(plan,"ApplyRelated").PerformClick());
+                Need(target.Game.Globals.Find(Counter).Value==0 && target.Game.Globals.Find("HELPDRIZZT").Value==1,
+                    "Did not apply both operands");
+                Button(form,"StoryRevertBatch").PerformClick();
+                Need(draft.SequenceEqual(target.Game.Bytes),"Pair undo changed an unrelated draft");
+                Find<TabControl>(form,"WorldPages").SelectedIndex=0;
+                Find<TextBox>(form,"GlobalSearch").Text=Counter;
+                pair(plan=>{
+                    world.SetComparison(null);
+                    Need(plan.DialogResult==DialogResult.Cancel,"Stale preview survived source invalidation");
+                    Button(plan,"ApplyRelated").PerformClick();
+                });
+                Need(bytes.SequenceEqual(File.ReadAllBytes(target.Target)) && comparisonBytes.SequenceEqual(File.ReadAllBytes(compared)) &&
+                    draft.SequenceEqual(target.Game.Bytes),"Stale section modified the draft or comparison");
+                Console.WriteLine("PASS known pair, case folding, unknown, comparison invalidation and precise undo");
             }
         }
         static void CheckReunion(string root,string[] args)
@@ -532,6 +601,10 @@ namespace ThreeRealms
                     Find<TextBox>(dialog,"ReferenceSearch").Text="AR0808.BCS";
                     Find<ComboBox>(dialog,"ReferenceKind").SelectedItem="判斷";
                     Need(Grid(dialog,"ReferenceList").RowCount==1,"Original condition should still be folded");
+                    var related=Find<ComboBox>(dialog,"ReferenceResult");
+                    related.SelectedItem="條件有腳本動作";
+                    Need(related.Text=="條件有腳本動作" && Grid(dialog,"ReferenceList").RowCount==1,
+                        "No conditional route through the action filter");
                     Inspect(dialog,"ShowSection","SectionDialog",section=>{
                         var picker=Find<ComboBox>(section,"SectionPicker");
                         var grid=Grid(section,"SectionList");
@@ -541,7 +614,18 @@ namespace ThreeRealms
                             "Collapsed separate area blocks, extra action, or incorrect first verdict");
                         grid.CurrentCell=grid[0,1];
                         Picture(section,args,"AreaSection");
+                        var pages=Find<TabControl>(section,"SectionPages");
+                        Need(pages.TabCount==2,"No response for the sword block");
+                        pages.SelectedIndex=1;
+                        var actions=Grid(section,"SectionActions");
+                        Need(actions.ReadOnly && actions.Visible && actions.RowCount==1 &&
+                            (string)actions[1,0].Value=="BD_SOD_IMPORT_01" && actions[2,0].Value.ToString().Contains("設為 2") &&
+                            !Button(section,"EditSection").Visible,"Wrong sword response or writable action");
+                        Picture(section,args,"AreaActions");
                         picker.SelectedIndex=1;
+                        Need(actions.RowCount==1 && (string)actions[1,0].Value=="BD_SOD_IMPORT_02" &&
+                            (string)actions[4,0].Value=="2","Switching rules retained the sword action");
+                        pages.SelectedIndex=0;
                         Need(grid.RowCount==2 && (string)grid[0,1].Value=="BD_SOD_IMPORT_02" &&
                             (string)grid[3,1].Value=="不符合" && !Button(section,"OpenSectionRight").Enabled,
                             "Old section leaked into the hammer block");
@@ -552,6 +636,94 @@ namespace ThreeRealms
                 Need(tabs.SelectedIndex==2 && Find<TextBox>(host,"StoryKey").Text=="BD_SOD_IMPORT_02" &&
                     session.Game.Bytes.SequenceEqual(before) && File.ReadAllBytes(path).SequenceEqual(saved.Bytes),
                     "Section jump changed a draft or opened the wrong rule");
+                Inspect(host,"StorySources","ReferenceDialog",dialog=>{
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="AR0808.BCS";
+                    var result=Find<ComboBox>(dialog,"ReferenceResult");
+                    result.SelectedItem="動作可反查條件";
+                    Need(result.Text=="動作可反查條件" && (string)Grid(dialog,"ReferenceList")[0,0].Value=="寫入" &&
+                        Button(dialog,"ShowSection").Text.Contains("查寫入條件"),"Action filter did not exclude triggers");
+                    Picture(dialog,args,"FindWrites");
+                    Find<ComboBox>(dialog,"ReferenceKind").SelectedItem="寫入";
+                    Need(Grid(dialog,"ReferenceList").RowCount==1 && Button(dialog,"ShowSection").Enabled,
+                        "A write did not lead back to its conditions");
+                    Inspect(dialog,"ShowSection","SectionDialog",section=>{
+                        var grid=Grid(section,"SectionList");
+                        Need(grid.RowCount==2 && (string)grid[0,1].Value=="BD_SOD_IMPORT_02" &&
+                            Find<ComboBox>(section,"SectionPicker").Items.Count==1,"Write selected the wrong area block");
+                        Find<TabControl>(section,"SectionPages").SelectedIndex=1;
+                        Button(section,"OpenSectionVariable").PerformClick();
+                    });
+                });
+                Need(Find<TextBox>(host,"StoryKey").Text=="BD_SOD_IMPORT_02" && session.Game.Bytes.SequenceEqual(before),
+                    "Action navigation selected a different flag or edited the draft");
+                Action<Action<Form>> edit=check=>Inspect(host,"StorySources","ReferenceDialog",dialog=>{
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="AR0808.BCS";
+                    Find<ComboBox>(dialog,"ReferenceKind").SelectedItem="判斷";
+                    Inspect(dialog,"ShowSection","SectionDialog",section=>{
+                        Inspect(section,"EditSection","RelatedDialog",plan=>{
+                            var grid=Grid(plan,"RelatedList");
+                            Need(grid.RowCount==2 && (string)grid[1,0].Value=="BD_SOD_IMPORT_02" &&
+                                (string)grid[1,1].Value=="BD_HAVE_SOD","Imported sibling rule, unrelated story or action");
+                            var choices=Find<ComboBox>(plan,"RelatedChoice");
+                            choices.SelectedItem=choices.Items.OfType<StoryChoice>().Single(c=>c.Value==1);
+                            Need(Find<Label>(plan,"RelatedStatus").Text.Contains("重複配置") &&
+                                Find<Label>(plan,"SectionForecast").Text.Contains("符合 2"),"No conditional preview or reset warning");
+                            grid.CurrentCell=grid[0,1];
+                            choices.SelectedItem=choices.Items.OfType<StoryChoice>().Single(c=>c.Value==0);
+                            Button(plan,"PreviewRelated").PerformClick();
+                            var forecast=Find<Label>(plan,"SectionForecast").Text;
+                            Need(grid.RowCount==2 && forecast.Contains("符合 1") && forecast.Contains("不符合 1") &&
+                                forecast.Contains("無法判讀 0"),"Preview did not re-evaluate both operands");
+                            Picture(plan,args,"SectionPreview");
+                            check(plan);
+                        });
+                    });
+                });
+                edit(plan=>Button(plan,"CloseRelated").PerformClick());
+                Need(session.Game.Bytes.SequenceEqual(before),"Cancel modified a section");
+                edit(plan=>{
+                    Button(plan,"BackRelated").PerformClick();
+                    var rows=Grid(plan,"RelatedList");
+                    rows.CurrentCell=rows.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value=="BD_HAVE_SOD").Cells[0];
+                    Find<ComboBox>(plan,"RelatedChoice").SelectedIndex=0;
+                    Button(plan,"PreviewRelated").PerformClick();
+                    Need(rows.RowCount==1,"Returning to the editor did not clear the prerequisite choice");
+                    session.Game.Globals.Set("BD_HAVE_SOD",0);
+                    Button(plan,"ApplyRelated").PerformClick();
+                    Need(!Button(plan,"ApplyRelated").Enabled && session.Game.Globals.Find("BD_SOD_IMPORT_02").Value==2 &&
+                        session.Game.Globals.Find("BD_HAVE_SOD").Value==0,"Ignored a change to an unselected forecast operand");
+                    session.Game.Globals.Revert("BD_HAVE_SOD");
+                });
+                edit(plan=>{
+                    session.Game.Globals.Set("BD_HAVE_SOD",7);
+                    Button(plan,"ApplyRelated").PerformClick();
+                    Need(!Button(plan,"ApplyRelated").Enabled && session.Game.Globals.Find("BD_SOD_IMPORT_02").Value==2,
+                        "Stale prerequisite partially applied an item");
+                    session.Game.Globals.Revert("BD_HAVE_SOD");
+                });
+                edit(plan=>Button(plan,"ApplyRelated").PerformClick());
+                Need(session.Game.Globals.Find("BD_HAVE_SOD").Value==0 && session.Game.Globals.Find("BD_SOD_IMPORT_02").Value==1 &&
+                    session.Game.Globals.Find("BD_SOD_IMPORT_01").Value==1 && File.ReadAllBytes(path).SequenceEqual(saved.Bytes),
+                    "Section wrote actions, another rule or the disk");
+                tabs.SelectedIndex=3;
+                var undo=Button(host,"NpcRevertBatch");
+                Need(undo.Enabled && undo.Text=="復原調整","No section undo on the NPC page");
+                undo.PerformClick();
+                Need(before.SequenceEqual(session.Game.Bytes),"Section undo discarded earlier drafts");
+                tabs.SelectedIndex=2;
+                Find<TextBox>(host,"StorySearch").Text="BD_SOD_IMPORT_02";
+                string otherPath=SlotPath(root,"000000006-同值的另一槽",before);
+                var replacement=new SaveSession(otherPath);
+                edit(plan=>{
+                    world.SetContext(GameProfile.All[1],replacement,null);
+                    Need(plan.DialogResult==DialogResult.Cancel,"Preview survived a slot switch");
+                    Button(plan,"ApplyRelated").PerformClick();
+                });
+                Need(before.SequenceEqual(session.Game.Bytes) && before.SequenceEqual(replacement.Game.Bytes) &&
+                    saved.Bytes.SequenceEqual(File.ReadAllBytes(path)) && before.SequenceEqual(File.ReadAllBytes(otherPath)),
+                    "Nested section preview changed an old or new slot after switching");
+                Console.WriteLine("PASS nested section preview invalidation on catalog and same-value slot changes");
+                Console.WriteLine("PASS BCS responses, reverse navigation, section preview, stale draft, cancel and cross-tab undo");
             }
         }
         [STAThread]

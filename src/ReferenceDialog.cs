@@ -30,7 +30,8 @@ namespace ThreeRealms
         internal string SelectedName { get; private set; }
 
         internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
-            Func<string,WorldEntry> lookup,Func<Form,IWin32Window,DialogResult> inspect)
+            Func<string,WorldEntry> lookup,Func<Form,IWin32Window,DialogResult> inspect,
+            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit)
         {
             this.index=index;
             this.field=field;
@@ -68,6 +69,8 @@ namespace ThreeRealms
             result.Items.AddRange(new[]{"全部結果","草稿改變判斷","草稿符合","草稿不符合","草稿缺值或無法判讀"});
             if (comparison!=null) result.Items.Add("與對照判斷不同");
             result.Items.Add("雙變數判斷");
+            result.Items.Add("條件有腳本動作");
+            result.Items.Add("動作可反查條件");
             kind.SelectedIndex=result.SelectedIndex=0;
             var bar=ReferenceUi.Table(4);
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
@@ -138,7 +141,7 @@ namespace ThreeRealms
             showSection.Click+=delegate {
                 var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
                 if (current==null || sections.Length==0) return;
-                using (var section=new SectionDialog(Font,sections,current.Instruction,lookup,slot,comparison))
+                using (var section=new SectionDialog(Font,sections,current.Instruction,lookup,slot,comparison,findRule,edit))
                 {
                     if (inspect(section,this)!=DialogResult.OK || DialogResult==DialogResult.Cancel) return;
                     SelectedName=section.SelectedName;
@@ -152,6 +155,10 @@ namespace ThreeRealms
         bool Includes(ReferenceResult entry)
         {
             if (result.Text=="雙變數判斷") return entry.Instruction.IsPair;
+            if (result.Text=="條件有腳本動作")
+                return index.Sections(entry.Instruction).Any(section=>section.Actions.Length>0);
+            if (result.Text=="動作可反查條件")
+                return index.WritingSections(entry.Instruction).Length>0;
             switch(result.SelectedIndex)
             {
                 case 1: return entry.Changed;
@@ -174,9 +181,10 @@ namespace ThreeRealms
                 foreach(var entry in entries)
                 {
                     var rule=entry.Instruction;
-                    if (!Includes(entry) || kind.SelectedIndex>0 && (string)kind.SelectedItem!=rule.Kind) continue;
+                    if (kind.SelectedIndex>0 && (string)kind.SelectedItem!=rule.Kind) continue;
                     if (rule.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0 &&
                         rule.Expression.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0) continue;
+                    if (!Includes(entry)) continue;
                     var row=list.Rows[list.Rows.Add(rule.Kind,rule.Source,rule.Expression,
                         rule.IsPair ? "雙變數" : rule.Value.HasValue ? WorldEntry.Format(rule.Value) : "—",
                         entry.SavedText,entry.DraftText,entry.OtherText)];
@@ -208,9 +216,11 @@ namespace ThreeRealms
         {
             var entry=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
             sections=index.Sections(entry==null ? null : entry.Instruction);
+            bool reverse=entry!=null && sections.Length==0;
+            if (reverse) sections=index.WritingSections(entry.Instruction);
             showSection.Enabled=sections.Length>0;
             showSection.Text=showSection.AccessibleName=showSection.Enabled ?
-                "同段條件（"+sections.Length+"）…" : "無可辨識條件段";
+                (reverse ? "查寫入條件" : "同段條件")+"（"+sections.Length+"）…" : "無可辨識條件段";
             var cells=list.CurrentRow==null ? null : list.CurrentRow.Cells;
             limits.Text=cells==null ? guidance : String.Join("\r\n",
                 new[]{cells[5].ToolTipText,cells[6].ToolTipText,guidance}.Where(s=>!String.IsNullOrEmpty(s)));

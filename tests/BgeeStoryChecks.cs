@@ -407,11 +407,158 @@ namespace ThreeRealms
                 { "SDD303_BOTTLE:BDHELVDA", "BDNEDERL.DLG" }, { "SDD303_PAPER:BDSIMONE", "BDNEDERL.DLG" },
                 { "SDD303_ACCUSED_COL:BDMALDEN", "BD3000.BCS" }
             };
-            CheckRoundNineReverseLinks(rules, roundNine.Keys, roundNineDeathSources);
+            CheckReverseLinks(rules, roundNine.Keys, roundNineDeathSources);
+
+            var roundTen = new Dictionary<string, int[]> {
+                { "BOYBODY", new[] { 0, 1 } },
+                { "TALKEDTOTENYA", new[] { 0, 1 } },
+                { "TENAPPEAR", new[] { 0, 1 } },
+                { "TENYASTORY", new[] { 0, 1 } },
+                { "TENYAHIT", new[] { 0, 1, 2 } },
+                { "KILLFISHERMEN", new[] { 0, 1 } },
+                { "RETURNEDTOTELMAN", new[] { 0, 1 } },
+                { "HELPJALANTHA", new[] { 0, 1 } },
+                { "RETURNEDBOOK", new[] { 0, 1 } },
+                { "ASKEDDRYAD", new[] { 0, 1, 2 } },
+                { "HELPGALLOR", new[] { 0, 1, 2 } },
+                { "BETRAYGALLOR", new[] { 0, 1 } },
+                { "CHARLESTONPAY", new[] { 50, 100 } },
+                { "HELPCORDYR", new[] { 0, 1, 2 } },
+                { "HELPLAERTA", new[] { 0, 1, 2 } },
+                { "TALKEDTOLAERTA", new[] { 0, 1 } },
+                { "HELPVOLTINE", new[] { 0, 1 } },
+                { "FARTALK", new[] { 0, 1, 2 } },
+                { "SCLAHLQUEST", new[] { 0, 1, 2 } },
+                { "FARDOLL", new[] { 0, 1 } },
+                { "GOTDOLL", new[] { 0, 1 } },
+                { "TALDONE", new[] { 0, 1 } },
+                { "JORTALK", new[] { 0, 1 } },
+                { "EVALTQUEST", new[] { 0, 1, 2 } },
+                { "ACCEPTEDJOB", new[] { 0, 1, 2 } },
+                { "CHARMEDCYRDEMAC", new[] { 0, 1 } },
+                { "AREANAAMOUNT", new[] { 500, 2000, 4000 } },
+                { "BLACKMAILEDNOBLEWOMAN", new[] { 0, 1 } },
+                { "SHOALHIT", new[] { 0, 1, 2 } },
+                { "SHOALKIS", new[] { 0, 1 } },
+                { "SHOALLEAVING", new[] { 0, 1 } },
+                { "GOBLINS_KILLED", new[] { 0, 9 } },
+                { "NEROGDOK_MAGREB", new[] { 0, 1, 2 } },
+                { "MAGREB_PC", new[] { 0, 1, 2 } },
+                { "BD_123_STATUS", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_123_TSOLAK_DEAD", new[] { 0, 1 } },
+                { "BD_123_TAKOS", new[] { 0, 1 } },
+                { "BD_123_SHIELD_PROMISE", new[] { 0, 1 } },
+                { "BD_123_SIDED_WITH_TSOLAK", new[] { 0, 1 } },
+                { "BD_122_ACCEPTED", new[] { 0, 1, 2 } },
+                { "BD_ACH_HALFLING_TREASURES", new[] { 0, 1 } },
+                { "BD_TO_THE_BANK", new[] { 0, 1, 2, 3 } },
+                { "BD_TEERA_DEPOSITED", new[] { 0, 1 } },
+                { "BD_ZELMA_PICKPOCKETED", new[] { 0, 1 } },
+                { "BD_SDD700_GF", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "SDD705_PANIC", new[] { 0, 1, 2 } },
+                { "BD_SDD705_TURIN", new[] { 0, 1, 2 } },
+                { "SDD705_PERMISSION", new[] { 0, 1 } },
+                { "BD_DOD_HELPED_SEMAHL_FIGHT", new[] { 0, 1 } },
+                { "BD_DOD_KNOW_DEEPVEIN", new[] { 0, 1 } },
+                { "BD_DOD_SAW_LICH", new[] { 0, 1 } },
+                { "BD_KNOW_DARAN", new[] { 0, 1 } },
+                { "BD_KNOW_DIG", new[] { 0, 1, 2 } },
+                { "BD_DOD_COLDH_DEFEATED", new[] { 0, 1 } },
+                { "BD_DOD_DARAN_REUNITED", new[] { 0, 1 } },
+                { "BD_DOD_DSC_SUPPORT", new[] { 0, 1, 2 } },
+                { "BD_DOD_KNOW_DARAN", new[] { 0, 1 } },
+                { "BD_SDD271_KHARMS_ORDERS", new[] { 0, 1, 2 } },
+                { "BD_MARI_PLOT", new[] { 0, 1, 2 } },
+                { "BD_PC_KNOWS_KHARM", new[] { 0, 1 } },
+                { "BD_PC_MET_STRUNK", new[] { 0, 1 } },
+            };
+            string[] missingRoundTen = roundTen.Keys.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingRoundTen.Length != 0)
+            {
+                Console.Error.WriteLine("Missing round ten BGEE and SoD conditions ({0}): {1}",
+                    missingRoundTen.Length, String.Join(", ", missingRoundTen));
+                return 1;
+            }
+            foreach (var entry in roundTen) ExpectStages(rules, entry.Key, entry.Value);
+            Expect(roundTen.Keys.All(key => firstGame.Contains(key) && !secondGame.Contains(key) && !icewindDale.Contains(key)),
+                "A round ten story condition is missing from BGEE or leaked into another game.");
+            Expect(rules["AREANAAMOUNT"].Describe(2000).Contains("開價") &&
+                rules["ACCEPTEDJOB"].Describe(2).Contains("擱下") &&
+                rules["CHARMEDCYRDEMAC"].Related.Contains("ACCEPTEDJOB") &&
+                rules["ACCEPTEDJOB"].Related.Contains("CHARMEDCYRDEMAC"),
+                "The job, quoted pay and charm branch must remain distinct.");
+            Expect(rules["BD_TO_THE_BANK"].Describe(3).Contains("未存入") &&
+                rules["BD_TEERA_DEPOSITED"].Describe(1).Contains("存入") &&
+                rules["BD_ZELMA_PICKPOCKETED"].Describe(1).Contains("失竊"),
+                "A deposit, theft and the subsequent report must remain distinct.");
+            Expect(rules["GOBLINS_KILLED"].Describe(7).Contains("未對照") &&
+                rules["BD_123_STATUS"].Describe(null) == "未記錄" &&
+                rules["BD_123_STATUS"].Describe(3).Contains("墓穴"),
+                "An unknown value or absent entry was named, or the vampire hunt stages were conflated.");
+            var roundTenDeathSources = new Dictionary<string, string> {
+                { "BOYBODY:JALANTHA", "AR0609.BCS" },
+                { "BOYBODY:JEBADOH", "TENYA2.DLG" },
+                { "TALKEDTOTENYA:TENYA", "PUMBERL.DLG" },
+                { "TENAPPEAR:TENYA", "PUMBERL.DLG" },
+                { "ASKEDDRYAD:CALDO", "DRYAD.DLG" },
+                { "ASKEDDRYAD:KRUMM", "DRYAD.DLG" },
+                { "HELPGALLOR:CHARLESTON", "GALLOR.DLG" },
+                { "HELPCORDYR:SIL", "CORDYR.DLG" },
+                { "HELPLAERTA:VOLTINE", "GERVIS.DLG" },
+                { "HELPLAERTA:GERVISSE", "AR0162.BCS" },
+                { "TALKEDTOLAERTA:LAERTA", "LOUISE.DLG" },
+                { "HELPVOLTINE:GERVISSE", "VOLTIN.DLG" },
+                { "FARTALK:KAROUG", "FARTHI.DLG" },
+                { "SCLAHLQUEST:KAROUG", "LAHL.DLG" },
+                { "FARDOLL:KAROUG", "FARTHI.DLG" },
+                { "GOTDOLL:KAROUG", "FARTHI.DLG" },
+                { "TALDONE:KAROUG", "TALOUN.DLG" },
+                { "JORTALK:KAROUG", "JORIN.DLG" },
+                { "ACCEPTEDJOB:CYRDEMAC", "NOBW8.DLG" },
+                { "CHARMEDCYRDEMAC:CYRDEMAC", "NOBW8.DLG" },
+                { "AREANAAMOUNT:CYRDEMAC", "NOBW8.DLG" },
+                { "SHOALLEAVING:DROTH", "SHOAL.DLG" },
+                { "GOBLINS_KILLED:NEROGDOK", "NEMAGREB.DLG" },
+                { "BD_123_STATUS:BDIKROS", "BDISABEL.DLG" },
+                { "BD_123_STATUS:BDISABEL", "BDIKROS.DLG" },
+                { "BD_123_TSOLAK_DEAD:BDIKROS", "BDCOF01.BCS" },
+                { "BD_123_TSOLAK_DEAD:BDISABEL", "BDCOF01.BCS" },
+                { "BD_123_SIDED_WITH_TSOLAK:BDIKROS", "ACHIEVEM.BCS" },
+                { "BD_123_SIDED_WITH_TSOLAK:BDISABEL", "ACHIEVEM.BCS" },
+                { "BD_122_ACCEPTED:BDTAKOS", "BD1000.BCS" },
+                { "BD_TO_THE_BANK:BDZELMA", "BDSENNA.DLG" },
+                { "BD_TEERA_DEPOSITED:BDZELMA", "BDSENNA.DLG" },
+                { "BD_ZELMA_PICKPOCKETED:BDZELMA", "BDSENNA.DLG" },
+                { "BD_SDD700_GF:BDGURGLE", "BDGURFLO.BCS" },
+                { "BD_SDD700_GF:BDFLOSS", "BDGURFLO.BCS" },
+                { "SDD705_PANIC:BDANJI", "BDCOOK.BCS" },
+                { "SDD705_PANIC:BDBARDYL", "BDCOOK.BCS" },
+                { "SDD705_PANIC:BDSPENSS", "BDCOOK.BCS" },
+                { "BD_SDD705_TURIN:BDTURIN", "BDCORWIN.BCS" },
+                { "SDD705_PERMISSION:BDTURIN", "BDSPENSS.DLG" },
+                { "BD_DOD_HELPED_SEMAHL_FIGHT:BDDCLER1", "BDSEMAHL.DLG" },
+                { "BD_DOD_HELPED_SEMAHL_FIGHT:BDDCLER2", "BDSEMAHL.DLG" },
+                { "BD_DOD_HELPED_SEMAHL_FIGHT:BDDCLER3", "BDSEMAHL.DLG" },
+                { "BD_DOD_HELPED_SEMAHL_FIGHT:BDDEEP", "BDSEMAHL.DLG" },
+                { "BD_DOD_KNOW_DEEPVEIN:BDDEEP", "BDDARAN.DLG" },
+                { "BD_DOD_SAW_LICH:BDDEEP", "BDDARAN.DLG" },
+                { "BD_DOD_COLDH_DEFEATED:BDCOLDH", "BD1200.BCS" },
+                { "BD_DOD_COLDH_DEFEATED:BDSEMAHL", "BDDEEP.DLG" },
+                { "BD_DOD_DARAN_REUNITED:BDDEEP", "BDDARAN.DLG" },
+                { "BD_DOD_DSC_SUPPORT:BDCOLDH", "BD3000.BCS" },
+                { "BD_SDD271_KHARMS_ORDERS:BDKHARM", "BDBARGHE.DLG" },
+                { "BD_PC_MET_STRUNK:BDSTRUNK", "BDPWATER.DLG" },
+                { "BD_PC_MET_STRUNK:BDPWATER", "BDSTRUNK.DLG" },
+            };
+            CheckReverseLinks(rules, roundTen.Keys, roundTenDeathSources);
 
             if (args.Length != 0)
             {
-                try { CheckInstalled(args[1], rules, roundEight.Keys, roundNine.Keys, roundNineDeathSources); }
+                try
+                {
+                    CheckInstalled(args[1], rules, roundEight.Keys, roundNine.Keys, roundNineDeathSources,
+                        roundTen.Keys, roundTenDeathSources);
+                }
                 catch (Exception error)
                 {
                     Console.Error.WriteLine(error.Message);
@@ -423,7 +570,7 @@ namespace ThreeRealms
             return 0;
         }
 
-        private static void CheckRoundNineReverseLinks(IDictionary<string, StoryRule> rules, IEnumerable<string> keys,
+        private static void CheckReverseLinks(IDictionary<string, StoryRule> rules, IEnumerable<string> keys,
             IDictionary<string, string> sources)
         {
             const int party = 0xB4, hero = party + 0x160;
@@ -438,7 +585,7 @@ namespace ThreeRealms
             var links = keys.SelectMany(key => rules[key].Related
                 .Where(related => related.StartsWith(StoryCatalog.Death, StringComparison.Ordinal))
                 .Select(related => new { Rule = key, Death = related })).ToArray();
-            Expect(links.Length == sources.Count, "Wrong number of round nine death links.");
+            Expect(links.Length == sources.Count, "Wrong number of expected death links.");
             foreach (var link in links)
                 Expect(sources.ContainsKey(link.Rule + ":" + link.Death.Substring(StoryCatalog.Death.Length)) &&
                     npcs.ContainsKey(link.Death) && npcs[link.Death].Related.Contains(link.Rule),
@@ -446,7 +593,8 @@ namespace ThreeRealms
         }
 
         private static void CheckInstalled(string root, IDictionary<string, StoryRule> rules, IEnumerable<string> roundEight,
-            IEnumerable<string> roundNine, IDictionary<string, string> roundNineDeathSources)
+            IEnumerable<string> roundNine, IDictionary<string, string> roundNineDeathSources,
+            IEnumerable<string> roundTen, IDictionary<string, string> roundTenDeathSources)
         {
             var index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Readable && !index.Incomplete, index.Warning);
@@ -500,9 +648,22 @@ namespace ThreeRealms
             };
             CheckDeathSources(rules, index, catalog, roundEight, newDeathSources);
             CheckDeathSources(rules, index, catalog, roundNine, roundNineDeathSources);
+            CheckDeathSources(rules, index, catalog, roundTen, roundTenDeathSources);
+            CheckSameName(catalog, rules["TALKEDTOTENYA"], "TENYA", "TENYA2");
+            CheckSameName(catalog, rules["BD_DOD_DARAN_REUNITED"], "BDDEEP", "BDDEEP2");
+            CheckSameName(catalog, rules["BD_PC_MET_STRUNK"], "BDPWATER", "BDNEREID");
             Expect(catalog.CreatureNames("DRIZZT").Length != 0, "Missing installed creature for Drizzt's death code.");
             Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes with direct references, plus Drizzt's creature code.",
                 references, checkedStages, deaths.Length);
+        }
+
+        private static void CheckSameName(ResourceCatalog catalog, StoryRule rule, string expected, string other)
+        {
+            Expect(catalog.CreatureNames(expected).Intersect(catalog.CreatureNames(other)).Any(),
+                "No installed same-name pair for " + expected + " and " + other);
+            Expect(rule.Related.Contains(StoryCatalog.Death + expected) &&
+                !rule.Related.Contains(StoryCatalog.Death + other),
+                rule.Key + " confused two death codes for the same displayed name.");
         }
 
         private static void CheckDeathSources(IDictionary<string, StoryRule> rules, WorldReferences index,

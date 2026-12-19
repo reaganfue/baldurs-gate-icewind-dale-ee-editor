@@ -82,8 +82,23 @@ namespace ThreeRealms
         }
     }
 
+    internal sealed class SectionAction
+    {
+        internal readonly string Name;
+        internal readonly WorldReference Instruction;
+        internal readonly int Response;
+
+        internal SectionAction(string name, WorldReference instruction, int response)
+        {
+            Name = name;
+            Instruction = instruction;
+            Response = response;
+        }
+    }
+
     internal sealed class ReferenceSection
     {
+        private static readonly SectionAction[] NoActions = new SectionAction[0];
         private readonly string category;
         private readonly int number;
         internal readonly SectionCondition[] Conditions;
@@ -93,9 +108,16 @@ namespace ThreeRealms
             this.category = category;
             this.number = number;
             Conditions = conditions;
+            Actions = NoActions;
         }
 
         internal string Label { get { return category + " " + number.ToString(CultureInfo.InvariantCulture); } }
+        internal SectionAction[] Actions { get; private set; }
+
+        internal void AttachActions(List<SectionAction> actions)
+        {
+            if (actions.Count > 0) Actions = actions.ToArray();
+        }
     }
 
     internal sealed class WorldReferences
@@ -113,9 +135,10 @@ namespace ThreeRealms
             @"[ \t]*OB\r?\n[^\r\n]*OB\r?\nTR\b|(?<invalid>)))",
             RegexOptions.Multiline | RegexOptions.CultureInvariant);
         private static readonly Regex ActionRecord = new Regex(
-            @"^(?:[0-9]+)?AC\r?\n(?=[0-9])(?:(?<opcode>[0-9]+)OB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\n" +
+            @"^(?:(?:(?<boundary>CR|CO|RS|TR)|(?<emptyResponse>[0-9]+)?(?<boundary>RE))\r?$|" +
+            @"(?<weight>[0-9]+)?AC\r?\n(?=[0-9])(?:(?<opcode>[0-9]+)OB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\n" +
             @"(?<value>-?[0-9]+)(?:[ \t]+-?[0-9]+){2}[ \t]+(?<secondInt>-?[0-9]+)[ \t]+(?<thirdInt>-?[0-9]+)[ \t]*" +
-            Pair + @"[ \t]*AC[ \t]*\r?$|(?<invalid>))",
+            Pair + @"[ \t]*AC[ \t]*\r?$|(?<invalid>)))",
             RegexOptions.Multiline | RegexOptions.CultureInvariant);
         private static readonly Regex DialogueToken = new Regex(
             @"(?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z))|""(?:\\[\s\S]|[^""\\])*(?:""|\\?\z)|[a-zA-Z_][a-zA-Z_0-9]*|\S",
@@ -255,6 +278,14 @@ namespace ThreeRealms
             return matches.ToArray();
         }
 
+        internal ReferenceSection[] WritingSections(WorldReference instruction)
+        {
+            List<ReferenceSection> source;
+            return instruction != null && sections.TryGetValue(instruction.Source, out source)
+                ? source.Where(section => section.Actions.Any(action => action.Instruction == instruction)).ToArray()
+                : new ReferenceSection[0];
+        }
+
         internal string[] KeysForSource(string source)
         {
             if (String.IsNullOrEmpty(source)) return new string[0];
@@ -389,8 +420,8 @@ namespace ThreeRealms
                 string script = ReadText(reader, (int)length).TrimEnd('\r', '\n', '\0');
                 if ((!script.StartsWith("SC\n", StringComparison.Ordinal) && !script.StartsWith("SC\r\n", StringComparison.Ordinal)) ||
                     !script.EndsWith("\nSC", StringComparison.Ordinal)) throw new InvalidDataException();
-                ScanRecords(script, TriggerRecord, TriggerCalls, found);
-                ScanRecords(script, ActionRecord, ActionCalls, found);
+                var conditionEnds = ScanScriptConditions(script, found);
+                ScanScriptActions(script, found, conditionEnds);
             }
             else
             {
@@ -457,11 +488,12 @@ namespace ThreeRealms
             resourcesRead++;
         }
 
-        private static void ScanRecords(string script, Regex pattern, Dictionary<int, string> calls, ResourceReferences found)
+        private static Dictionary<int, ReferenceSection> ScanScriptConditions(string script, ResourceReferences found)
         {
             bool inRule = false, awaitingCondition = false, inCondition = false;
             int conditionNumber = 0;
-            for (Match record = pattern.Match(script); record.Success; record = record.NextMatch())
+            var conditionEnds = new Dictionary<int, ReferenceSection>();
+            for (Match record = TriggerRecord.Match(script); record.Success; record = record.NextMatch())
             {
                 string boundary = record.Groups["boundary"].Value;
                 if (boundary.Length != 0)
@@ -469,7 +501,8 @@ namespace ThreeRealms
                     if (inCondition)
                     {
                         if (boundary != "CO") throw new InvalidDataException();
-                        found.AddSection("腳本條件", conditionNumber, found.TakeConditions());
+                        var section = found.AddSection("腳本條件", conditionNumber, found.TakeConditions());
+                        if (section != null) conditionEnds.Add(record.Index, section);
                     }
                     inCondition = boundary == "CO" && awaitingCondition;
                     if (inCondition) conditionNumber++;
@@ -484,7 +517,7 @@ namespace ThreeRealms
                 if (record.Groups["invalid"].Success) throw new InvalidDataException();
                 int opcode;
                 string call;
-                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode) || !calls.TryGetValue(opcode, out call)) continue;
+                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode) || !TriggerCalls.TryGetValue(opcode, out call)) continue;
                 string first = record.Groups["first"].Value;
                 string second = record.Groups["second"].Value;
                 string value = record.Groups["value"].Value;
@@ -497,10 +530,6 @@ namespace ThreeRealms
                 {
                     if (completeCondition) AddComparisonPair(found, call, first, second, negated);
                 }
-                else if (call == "AddGlobals")
-                    AddGlobals(found, call, first, second);
-                else if (call == "IncrementGlobalOnce")
-                    AddIncrementOnce(found, call, PackedVariable(first), PackedVariable(second), value);
                 else
                 {
                     Variable variable = PackedVariable(first);
@@ -509,6 +538,113 @@ namespace ThreeRealms
                 }
             }
             if (inCondition || inRule) throw new InvalidDataException();
+            return conditionEnds;
+        }
+
+        private enum ScriptPart
+        {
+            Outside, BeforeConditions, Conditions, BeforeResponses, Responses, ResponseStart, ResponseActions, RuleEnd, Invalid
+        }
+
+        private static void ScanScriptActions(string script, ResourceReferences found,
+            Dictionary<int, ReferenceSection> conditionEnds)
+        {
+            ScriptPart part = ScriptPart.Outside;
+            ReferenceSection section = null;
+            int response = 0, recordEnd = 0;
+            var actions = new List<SectionAction>();
+            for (Match record = ActionRecord.Match(script); record.Success; record = record.NextMatch())
+            {
+                // A missing or unrecognized record inside a response must not link otherwise valid writes.
+                if (record.Index != recordEnd + 1 &&
+                    (part == ScriptPart.ResponseStart || part == ScriptPart.ResponseActions || part == ScriptPart.Responses))
+                    part = ScriptPart.Invalid;
+                recordEnd = record.Index + record.Length;
+                string boundary = record.Groups["boundary"].Value;
+                if (part == ScriptPart.Outside && boundary.Length > 0 && boundary != "CR") continue;
+                switch (boundary)
+                {
+                    case "CR":
+                        if (part == ScriptPart.RuleEnd && section != null) section.AttachActions(actions);
+                        part = part == ScriptPart.Outside ? ScriptPart.BeforeConditions : ScriptPart.Outside;
+                        actions.Clear();
+                        section = null;
+                        response = 0;
+                        continue;
+                    case "CO":
+                        if (part == ScriptPart.BeforeConditions) part = ScriptPart.Conditions;
+                        else if (part == ScriptPart.Conditions)
+                        {
+                            part = ScriptPart.BeforeResponses;
+                            conditionEnds.TryGetValue(record.Index, out section);
+                        }
+                        else part = ScriptPart.Invalid;
+                        continue;
+                    case "TR":
+                        if (part != ScriptPart.Conditions) part = ScriptPart.Invalid;
+                        continue;
+                    case "RS":
+                        if (part == ScriptPart.BeforeResponses) part = ScriptPart.Responses;
+                        else if (part == ScriptPart.Responses) part = ScriptPart.RuleEnd;
+                        else part = ScriptPart.Invalid;
+                        continue;
+                    case "RE":
+                        if (part == ScriptPart.Responses && !record.Groups["emptyResponse"].Success)
+                        {
+                            part = ScriptPart.ResponseStart;
+                            response++;
+                        }
+                        else if ((part == ScriptPart.ResponseStart && record.Groups["emptyResponse"].Success) ||
+                            (part == ScriptPart.ResponseActions && !record.Groups["emptyResponse"].Success))
+                            part = ScriptPart.Responses;
+                        else part = ScriptPart.Invalid;
+                        continue;
+                }
+
+                if (record.Groups["invalid"].Success) throw new InvalidDataException();
+                bool weighted = record.Groups["weight"].Success;
+                if ((part == ScriptPart.ResponseStart && weighted) || (part == ScriptPart.ResponseActions && !weighted))
+                    part = ScriptPart.ResponseActions;
+                else if (part != ScriptPart.Outside) part = ScriptPart.Invalid;
+
+                int opcode;
+                string call;
+                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode) || !ActionCalls.TryGetValue(opcode, out call)) continue;
+                string first = record.Groups["first"].Value, second = record.Groups["second"].Value;
+                string value = record.Groups["value"].Value;
+                string secondInt = record.Groups["secondInt"].Value, thirdInt = record.Groups["thirdInt"].Value;
+                var location = section != null && part == ScriptPart.ResponseActions &&
+                    HasScriptActionArguments(call, first, second, value, secondInt, thirdInt)
+                    ? new ActionLocation(actions, response) : default(ActionLocation);
+                if (call == "AddGlobals")
+                    AddGlobals(found, call, first, second, location);
+                else if (call == "IncrementGlobalOnce")
+                    AddIncrementOnce(found, call, PackedVariable(first), PackedVariable(second), value, location);
+                else
+                {
+                    Variable variable = PackedVariable(first);
+                    if (variable.IsGlobal) AddOperation(found, call, variable.Name, value, false, false,
+                        secondInt, thirdInt, action: location);
+                }
+            }
+        }
+
+        private static bool HasScriptActionArguments(string call, string first, string second, string value,
+            string secondInt, string thirdInt)
+        {
+            switch (call)
+            {
+                case "AddGlobals": return GlobalVariables.NameError(second) == null;
+                case "TakeObjectGoldGlobal": return true;
+                case "IncrementGlobalOnce":
+                    return GlobalVariables.NameError(PackedVariable(first).Name) == null &&
+                        GlobalVariables.NameError(PackedVariable(second).Name) == null && IntegerValue(value).HasValue;
+                case "SetGlobalRandom":
+                    return IntegerValue(value).HasValue && IntegerValue(secondInt).HasValue && IntegerValue(thirdInt).HasValue;
+                case "SetGlobalTimerRandom":
+                    return IntegerValue(value).HasValue && IntegerValue(secondInt).HasValue;
+                default: return IntegerValue(value).HasValue;
+            }
         }
 
         private static void ScanDialogue(string script, ResourceReferences found, bool triggerTable)
@@ -597,10 +733,11 @@ namespace ThreeRealms
             return call == "GlobalsEqual" || call == "GlobalsGT" || call == "GlobalsLT";
         }
 
-        private static void AddGlobals(ResourceReferences found, string call, string first, string second)
+        private static void AddGlobals(ResourceReferences found, string call, string first, string second,
+            ActionLocation action = default(ActionLocation))
         {
             if (!IsVariableName(first) || !IsVariableName(second)) return;
-            found.Add(first, call, "增減", first + " 加上 " + second + " 的當前值");
+            found.Add(first, call, "增減", first + " 加上 " + second + " 的當前值", action: action);
             found.Add(second, call, "其他", "讀取 " + second + " 的當前值並加到 " + first);
         }
 
@@ -627,21 +764,23 @@ namespace ThreeRealms
                 (negated ? "，對結果取否定" : ""), direct: false, includeCondition: includeCondition);
         }
 
-        private static void AddIncrementOnce(ResourceReferences found, string call, Variable guard, Variable target, string operand)
+        private static void AddIncrementOnce(ResourceReferences found, string call, Variable guard, Variable target, string operand,
+            ActionLocation action = default(ActionLocation))
         {
             if (!IsVariableName(guard.Name) || !IsVariableName(target.Name)) return;
             string condition = "當 " + guard.Label + " = 0 時，";
             if (guard.IsGlobal)
-                found.Add(guard.Name, call, "寫入", condition + "增減 " + target.Label + " 並將本值設為 1");
+                found.Add(guard.Name, call, "寫入", condition + "增減 " + target.Label + " 並將本值設為 1", action: action);
             if (target.IsGlobal)
             {
                 int? amount = IntegerValue(operand);
-                found.Add(target.Name, call, "增減", condition + Delta(operand, amount), amount);
+                found.Add(target.Name, call, "增減", condition + Delta(operand, amount), amount, action: action);
             }
         }
 
         private static void AddOperation(ResourceReferences found, string call, string name, string operand, bool negated,
-            bool canEvaluateComparison, string second = "", string third = "", bool includeCondition = false)
+            bool canEvaluateComparison, string second = "", string third = "", bool includeCondition = false,
+            ActionLocation action = default(ActionLocation))
         {
             int? value = IntegerValue(operand);
             string argument = String.IsNullOrEmpty(operand) ? "未辨識的參數" : operand;
@@ -654,14 +793,14 @@ namespace ThreeRealms
                         includeCondition: includeCondition);
                     break;
                 case "SetGlobal":
-                    found.Add(name, call, "寫入", "將本值設為 " + argument, value);
+                    found.Add(name, call, "寫入", "將本值設為 " + argument, value, action: action);
                     break;
                 case "IncrementGlobal":
-                    found.Add(name, call, "增減", Delta(operand, value), value);
+                    found.Add(name, call, "增減", Delta(operand, value), value, action: action);
                     break;
                 case "SetGlobalTimer": case "RealSetGlobalTimer":
                     string clock = call == "SetGlobalTimer" ? "遊戲時間" : "實際時間";
-                    found.Add(name, call, "計時", "設定" + clock + "計時器，時間參數 " + argument, value);
+                    found.Add(name, call, "計時", "設定" + clock + "計時器，時間參數 " + argument, value, action: action);
                     break;
                 case "GlobalTimerExpired": case "RealGlobalTimerExpired":
                     found.Add(name, call, "計時", "檢查計時器已到期" + (negated ? "，對結果取否定" : ""),
@@ -677,17 +816,17 @@ namespace ThreeRealms
                     break;
                 case "SetGlobalTimerRandom":
                     found.Add(name, call, "計時", "設定隨機長度的計時器" +
-                        (second.Length == 0 ? "" : "，時間參數 " + argument + " 至 " + second));
+                        (second.Length == 0 ? "" : "，時間參數 " + argument + " 至 " + second), action: action);
                     break;
                 case "SetGlobalRandom": case "SetGlobalRandomPlus":
                     int? plus = IntegerValue(third);
                     string dice = second.Length == 0 ? "" : " " + argument + "d" + second;
                     if (plus.HasValue && plus.Value != 0)
                         dice += (plus.Value > 0 ? "+" : "") + plus.Value.ToString(CultureInfo.InvariantCulture);
-                    found.Add(name, call, "寫入", "隨機擲骰" + dice + "，將結果寫入本值");
+                    found.Add(name, call, "寫入", "隨機擲骰" + dice + "，將結果寫入本值", action: action);
                     break;
                 case "TakeObjectGoldGlobal":
-                    found.Add(name, call, "寫入", "寫入目標實際被取走的金幣數量");
+                    found.Add(name, call, "寫入", "寫入目標實際被取走的金幣數量", action: action);
                     break;
                 default:
                     found.Add(name, call, "其他", "讀取當前值作為指令參數");
@@ -743,6 +882,24 @@ namespace ThreeRealms
             internal string Label { get { return Scope + " " + Name; } }
         }
 
+        private struct ActionLocation
+        {
+            private readonly List<SectionAction> actions;
+            private readonly int response;
+
+            internal ActionLocation(List<SectionAction> actions, int response)
+            {
+                this.actions = actions;
+                this.response = response;
+            }
+
+            internal void Add(string name, WorldReference instruction)
+            {
+                if (actions != null && GlobalVariables.NameError(name) == null)
+                    actions.Add(new SectionAction(name, instruction, response));
+            }
+        }
+
         private sealed class ResourceReferences
         {
             private static readonly SectionCondition[] NoConditions = new SectionCondition[0];
@@ -765,14 +922,18 @@ namespace ThreeRealms
                 return result;
             }
 
-            internal void AddSection(string category, int number, SectionCondition[] section)
+            internal ReferenceSection AddSection(string category, int number, SectionCondition[] conditions)
             {
-                if (section.Length > 0) Sections.Add(new ReferenceSection(category, number, section));
+                if (conditions.Length == 0) return null;
+                var section = new ReferenceSection(category, number, conditions);
+                Sections.Add(section);
+                return section;
             }
 
             internal WorldReference Add(string name, string call, string kind, string description, int? value = null, bool direct = true,
                 GlobalComparison comparison = GlobalComparison.None, bool negated = false, string leftKey = null,
-                string rightKey = null, bool includeCondition = false, WorldReference existingInstruction = null)
+                string rightKey = null, bool includeCondition = false, WorldReference existingInstruction = null,
+                ActionLocation action = default(ActionLocation))
             {
                 if (!IsVariableName(name)) return null;
                 if (direct) DirectNames.Add(name);
@@ -795,6 +956,7 @@ namespace ThreeRealms
                     entries[identity] = previous;
                 }
                 if (includeCondition && conditionInstructions.Add(previous)) conditions.Add(new SectionCondition(name, previous));
+                action.Add(name, previous);
                 return previous;
             }
         }

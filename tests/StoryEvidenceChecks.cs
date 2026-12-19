@@ -101,9 +101,22 @@ namespace ThreeRealms
                                 c.Name.Equals("BD_HAVE_SOD",StringComparison.OrdinalIgnoreCase) &&
                                 c.Instruction.Evaluate(1)==true && c.Instruction.Evaluate(0)==false)),
                         "Unexpected prerequisite or stage in "+script+" for "+key);
+                    var writes=actions.Where(r=>r.Source==script && r.Kind=="寫入" && r.Value==stage+1);
+                    Need(writes.SelectMany(index.WritingSections).Any(section=>
+                        section.Conditions.Any(c=>c.Name.Equals("BD_HAVE_SOD",StringComparison.OrdinalIgnoreCase) &&
+                            c.Instruction.Evaluate(1)==true && c.Instruction.Evaluate(0)==false) &&
+                        section.Conditions.Any(c=>c.Name.Equals(key,StringComparison.OrdinalIgnoreCase) &&
+                            c.Instruction.Value==stage && c.Instruction.Evaluate(stage)==true &&
+                            index.Sections(c.Instruction).Contains(section)) &&
+                        section.Actions.Any(a=>a.Name.Equals(key,StringComparison.OrdinalIgnoreCase) &&
+                            a.Response>0 && writes.Contains(a.Instruction)) &&
+                        !section.Actions.Any(a=>a.Name.StartsWith("BD_SOD_IMPORT_",StringComparison.OrdinalIgnoreCase) &&
+                            !a.Name.Equals(key,StringComparison.OrdinalIgnoreCase))),
+                        "Item write is not tied to its own condition block in "+script+" for "+key);
                 }
             }
             Console.WriteLine("PASS 11 item stages and two manual choices per marker");
+            if(index!=null) Console.WriteLine("PASS 22 same-rule condition and response links across 11 items");
         }
         static int Main(string[] args)
         {
