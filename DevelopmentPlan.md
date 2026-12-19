@@ -30,6 +30,7 @@
 | 第二十三輪 | 依存檔查下一步攻略與分支線索。 | [PR #35](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/35) · `dcccc23` · 40 組檢查通過，合併後下載 174 檔並重建驗證 |
 | 第二十四輪 | 自動發掘待查劇情與 NPC。 | [PR #36](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/36) · `eb3e335` · 40 組檢查通過，合併後下載 175 檔並重建驗證 |
 | 第二十五輪 | 從人物履歷跨篇查任務並一鍵回原分支。 | [PR #37](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/37) · `d9bc50f` · 40 組檢查通過，#38 僅改 README |
+| 第二十六至三十一輪 | 候選篩選、分支與對話攻略、NPC 雙向關係、蒂拉押金預覽及崔斯特跨代核對。 | [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) · 第 31 輪隔離版 40 組檢查通過 |
 
 第十七至二十四輪下載版均在 Windows 完成修改器操作、隔離存檔往返、備份及重開檢查。遊戲內結果另列。合併紀錄對應原始碼，既有發行包未更新。
 

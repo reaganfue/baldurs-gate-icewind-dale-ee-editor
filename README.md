@@ -76,7 +76,7 @@
 
 1. 在「NPC 死亡紀錄 → 個人履歷…」搜尋多恩，選 `DORN_SHARTEEL_FIGHT`，按「關係圖…」。
 2. 在「來源節點」選 `DORNJ.DLG` 的「多恩不服」，按「以對方為中心」。中心會換成莎兒－蒂爾，右側仍保留剛才選的回話。
-3. 按「開啟任務節點」查看這段回話。要查另一種結果，在關係圖改選 `SHARTJ.DLG` 的「莎兒－蒂爾認輸」。
+3. 按「開啟任務節點」跳到這條分支。要讀原文，再按「下一步攻略…」，選擇對應的對話位置。要查另一種結果，在關係圖改選 `SHARTJ.DLG` 的「莎兒－蒂爾認輸」。
 
 關係圖只供查閱。兩代共收錄 **35 段關係、69 筆關係紀錄與 188 個來源節點**。一代也可以查莎兒－蒂爾與亞多士、多恩與克瑞爾、拉薩德與加麥茲。二代可從明斯克或艾德溫的履歷查看彼此的衝突。
 
@@ -167,8 +167,8 @@
 | 從目前存檔查看可能的下一步，分辨同值分支 | [第 23 輪 · 動態攻略](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/35) |
 | 掃描尚未收錄的劇情和 NPC，追查實際來源 | [第 24 輪 · 發掘線索](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/36) |
 | 從人物履歷跨篇，回到原先選取的分支 | [第 25 輪 · 跨篇返回](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/37) |
-| 依對話、腳本和生物檔篩選候選，查物品及擇一條件，對照阿肯恩與傑米恩的原文 | [第 26～28 輪 · 線索與攻略](DevelopmentPlan.md#第二十六至二十八輪開發規格) |
-| 從雙方履歷追查五組衝突，預覽蒂拉的回報前置，分辨崔斯特跨代紀錄及同名遭遇 | [第 29～31 輪 · 人物與分支](DevelopmentPlan.md#第二十九至三十一輪開發規格) |
+| 依對話、腳本和生物檔篩選候選，查物品及擇一條件，對照阿肯恩與傑米恩的原文 | [第 26～28 輪 · 線索與攻略](DevelopmentPlan.md#第二十六至二十八輪開發規格) · [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) |
+| 從雙方履歷追查五組衝突，預覽蒂拉的回報前置，分辨崔斯特跨代紀錄及同名遭遇 | [第 29～31 輪 · 人物與分支](DevelopmentPlan.md#第二十九至三十一輪開發規格) · [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 
