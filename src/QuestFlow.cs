@@ -44,7 +44,9 @@ namespace ThreeRealms
                 .Concat(CampaignAdventureFlows.Siege).Concat(SwordCoastStory.All).Concat(SwordCoastJourneys.All)
                 .Concat(SiegeStories.All).Concat(SiegeFronts.All).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
             if(game=="BG2EE") return Bg2QuestFlows.All.Concat(Bg2AdventureFlows.All)
-                .Concat(CampaignAdventureFlows.Throne).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
+                .Concat(CampaignAdventureFlows.Throne).Concat(AmnTransitions.All)
+                .Concat(AmnCompanions.All).Concat(AmnJourneys.All).Concat(ThroneAndRefuge.All)
+                .OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
             return new QuestFlow[0];
         }
         internal bool Shared(QuestStep step)
