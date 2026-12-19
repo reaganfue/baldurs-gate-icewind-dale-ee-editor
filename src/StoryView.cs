@@ -18,6 +18,7 @@ namespace ThreeRealms
             info = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None,
                 BackColor = ReferenceUi.Paper, ScrollBars = ScrollBars.Vertical };
         readonly Button apply, undo, raw, references, relatedButton, compare, clearComparison;
+        readonly Button bring, revertBatch;
         readonly List<StoryRule> rows = new List<StoryRule>(), shown = new List<StoryRule>();
         SaveData data;
         GlobalVariables comparison;
@@ -28,7 +29,7 @@ namespace ThreeRealms
         bool busy, canRead;
         internal event Action<string> Changed, Inspect;
         internal event Action<StoryRule> Related;
-        internal event Action Sources, Compare, ClearComparison;
+        internal event Action Sources, Compare, ClearComparison, Bring, UndoBatch;
 
         internal StoryView(bool deaths)
         {
@@ -76,6 +77,8 @@ namespace ThreeRealms
             relatedButton = ReferenceUi.Button("相關紀錄…",prefix+"Related");
             compare = ReferenceUi.Button("比較存檔…",prefix+"Compare");
             clearComparison = ReferenceUi.Button("結束比較",prefix+"ClearCompare");
+            bring = ReferenceUi.Button("帶入差異…",prefix+"Bring");
+            revertBatch = ReferenceUi.Button("復原帶入",prefix+"RevertBatch");
             state.Items.AddRange(new[] { "全部紀錄", "已記錄", "未記錄", "已修改" });
             if (npc) state.Items.Add("計數大於零");
             state.SelectedIndex = 0;
@@ -92,6 +95,8 @@ namespace ThreeRealms
             relatedButton.Click += delegate { if (Selected != null && Related != null) Related(Selected); };
             compare.Click += delegate { if (Compare != null) Compare(); };
             clearComparison.Click += delegate { if (ClearComparison != null) ClearComparison(); };
+            bring.Click += delegate { if (Bring!=null) Bring(); };
+            revertBatch.Click += delegate { if (UndoBatch!=null) UndoBatch(); };
         }
 
         static TableLayoutPanel Columns(params int[] widths)
@@ -107,7 +112,7 @@ namespace ThreeRealms
             var body = Columns(0);
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
             body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            body.RowStyles.Add(new RowStyle(SizeType.Absolute,26));
+            body.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
             var bar = Columns(54,0,npc ? 1 : 138,135,112,97);
             bar.Controls.Add(ReferenceUi.Caption("搜尋"),0,0);
             bar.Controls.Add(search,1,0);
@@ -151,8 +156,18 @@ namespace ThreeRealms
             body.Controls.Add(split,0,1);
             summary.AutoEllipsis = true;
             summary.ForeColor = ReferenceUi.Muted;
-            body.Controls.Add(summary,0,2);
+            var footer = Columns(0,115,109);
+            footer.Controls.Add(summary,0,0);
+            footer.Controls.Add(bring,1,0);
+            footer.Controls.Add(revertBatch,2,0);
+            body.Controls.Add(footer,0,2);
             return body;
+        }
+
+        internal void BatchStatus(bool canBring,bool canUndo)
+        {
+            bring.Enabled=canBring;
+            revertBatch.Enabled=canUndo;
         }
 
         internal void SetContext(string id,SaveData save,ResourceCatalog resources,StoryRule[] story,
@@ -210,7 +225,7 @@ namespace ThreeRealms
         internal void RefreshDraft(string name)
         {
             if (data == null) return;
-            if (npc && name != null && name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase))
+            if (npc && (name == null || name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase)))
             {
                 rows.Clear();
                 rows.AddRange(StoryCatalog.Npcs(game,data,catalog,comparison));

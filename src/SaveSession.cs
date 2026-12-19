@@ -58,6 +58,27 @@ namespace ThreeRealms
             catch (KeyNotFoundException) { return true; }
         }
 
+        // The caller holds both snapshots until all selected values have reached the draft.
+        internal bool HoldForComparison(ICollection<FileStream> held)
+        {
+            try
+            {
+                if (ExternallyChanged()) return false;
+                foreach (string file in Files())
+                {
+                    string expected;
+                    if (!baseline.TryGetValue(Relative(file),out expected)) return false;
+                    var input = File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read);
+                    held.Add(input);
+                    if (Hash(input)!=expected) return false;
+                }
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (InvalidDataException) { return false; }
+        }
+
         private string Relative(string path) { return path.Substring(folder.Length + (folder.EndsWith("\\") ? 0 : 1)); }
         private static void CheckRegular(string path)
         {

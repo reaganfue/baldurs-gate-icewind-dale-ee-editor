@@ -58,6 +58,7 @@ namespace ThreeRealms
         static readonly Branches[] Checks = {
             new Branches(1,"兩方的效力標記都會是 1","WORKINGFORARAN WORKINGFORBODHI"),
             new Branches(1,"受封與落選標記都會是 1","ANOMENISKNIGHT ANOMENISNOTKNIGHT"),
+            new Branches(1,"瑪茲與戈爾夫都標記為決鬥勝方","MAZZYWONFIGHT GORFWONFIGHT"),
             new Branches(1,"守住與投降標記都會是 1","BD_BRIDGEFORT_SAVED BD_BRIDGEFORT_SURRENDERED"),
             new Branches(2,"有多段確認關係的標記","AERIEROMANCEACTIVE JAHEIRAROMANCEACTIVE VICONIAROMANCEACTIVE ANOMENROMANCEACTIVE NEERAROMANCEACTIVE DORNROMANCEACTIVE RASAADROMANCEACTIVE HEXXATROMANCEACTIVE"),
             new Branches(2,"有多段繼續關係的標記","BD_CORWIN_ROMANCEACTIVE BD_DORN_ROMANCEACTIVE BD_GLINT_ROMANCEACTIVE BD_NEERA_ROMANCEACTIVE BD_RASAAD_ROMANCEACTIVE BD_SAFANA_ROMANCEACTIVE BD_VOGHILN_ROMANCEACTIVE")
@@ -68,13 +69,20 @@ namespace ThreeRealms
             if (group == null) return rule.Related;
             return rule.Related.Union(group.Keys.Where(k => k != rule.Key),StringComparer.OrdinalIgnoreCase);
         }
-        internal static string Overlap(string name,int? next,GlobalVariables variables)
+        internal static string Overlap(string name,int? next,GlobalVariables variables,
+            IDictionary<string,int> proposed = null)
         {
             var group = Checks.FirstOrDefault(g => g.Value == next && g.Keys.Contains(name,StringComparer.OrdinalIgnoreCase));
             if (group == null) return null;
             foreach (string key in group.Keys)
             {
                 if (String.Equals(key,name,StringComparison.OrdinalIgnoreCase)) continue;
+                int value;
+                if (proposed != null && proposed.TryGetValue(key,out value))
+                {
+                    if (value == next) return group.Note;
+                    continue;
+                }
                 var row = variables.Find(key);
                 if (row != null && row.ReadOnlyReason == null && row.Value == next) return group.Note;
             }
@@ -125,7 +133,11 @@ namespace ThreeRealms
 
         internal static IEnumerable<StoryRule> Npcs(string game, SaveData data,ResourceCatalog catalog,GlobalVariables comparison)
         {
-            var scripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DRIZZT" };
+            var related = Story(game).SelectMany(rule=>rule.Related
+                .Where(key=>key.StartsWith(Death,StringComparison.OrdinalIgnoreCase) && key.Length>Death.Length)
+                .Select(key=>new { Script=key.Substring(Death.Length),rule.Key }))
+                .ToLookup(link=>link.Script,link=>link.Key,StringComparer.OrdinalIgnoreCase);
+            var scripts = new HashSet<string>(related.Select(g=>g.Key),StringComparer.OrdinalIgnoreCase);
             var entries = data.Globals.Entries;
             if (comparison != null) entries = entries.Concat(comparison.Entries);
             foreach (var row in entries)
@@ -143,8 +155,9 @@ namespace ThreeRealms
                 if (id == "DRIZZT") note = "二代重逢另查裝備標記，請見「跨代繼承」。";
                 yield return new StoryRule(Death + id,"NPC 與生死",title,
                     "只調整死亡計數，無法據此確定擊殺者或目前是否存活。設為 0 不會復活角色。" + note,
-                    names.Length > 0 ? "圖鑑 CRE 的死亡代號 " + id : id == "DRIZZT" ? "原版 DRIZZT.CRE" : "存檔中的腳本代號 " + id,
-                    id == "DRIZZT" ? (game == "BGEE" ? "HELPDRIZZT DRIZZTFIGHT DRIZZTGNOLLS" : "BG1DRIZZTITEM") : "",
+                    names.Length > 0 ? "圖鑑 CRE 的死亡代號 " + id : related.Contains(id) ?
+                        "相關劇情的死亡代號 " + id : "存檔中的腳本代號 " + id,
+                    String.Join(" ",related[id]),
                     DeathChoices);
             }
         }

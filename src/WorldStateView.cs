@@ -32,6 +32,8 @@ namespace ThreeRealms
             star = ReferenceUi.Button("收藏","StarGlobal"), refs = ReferenceUi.Button("查看引用","GlobalSources");
         readonly Label summary = ReferenceUi.Caption(""), title = ReferenceUi.Caption(""), values = ReferenceUi.Caption("");
         readonly Button guided = ReferenceUi.Button("看選項","GuidedGlobal");
+        readonly Button bring = ReferenceUi.Button("帶入差異…","BringGlobals"),
+            revertBatch = ReferenceUi.Button("復原帶入","RevertBatch");
         readonly TextBox code = new TextBox { ReadOnly = true, Name = "GlobalName", AccessibleName = "變數代碼", Dock = DockStyle.Fill },
             detail = new TextBox { ReadOnly = true, Name = "GlobalInfo", AccessibleName = "用途與限制", Multiline = true,
                 Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None };
@@ -39,7 +41,9 @@ namespace ThreeRealms
         readonly List<string> filters = new List<string>();
         GameProfile profile;
         SaveSession target;
-        SaveData comparison;
+        SaveSession comparisonSession;
+        SaveData comparison { get { return comparisonSession==null ? null : comparisonSession.Game; } }
+        ComparisonBatch lastBatch;
         string otherSlot, filter = WorldEntry.All;
         ResourceCatalog catalog;
         WorldReferences index;
@@ -69,6 +73,8 @@ namespace ThreeRealms
                 view.Related += ShowRelated;
                 view.Compare += Compare;
                 view.ClearComparison += delegate { SetComparison(null); };
+                view.Bring += BringDifferences;
+                view.UndoBatch += UndoBatch;
             }
             Controls.Add(pages);
             grid.Name = "GlobalList";
@@ -123,6 +129,8 @@ namespace ThreeRealms
             scan.Click += delegate { LoadIndex(false); };
             refs.Click += delegate { LoadIndex(true); };
             compare.Click += delegate { Compare(); };
+            bring.Click += delegate { BringDifferences(); };
+            revertBatch.Click += delegate { UndoBatch(); };
             clear.Click += delegate { SetComparison(null); };
             legacy.Changed += delegate { AfterChange(null); };
             legacy.InspectVariable += ShowRaw;
@@ -177,7 +185,7 @@ namespace ThreeRealms
             var list = Columns(0);
             list.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
             list.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            list.RowStyles.Add(new RowStyle(SizeType.Absolute,27));
+            list.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
             var bar = Columns(105,0,128,112,97,111);
             var tools = new Control[] { ReferenceUi.Caption("名稱或代碼"), search, scan, compare, clear, add };
             for (int i = 0; i < tools.Length; i++) bar.Controls.Add(tools[i],i,0);
@@ -219,7 +227,11 @@ namespace ThreeRealms
             summary.AutoEllipsis = true;
             list.Controls.Add(bar,0,0);
             list.Controls.Add(area,0,1);
-            list.Controls.Add(summary,0,2);
+            var footer = Columns(0,115,109);
+            footer.Controls.Add(summary,0,0);
+            footer.Controls.Add(bring,1,0);
+            footer.Controls.Add(revertBatch,2,0);
+            list.Controls.Add(footer,0,2);
             return list;
         }
 
@@ -242,7 +254,8 @@ namespace ThreeRealms
             {
                 inspected = null;
                 rules = StoryCatalog.Story(game == null ? null : game.Id).ToArray();
-                comparison = null;
+                comparisonSession = null;
+                lastBatch = null;
                 otherSlot = null;
                 ResetSearch();
             }
@@ -338,6 +351,11 @@ namespace ThreeRealms
             compare.Enabled = search.Enabled = target != null;
             add.Enabled = target != null && target.Game.Globals.InsertError == null;
             clear.Enabled = comparison != null;
+            bring.Enabled = comparison != null && rows.Any(r=>r.Differs);
+            if (lastBatch!=null && !lastBatch.CanUndo(target.Game.Globals)) lastBatch=null;
+            revertBatch.Enabled = lastBatch!=null;
+            stories.BatchStatus(bring.Enabled,revertBatch.Enabled);
+            npcs.BatchStatus(bring.Enabled,revertBatch.Enabled);
             grid.Columns[4].Visible = comparison != null;
             scan.Enabled = target != null && catalog != null && !scanning;
             stories.SourceStatus(scan.Enabled,scanning,index);
@@ -490,10 +508,12 @@ namespace ThreeRealms
         }
         internal void SetComparison(string path)
         {
+            if (path != null && (target == null || String.Equals(target.Target,Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("請選擇另一份進度。");
             if (path != null && profile.IsKnownOtherRoot(path))
                 throw new InvalidDataException("請選擇同一款遊戲的存檔。一代轉二代請用「跨代繼承」。");
             var other = path == null ? null : new SaveSession(path);
-            comparison = other == null ? null : other.Game;
+            comparisonSession = other;
             otherSlot = other == null ? null : Path.GetFileName(other.Cloud ? other.Target : Path.GetDirectoryName(other.Target));
             inspected = null;
             RefreshGuidedViews();
@@ -502,6 +522,30 @@ namespace ThreeRealms
             Rebuild(null);
         }
 
+        void BringDifferences()
+        {
+            var before = target;
+            var source = comparisonSession;
+            if (before == null || source == null) return;
+            string category = pages.SelectedTab == storyPage ? "劇情與人物" :
+                pages.SelectedTab == npcPage ? "NPC 死亡紀錄" : "全部差異";
+            using (var dialog = new ComparisonDialog(Font,before,source,rows,rules,category,FocusedVariable()))
+            {
+                dialog.Commit = delegate(ComparisonBatch batch) {
+                    if (before != target || source != comparisonSession) return "目前槽或對照槽已切換，請重新比較。";
+                    return batch.Apply(before,source);
+                };
+                if (dialog.ShowDialog(this)!=DialogResult.OK || dialog.Applied==null || before!=target) return;
+                lastBatch=dialog.Applied;
+                AfterChange(null);
+            }
+        }
+        void UndoBatch()
+        {
+            if (target==null || lastBatch==null || !lastBatch.Undo(target.Game.Globals)) return;
+            lastBatch=null;
+            AfterChange(null);
+        }
         string FocusedVariable()
         {
             if (pages.SelectedTab == npcPage) return npcs.SelectedKey;
