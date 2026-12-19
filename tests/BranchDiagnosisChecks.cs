@@ -92,6 +92,10 @@ namespace ThreeRealms
             });
             // First entry starts the scan. Repeat while the main page is already scanning.
             show(dialog=>Need(Get<ComboBox>(dialog,"DiagnosisLocations").Items.Count==2,"Initial diagnosis scan"));
+            Guides(host,world,folder,session,catalog,args);
+            world.SetContext(GameProfile.All[1],session,catalog);
+            world.SetComparison(other);
+            Get<TextBox>(host,"StorySearch").Text=Common;
             Get<TabControl>(host,"WorldPages").SelectedIndex=0;
             Get<Button>(host,"ScanGlobals").PerformClick();
             Get<TabControl>(host,"WorldPages").SelectedIndex=2;
@@ -180,6 +184,165 @@ namespace ThreeRealms
             });
             Console.WriteLine("PASS AR0808 8/9 isolated locations, saved/draft/comparison, pending delete, duplicate, filters, pending scan and stale/late open");
             CheckPlans(host,world,args,folder,session,catalog);
+        }
+
+        static void Guides(Form host,WorldStateView world,string folder,SaveSession original,ResourceCatalog catalog,string[] args)
+        {
+            const string key="KEEPPLOT";
+            const System.Reflection.BindingFlags priv=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var field=typeof(WorldStateView).GetField("index",priv);
+            var index=(WorldReferences)field.GetValue(world);
+            var failures=typeof(WorldReferences).GetField("failureCount",priv);
+            object old=failures.GetValue(index);
+            failures.SetValue(index,1);
+            try
+            {
+                InModal(host,"StoryFlow","QuestFlowDialog",map=>InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                    Need(Get<Label>(guide,"GuideStatus").Text.Contains("索引不完整"),"Partial index not disclosed");
+                }));
+            }
+            finally { failures.SetValue(index,old); }
+            Console.WriteLine("PASS guide partial index warning");
+            var task=new System.Threading.Tasks.TaskCompletionSource<WorldReferences>();
+            field.SetValue(world,null);
+            typeof(WorldStateView).GetField("pendingIndex",priv).SetValue(world,task.Task);
+            InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                var query=Get<TextBox>(map,"FlowSearch");
+                query.Text="城內領務";
+                var step=((QuestFlowDialog)map).Selection;
+                var button=Get<Button>(map,"FlowGuide");
+                button.PerformClick();
+                Need(!button.Enabled,"No pending guide");
+                query.Text="接管過場同步登記領務";
+                Need(((QuestFlowDialog)map).Selection!=step,"Did not switch tasks");
+                query.Text="城內領務";
+                Need(((QuestFlowDialog)map).Selection==step,"Did not return to initial task");
+                bool opened=false;
+                using(var timer=new Timer {Interval=30})
+                {
+                    timer.Tick+=delegate {
+                        var stale=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Modal && f.Visible && f!=map);
+                        if(stale!=null) {opened=true; stale.DialogResult=DialogResult.Cancel;}
+                    };
+                    timer.Start();
+                    map.BeginInvoke(new Action(()=>task.SetResult(index)));
+                    var end=DateTime.UtcNow.AddSeconds(5);
+                    while(!button.Enabled && DateTime.UtcNow<end) Application.DoEvents();
+                }
+                Need(!opened && button.Enabled,"Late guide reopened after changing nodes");
+            });
+            string[] paths=new string[2];
+            for(int i=0;i<2;i++)
+            {
+                var game=SaveData.Parse(Slot.ReadGam(args[0]));
+                game.Globals.Set(key,16);
+                game.Globals.Set("KPREVOLT",i);
+                paths[i]=Fixture(folder,"00000004"+i+"-要塞",game.Bytes);
+            }
+            foreach(var path in paths)
+            {
+                var session=new SaveSession(path);
+                var saved=File.ReadAllBytes(path);
+                world.SetContext(GameProfile.All[1],session,catalog);
+                world.SetComparison(paths.First(p=>p!=path));
+                Get<TabControl>(host,"WorldPages").SelectedIndex=2;
+                Get<TextBox>(host,"StorySearch").Text=key;
+                InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                    Get<TextBox>(map,"FlowSearch").Text="接管過場同步登記領務";
+                    Need(((QuestFlowDialog)map).Selection.Key==key,"Wrong stronghold chart");
+                    InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                        string all=Get<TextBox>(guide,"GuideDetail").Text;
+                        Need(all.Contains("KPROEN01.DLG") && all.Contains("KPROEN02.DLG") && all.Contains("城內領務"),
+                            "Lost rejection alternatives when entering from the takeover chart: "+all);
+                    });
+                    Get<TextBox>(map,"FlowSearch").Text="城內領務";
+                    var flow=(QuestFlowDialog)map;
+                    InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                        var grid=Get<DataGridView>(guide,"GuideRows");
+                        var filter=Get<ComboBox>(guide,"GuideFilter");
+                        Select(filter,"草稿值相符");
+                        Need(grid.ReadOnly && grid.RowCount==2,"Rejected a possible route or counted false matches");
+                        foreach(DataGridViewRow row in grid.Rows)
+                        {
+                            grid.CurrentCell=row.Cells[0];
+                            string note=Get<TextBox>(guide,"GuideDetail").Text;
+                            Need(new[]{"KPROEN01.DLG","KPROEN02.DLG","KPDOMO01.DLG","管家","無法判定","已存　16","草稿　16","對照　16"}.All(note.Contains),
+                                "Guessed one history or lost the steward: "+note);
+                        }
+                        guide.Size=guide.MinimumSize;
+                        Application.DoEvents();
+                        using(var image=new Bitmap(guide.Width,guide.Height))
+                        {
+                            guide.DrawToBitmap(image,new Rectangle(Point.Empty,guide.Size));
+                            image.Save(Path.Combine(args[1],"KeepGuide.png"));
+                        }
+                        Get<Button>(guide,"GuideJump").PerformClick();
+                    });
+                    Need(flow.Selection.Source=="KPROEN02.DLG","Jump lost exact messenger");
+                    session.Game.Globals.Set(key,5);
+                    InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                        var text=Get<TextBox>(guide,"GuideDetail").Text;
+                        Need(text.Contains("草稿　5") && text.Contains("已存　16") && !text.Contains("請找管家"),"Stale saved advice");
+                        Get<Button>(guide,"GuideClose").PerformClick();
+                    });
+                    Need(flow.Selection.Source=="KPROEN02.DLG","Cancel changed step");
+                    session.Game.Globals.Remove(key);
+                    InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                        Need(Get<TextBox>(guide,"GuideDetail").Text.Contains("待刪除"),"Missing treated as zero");
+                        Select(Get<ComboBox>(guide,"GuideFilter"),"草稿值相符");
+                        Need(Get<DataGridView>(guide,"GuideRows").RowCount==0 && !Get<Button>(guide,"GuideJump").Enabled,
+                            "Old guide remained active");
+                    });
+                    session.Game.Globals.Revert(key);
+                });
+                Need(saved.SequenceEqual(session.Game.Bytes) && saved.SequenceEqual(File.ReadAllBytes(path)),"Guide mutated progress");
+            }
+            foreach(string expected in new[]{"未記錄","0","無法判讀"})
+            {
+                var sample=SaveData.Parse(File.ReadAllBytes(paths[0]));
+                if(expected=="未記錄") sample.Globals.Remove(key);
+                else sample.Globals.Set(key,0);
+                byte[] bytes=sample.Bytes;
+                if(expected=="無法判讀")
+                {
+                    int offset=SaveData.Parse(bytes).Globals.Find("KPREVOLT").Offset;
+                    Array.Clear(bytes,offset,32);
+                    System.Text.Encoding.ASCII.GetBytes(key).CopyTo(bytes,offset);
+                }
+                var slot=new SaveSession(Fixture(folder,"000000045-"+expected,bytes));
+                world.SetContext(GameProfile.All[1],slot,catalog);
+                Get<TextBox>(host,"StorySearch").Text=key;
+                InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                    Get<TextBox>(map,"FlowSearch").Text="城內領務";
+                    InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                        string text=Get<TextBox>(guide,"GuideDetail").Text;
+                        Need(text.Contains("草稿　"+expected) && !text.Contains("請找管家"),"Wrong guide value "+expected+": "+text);
+                        world.SetContext(GameProfile.All[1],original,catalog);
+                        Get<Button>(guide,"GuideJump").PerformClick();
+                        Need(guide.DialogResult!=DialogResult.OK,"Late jump after slot switch");
+                    });
+                });
+                Need(slot.Game.Bytes.SequenceEqual(bytes),"Changed guard sample");
+            }
+            Console.WriteLine("PASS guide A-B-A, absent, zero, duplicate and target switch");
+            world.SetContext(GameProfile.All[1],original,catalog);
+            Get<TextBox>(host,"StorySearch").Text=Common;
+            InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                var chart=Get<Panel>(map,"FlowChart");
+                chart.Controls.OfType<Button>().Single(b=>b.AccessibleName.Contains("虛空之劍和虛空之錘")).PerformClick();
+                InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                    var options=Get<ComboBox>(guide,"GuidePlaces");
+                    Select(options,"腳本條件 8");
+                    var gates=Get<TextBox>(guide,"GuideGates");
+                    Need(gates.Text.Contains(Sword) && !gates.Text.Contains(Hammer) && gates.Text.Contains("後續動作"),"Sword mixed");
+                    Select(options,"腳本條件 9");
+                    Need(!gates.Text.Contains(Sword) && gates.Text.Contains(Hammer) && gates.Text.Contains("不符合"),"Hammer missing");
+                    world.SetComparison(paths[0]);
+                    Get<Button>(guide,"GuideJump").PerformClick();
+                    Need(guide.DialogResult!=DialogResult.OK,"Stale guide returned");
+                });
+            });
+            Console.WriteLine("PASS guide two KEEPPLOT=16 saves, ambiguity, steward, jump, deletion, separate item gates and stale comparison");
         }
 
         static void Plan(Form host,string key,string goal,Action<Form> check)
@@ -312,6 +475,7 @@ namespace ThreeRealms
             });
             if(args.Length<5) return;
             var game=SaveData.Parse(File.ReadAllBytes(args[3]));
+            game.Globals.Set("WYVERNP",1);
             game.Globals.Set(count,8);
             game.Globals.Set(help,0);
             var bg=Fixture(folder,"000000028-分支",game.Bytes);
@@ -344,6 +508,15 @@ namespace ThreeRealms
             Get<Button>(host,"StoryRevertBatch").PerformClick();
             Need(draft.SequenceEqual(first.Game.Bytes),"BG1 undo lost original draft");
             VerifyPlans(world,first,"BGEE");
+            Get<TextBox>(host,"StorySearch").Text="WYVERNP";
+            InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                Get<TextBox>(map,"FlowSearch").Text="把翼龍頭交給凱達斯";
+                InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                    string note=Get<TextBox>(guide,"GuideDetail").Text;
+                    Need(note.Contains("同一來源檔") && note.Contains("KELDDA.DLG") &&
+                        note.Contains("帶指定翼龍的頭"),"Two charts sharing a file are not two histories: "+note);
+                });
+            });
             vars.Set("BD_RESTORE_GOLD",2);
             Plan(host,"BD_RESTORE_GOLD","按原記帳",plan=>{
                 Need(!Get<CheckBox>(plan,"PlanConfirm").Enabled && Get<Label>(plan,"PlanStatus").Text.Contains("結算"),

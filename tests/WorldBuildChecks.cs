@@ -528,6 +528,23 @@ internal static class WorldBuildChecks
                     Get<Label>(flow,"FlowStepTitle").Text==title && Get<TextBox>(flow,"FlowDetail").Text==detail && !save.Enabled,
                     "Canceling branch preview changed the selected quest node or draft for "+key);
             }
+            if(diagnose)
+            {
+                string title=Get<Label>(flow,"FlowStepTitle").Text;
+                string backupRoot=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"備份");
+                Func<string[]> snapshot=()=>Directory.Exists(backupRoot)
+                    ? Directory.GetFiles(backupRoot,"*",SearchOption.AllDirectories).OrderBy(f=>f).ToArray() : new string[0];
+                var files=snapshot();
+                var bytes=files.ToDictionary(f=>f,File.ReadAllBytes);
+                InspectModal(flow,"FlowGuide",guide=>VerifyQuestGuide(flow,guide,key,title));
+                Need(snapshot().SequenceEqual(files) && files.All(f=>bytes[f].SequenceEqual(File.ReadAllBytes(f))),
+                    "Guide affected backups");
+                Need(flow.Visible && Get<TextBox>(flow,"FlowKey").Text==key &&
+                    Get<Label>(flow,"FlowStepTitle").Text==title && Get<TextBox>(flow,"FlowDetail").Text==detail &&
+                    !save.Enabled && File.ReadAllBytes(slot).SequenceEqual(original) &&
+                    File.ReadAllBytes(sav).SequenceEqual(originalSav),
+                    "Canceling the quest guide changed the node, draft or save files for "+key);
+            }
             Get<Button>(flow,"OpenFlowRecord").PerformClick();
             Need(flow.DialogResult==DialogResult.OK,"Quest flow did not request the selected story record");
         });
@@ -538,6 +555,42 @@ internal static class WorldBuildChecks
         Console.WriteLine("PASS built quest flow and read-only return for "+key);
         if(diagnose) Console.WriteLine("PASS built quest branch diagnosis and unchanged return node for "+key);
         if(preview) Console.WriteLine("PASS built quest branch preview and read-only cancel for "+key);
+        if(diagnose) Console.WriteLine("PASS built quest guide and read-only cancel for "+key);
+    }
+
+    static void VerifyQuestGuide(Form flow,Form guide,string key,string title)
+    {
+        Need(guide.Name=="QuestGuideDialog","Opened the wrong quest guide dialog");
+        var rows=Get<DataGridView>(guide,"GuideRows");
+        var detail=Get<TextBox>(guide,"GuideDetail");
+        int nodeCount=Get<Panel>(flow,"FlowChart").Controls.OfType<Button>().Count();
+        var guideRows=rows.Rows.Cast<DataGridViewRow>().ToArray();
+        Need(rows.ReadOnly && detail.ReadOnly && nodeCount>1 &&
+            guideRows.All(row=>row.Tag is int) &&
+            guideRows.Select(row=>(int)row.Tag).OrderBy(index=>index).SequenceEqual(Enumerable.Range(0,nodeCount)),
+            "Quest guide is editable or does not identify every task node");
+
+        string[] titleParts=title.TrimStart().Split(new[]{'　'},2);
+        Need(rows.CurrentRow!=null && (int)rows.CurrentRow.Tag==Int32.Parse(titleParts[0])-1,
+            "Quest guide did not select the current task node");
+        bool firstGame=key=="DRIZZTGNOLLS";
+        VerifyGuideRow(rows.CurrentRow,detail.Text,titleParts[1],key,firstGame ? "DRIZZT.DLG" : "FATESP.DLG");
+        var next=guideRows.Single(row=>(int)row.Tag==2);
+        rows.CurrentCell=next.Cells.Cast<DataGridViewCell>().First(cell=>cell.Visible);
+        VerifyGuideRow(next,detail.Text,firstGame ? "協助後致謝" : "開場腳本檢查在隊狀況",
+            firstGame ? "HELPDRIZZT" : key,firstGame ? "DRIZZT.DLG" : "AR4000.BCS");
+
+        Get<Button>(guide,"GuideClose").PerformClick();
+        Need(guide.DialogResult==DialogResult.Cancel,"Quest guide close did not request cancellation");
+    }
+
+    static void VerifyGuideRow(DataGridViewRow row,string detail,string title,string key,string source)
+    {
+        var cells=row.Cells.Cast<DataGridViewCell>().Select(cell=>Convert.ToString(cell.Value)).ToArray();
+        Need(new[]{title,key,source}.All(value=>cells.Any(cell=>cell.IndexOf(value,StringComparison.OrdinalIgnoreCase)>=0)),
+            "Quest guide row lost its title, variable or source for "+title);
+        Need(new[]{"已存","草稿","對照",key,source}.All(value=>detail.IndexOf(value,StringComparison.OrdinalIgnoreCase)>=0),
+            "Quest guide details have the wrong task node or omit save values for "+title);
     }
 
     static void VerifyPlanRows(DataGridView rows,string first,string firstValue,string second,string secondValue)
