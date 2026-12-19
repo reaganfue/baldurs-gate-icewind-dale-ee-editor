@@ -92,6 +92,8 @@ namespace ThreeRealms
             });
             // First entry starts the scan. Repeat while the main page is already scanning.
             show(dialog=>Need(Get<ComboBox>(dialog,"DiagnosisLocations").Items.Count==2,"Initial diagnosis scan"));
+            Discovery(host,world,session,catalog,args[1]);
+            Get<TabControl>(host,"WorldPages").SelectedIndex=2;
             Guides(host,world,folder,session,catalog,args);
             world.SetContext(GameProfile.All[1],session,catalog);
             world.SetComparison(other);
@@ -171,7 +173,20 @@ namespace ThreeRealms
                 File.ReadAllBytes(other).SequenceEqual(Slot.ReadGam(args[0])),"Changed a draft, target or comparison");
             var duplicate=(byte[])saved.Clone();
             System.Text.Encoding.ASCII.GetBytes(Sword).CopyTo(duplicate,SaveData.Parse(saved).Globals.Find(Hammer).Offset);
+            const System.Reflection.BindingFlags priv=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var field=typeof(WorldStateView).GetField("index",priv);
+            var completed=(WorldReferences)field.GetValue(world);
+            field.SetValue(world,null);
             world.SetContext(GameProfile.All[1],new SaveSession(Fixture(folder,"000000023-重名",duplicate)),catalog);
+            Get<TabControl>(host,"WorldPages").SelectedIndex=0;
+            Get<TextBox>(host,"GlobalSearch").Text=Sword;
+            var original=Get<DataGridView>(host,"GlobalList");
+            Need(original.RowCount==2,"Missing duplicate fixture");
+            original.CurrentCell=original.Rows[1].Cells[1];
+            InModal(host,"DiscoverStories","StoryDiscovery",dialog=>Need(dialog.Visible,"Missing discovery"));
+            Need(original.CurrentCell.RowIndex==1 && original.CurrentCell.ColumnIndex==1,"Discovery moved the second duplicate");
+            Console.WriteLine("PASS discovery preserved second duplicate and column");
+            field.SetValue(world,completed);
             Get<TabControl>(host,"WorldPages").SelectedIndex=2;
             Get<TextBox>(host,"StorySearch").Text=Common;
             show(dialog=>{
@@ -184,6 +199,104 @@ namespace ThreeRealms
             });
             Console.WriteLine("PASS AR0808 8/9 isolated locations, saved/draft/comparison, pending delete, duplicate, filters, pending scan and stale/late open");
             CheckPlans(host,world,args,folder,session,catalog);
+            world.SetContext(GameProfile.All[1],session,catalog);
+            var tabs=Get<TabControl>(host,"WorldPages");
+            tabs.SelectedIndex=0;
+            field.SetValue(world,null);
+            world.SetContext(GameProfile.All[1],new SaveSession(path),catalog);
+            var search=Get<TextBox>(host,"GlobalSearch");
+            var edit=Get<Button>(host,"EditGlobal");
+            search.Text="DESTROYC6GUARD";
+            Need(!edit.Enabled && search.Text.Length>0,"Expected an unindexed variable without a selection");
+            InModal(host,"DiscoverStories","StoryDiscovery",dialog=>{
+                Get<TextBox>(dialog,"DiscoverySearch").Text=search.Text;
+                Need(Get<ListBox>(dialog,"DiscoveryList").Items.Count>0,"First scan missing");
+            });
+            Need(!edit.Enabled && Get<DataGridView>(host,"GlobalList").RowCount==0 && field.GetValue(world)==null,
+                "Discovery promoted a candidate to editor selection");
+            field.SetValue(world,completed);
+            InModal(host,"DiscoverStories","StoryDiscovery",dialog=>{
+                world.SetContext(GameProfile.All[1],new SaveSession(path),catalog);
+                Need(dialog.DialogResult==DialogResult.Cancel,"Stale discovery after switching slot");
+            });
+            var task=new System.Threading.Tasks.TaskCompletionSource<WorldReferences>();
+            field.SetValue(world,null);
+            typeof(WorldStateView).GetField("pendingIndex",priv).SetValue(world,task.Task);
+            bool late=false;
+            using(var timeout=new Timer {Interval=20})
+            {
+                timeout.Tick+=delegate {
+                    var stale=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Name=="StoryDiscovery");
+                    if(stale!=null) {late=true;stale.Close();}
+                };
+                timeout.Start();
+                Get<Button>(host,"DiscoverStories").PerformClick();
+                tabs.SelectedIndex=2;
+                tabs.SelectedIndex=0;
+                task.SetResult(completed);
+                var end=DateTime.UtcNow.AddSeconds(5);
+                while(!Get<Button>(host,"DiscoverStories").Enabled && DateTime.UtcNow<end) Application.DoEvents();
+            }
+            Need(field.GetValue(world)==null && Get<Button>(host,"DiscoverStories").Enabled && !late,"Discovery reopened after leaving the tab");
+            world.SetContext(GameProfile.All[2],session,catalog);
+            Need(!Get<Button>(host,"DiscoverStories").Visible,"Discovery on an unsupported game");
+            Console.WriteLine("PASS discovery auto-scan, DESTROYC6GUARD remains unselected, full SPRITE_IS_DEADNOBLEORDER, slot switch, late A-B-A and unsupported game");
+        }
+
+        static void Discovery(Form host,WorldStateView world,SaveSession session,ResourceCatalog catalog,string folder)
+        {
+            var pages=Get<TabControl>(host,"WorldPages");
+            pages.SelectedIndex=0;
+            const System.Reflection.BindingFlags priv=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var index=(WorldReferences)typeof(WorldStateView).GetField("index",priv).GetValue(world);
+            var failures=typeof(WorldReferences).GetField("failureCount",priv);
+            object old=failures.GetValue(index);
+            failures.SetValue(index,1);
+            var bytes=(byte[])session.Game.Bytes.Clone();
+            var key=Get<TextBox>(host,"GlobalName").Text;
+            try
+            {
+                InModal(host,"DiscoverStories","StoryDiscovery",dialog=>{
+                    dialog.Size=dialog.MinimumSize;
+                    var kind=Get<ComboBox>(dialog,"DiscoveryKind");
+                    var list=Get<ListBox>(dialog,"DiscoveryList");
+                    var query=Get<TextBox>(dialog,"DiscoverySearch");
+                    var detail=Get<TextBox>(dialog,"DiscoveryDetail");
+                    Need(Get<Label>(dialog,"DiscoveryScope").Text.Contains("索引不完整") && detail.ReadOnly,"Missing partial warning");
+                    kind.SelectedIndex=1;
+                    var known=StoryCatalog.Story("BG2EE").Select(r=>r.Key);
+                    int expected=index.Names.Where(n=>!n.StartsWith("SPRITE_IS_DEAD",StringComparison.OrdinalIgnoreCase))
+                        .Except(known,StringComparer.OrdinalIgnoreCase).Count();
+                    Need(expected>0 && expected==list.Items.Count,"Wrong story count "+expected+" vs "+list.Items.Count);
+                    var recorded=Get<CheckBox>(dialog,"DiscoveryRecorded");
+                    recorded.Checked=true;
+                    Need(list.Items.Count==index.Names.Where(n=>!n.StartsWith("SPRITE_IS_DEAD",StringComparison.OrdinalIgnoreCase))
+                        .Except(known,StringComparer.OrdinalIgnoreCase).Count(n=>session.Game.Globals.Find(n)!=null),
+                        "Wrong progress filter");
+                    recorded.Checked=false;
+                    query.Text=".dlg";
+                    Need(list.Items.Count>0 && detail.Text.Contains(".DLG"),"Missing DLG reference");
+                    query.Text=".bcs";
+                    Need(list.Items.Count>0 && detail.Text.Contains(".BCS"),"Missing BCS reference");
+                    query.Text="SPRITE_IS_DEAD";
+                    Need(list.Items.Count==0 && detail.Text=="","Mixed death counts or stale details");
+                    kind.SelectedIndex=2;
+                    query.Text="nobleorder";
+                    Need(list.Items.Count>0 && detail.Text.Contains(".CRE"),"No CRE source");
+                    var byScript=detail.Text;
+                    query.Text="SPRITE_IS_DEADNOBLEORDER";
+                    Need(list.Items.Count==1 && detail.Text==byScript,"Full death key missed the NPC");
+                    using(var image=new Bitmap(dialog.Width,dialog.Height))
+                    {
+                        dialog.DrawToBitmap(image,new Rectangle(Point.Empty,dialog.Size));
+                        image.Save(Path.Combine(folder,"DiscoverySmall.png"));
+                    }
+                    query.Text="";
+                    Console.WriteLine("PASS Discovery BG2 story={0} NPC={1}",expected,list.Items.Count);
+                });
+                Need(bytes.SequenceEqual(session.Game.Bytes) && Get<TextBox>(host,"GlobalName").Text==key,"Discovery changed selection or draft");
+            }
+            finally { failures.SetValue(index,old); }
         }
 
         static void Guides(Form host,WorldStateView world,string folder,SaveSession original,ResourceCatalog catalog,string[] args)

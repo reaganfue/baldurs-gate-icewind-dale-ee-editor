@@ -32,6 +32,8 @@ namespace ThreeRealms
             star = ReferenceUi.Button("收藏","StarGlobal"), refs = ReferenceUi.Button("查看引用","GlobalSources");
         readonly Label summary = ReferenceUi.Caption(""), title = ReferenceUi.Caption(""), values = ReferenceUi.Caption("");
         readonly Button guided = ReferenceUi.Button("看選項","GuidedGlobal");
+        readonly Button discover = ReferenceUi.Button("發掘線索…","DiscoverStories");
+        int discoveryVersion;
         readonly Button progress = ReferenceUi.Button("檢查進度…","CheckProgress"),
             bring = ReferenceUi.Button("帶入差異…","BringGlobals"),
             revertBatch = ReferenceUi.Button("復原帶入","RevertBatch");
@@ -135,6 +137,7 @@ namespace ThreeRealms
                 Rebuild(name);
             };
             scan.Click += delegate { LoadIndex(false); };
+            discover.Click += delegate { Discover(); };
             refs.Click += delegate { LoadIndex(true); };
             compare.Click += delegate { Compare(); };
             progress.Click += delegate { ShowProgress(); };
@@ -145,8 +148,8 @@ namespace ThreeRealms
             legacy.Imported += delegate(ComparisonBatch batch) { lastBatch=batch; };
             legacy.UndoBatch += UndoBatch;
             legacy.InspectVariable += ShowRaw;
-            pages.SelectedIndexChanged += delegate { if (pages.SelectedTab == legacyPage) RefreshLegacy(); };
-            VisibleChanged += delegate { if (Visible) RefreshLegacy(); };
+            pages.SelectedIndexChanged += delegate { discoveryVersion++; if (pages.SelectedTab == legacyPage) RefreshLegacy(); };
+            VisibleChanged += delegate { discoveryVersion++; if (Visible) RefreshLegacy(); };
             SetContext(null,null,null);
         }
 
@@ -416,11 +419,12 @@ namespace ThreeRealms
             summary.AutoEllipsis = true;
             list.Controls.Add(bar,0,0);
             list.Controls.Add(area,0,1);
-            var footer = Columns(0,112,115,109);
+            var footer = Columns(0,112,115,109,112);
             footer.Controls.Add(summary,0,0);
             footer.Controls.Add(progress,1,0);
             footer.Controls.Add(bring,2,0);
             footer.Controls.Add(revertBatch,3,0);
+            footer.Controls.Add(discover,4,0);
             list.Controls.Add(footer,0,2);
             return list;
         }
@@ -566,11 +570,19 @@ namespace ThreeRealms
             npcs.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
             legacy.BatchStatus(lastBatch);
             grid.Columns[4].Visible = comparison != null;
+            IndexStatus();
+            Filter(select);
+        }
+
+        void IndexStatus()
+        {
             scan.Enabled = target != null && catalog != null && !scanning;
+            refs.Enabled = Current!=null && scan.Enabled;
+            discover.Visible=rules.Length!=0;
+            discover.Enabled=rules.Length!=0 && scan.Enabled;
             stories.SourceStatus(scan.Enabled,scanning,index);
             npcs.SourceStatus(scan.Enabled,scanning,index);
             scan.Text = scanning ? "查詢中…" : index == null ? "載入腳本索引" : "重掃腳本索引";
-            Filter(select);
         }
 
         bool InGroup(WorldEntry row, string group)
@@ -722,7 +734,11 @@ namespace ThreeRealms
             if (path != null && profile.IsKnownOtherRoot(path))
                 throw new InvalidDataException("請選擇同一款遊戲的存檔。一代轉二代請用「跨代繼承」。");
             var other = path == null ? null : new SaveSession(path);
-            if (other!=comparisonSession && InspectionInvalidated!=null) InspectionInvalidated();
+            if (other!=comparisonSession)
+            {
+                discoveryVersion++;
+                if (InspectionInvalidated!=null) InspectionInvalidated();
+            }
             comparisonSession = other;
             otherSlot = other == null ? null : Path.GetFileName(other.Cloud ? other.Target : Path.GetDirectoryName(other.Target));
             inspected = null;
@@ -763,7 +779,7 @@ namespace ThreeRealms
             if (pages.SelectedTab == storyPage) return stories.SelectedKey;
             return Current == null ? null : Current.Name;
         }
-        async Task<bool> ScanIndex(IWin32Window owner,Func<bool> active)
+        async Task<bool> ScanIndex(IWin32Window owner,Func<bool> active,Action<WorldReferences> preview=null)
         {
             var resources=catalog;
             if (pendingIndex==null)
@@ -771,7 +787,8 @@ namespace ThreeRealms
                 scanTicket++;
                 index=null;
                 pendingIndex=Task.Run(()=>WorldReferences.Load(resources.Root,resources.Language));
-                Rebuild(null);
+                if (preview==null) Rebuild(null);
+                else IndexStatus();
             }
             // The progress dialog may join a scan started on the main page.
             int ticket=scanTicket;
@@ -785,16 +802,39 @@ namespace ThreeRealms
             }
             catch (Exception ex) { error=ex.Message; }
             if (IsDisposed || ticket!=scanTicket || resources!=catalog) return false;
-            if (pendingIndex==pending)
+            bool refresh=pendingIndex==pending;
+            if (refresh) pendingIndex=null;
+            // A discovery scan must not add rows or select a candidate in the editable list.
+            // Another caller can still explicitly request the regular index during this scan.
+            if (error==null && preview==null && index!=result)
             {
-                pendingIndex=null;
-                if (error==null) index=result;
-                Rebuild(null);
+                index=result;
+                refresh=true;
+            }
+            if (refresh)
+            {
+                if (preview==null) Rebuild(null);
+                else IndexStatus();
             }
             if (!active()) return false;
-            if (error==null) return true;
+            if (error==null)
+            {
+                if(preview!=null) preview(result);
+                return true;
+            }
             MessageBox.Show(owner,error,"無法讀取腳本索引",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             return false;
+        }
+        async void Discover()
+        {
+            if (!discover.Enabled || !discover.Visible || InspectionInvalidated!=null) return;
+            int version=++discoveryVersion;
+            Func<bool> active=()=>!IsDisposed && Visible && discoveryVersion==version && InspectionInvalidated==null;
+            var snapshot=index;
+            if (snapshot==null && !await ScanIndex(this,active,result=>snapshot=result)) return;
+            if (!active()) return;
+            using(var dialog=new StoryDiscovery(Font,profile.Id,catalog,snapshot,target.Game.Globals))
+                Inspect(dialog,this);
         }
         async void LoadIndex(bool showSources)
         {
