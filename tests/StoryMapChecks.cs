@@ -159,6 +159,141 @@ namespace ThreeRealms
             });
             Console.WriteLine("PASS NPC search, current, draft, deletion, comparison, custom ID, duplicate, empty, invalidation and no writes");
         }
+        static void FlowFilters(Form host,string[] args)
+        {
+            foreach(bool window in new[]{false,true})
+            {
+                Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
+                    Box(dialog,"FlowSearch").Text=Help;
+                    if(window) dialog.Close();
+                    else Btn(dialog,"CloseFlow").PerformClick();
+                    Btn(dialog,"OpenFlowRecord").PerformClick();
+                    Need(dialog.DialogResult==DialogResult.Cancel && ((QuestFlowDialog)dialog).SelectedName==null,
+                        "Late quest click after cancellation "+window);
+                });
+                Need(Box(host,"StoryKey").Text==Counter,"Cancelled route changed selected record");
+            }
+            Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
+                var book=Get<ComboBox>(dialog,"FlowBook");
+                var scope=Get<ComboBox>(dialog,"FlowScope");
+                var list=Get<ListBox>(dialog,"FlowList");
+                var total=Get<Label>(dialog,"FlowHits");
+                var search=Box(dialog,"FlowSearch");
+                var key=Box(dialog,"FlowKey");
+                var current=Box(dialog,"FlowValues");
+                var forward=Btn(dialog,"FlowNextHit");
+                var back=Btn(dialog,"FlowPreviousHit");
+                Need(book.Items.Count==3 && book.Items.Contains("龍矛圍城"),"First campaign selector");
+                book.SelectedIndex=2;
+                Need(list.Items.Count>=8 && list.Items.Cast<QuestFlow>().All(f=>f.Title.StartsWith("龍矛｜")),"Mixed campaigns");
+                search.Text=Counter;
+                Need(list.Items.Count==0 && key.Text=="" && !forward.Enabled && !back.Enabled,"Stale campaign hit");
+                book.SelectedIndex=1;
+                scope.SelectedItem="有草稿變更";
+                Need(key.Text==Counter && current.Text.Contains("參照　12") && total.Text.Contains("1 / 2"),
+                    "Counter search or draft selection");
+                forward.PerformClick();
+                Need(key.Text==Counter && current.Text.Contains("參照　13") && total.Text.Contains("2 / 2"),"Next matched step");
+                forward.PerformClick();
+                Need(current.Text.Contains("參照　12"),"Hit wrap");
+                back.PerformClick();
+                Need(current.Text.Contains("參照　13"),"Reverse hit wrap");
+                scope.SelectedItem="數值相符";
+                Need(key.Text==Counter && current.Text.Contains("參照　12") && !forward.Enabled,"Exact current value only");
+                search.Text=Help;
+                Need(list.Items.Count==0 && key.Text=="","Deleted value looked like zero or another row matched the scope");
+                scope.SelectedItem="與對照有差異";
+                Need(key.Text==Help && current.Text.Contains("待刪除") && list.Items.Count==1,"Filtered deletion not found");
+                search.Text="崔斯特";
+                scope.SelectedItem="有草稿變更";
+                Picture(dialog,args[2],"FlowFilters");
+                Need(Get<Panel>(dialog,"FlowChart").Controls.Count==6,"Filter removed context");
+                search.Text="DRIZZTFIGHT";
+                Need(list.Items.Count==0,"A different step supplied the draft match");
+                scope.SelectedIndex=0;
+                search.Text="法爾比";
+                Need(list.Items.Count>=2,"Missing separate Firebead quests");
+                var titles=new System.Collections.Generic.HashSet<string>();
+                for(int i=0;i<12;i++)
+                {
+                    titles.Add(Get<Label>(dialog,"FlowTitle").Text);
+                    forward.PerformClick();
+                }
+                Need(titles.Count>=2,"Navigation did not traverse multiple matching quests");
+                search.Text="helpfirebead";
+                Need(key.Text=="HELPFIREBEAD" && Box(dialog,"FlowDetail").Text.Contains("FIREB1.DLG"),"Candlekeep commission");
+                Picture(dialog,args[2],"FlowCandlekeep");
+                search.Text="FIREBEADDONE";
+                Need(key.Text=="FIREBEADDONE" && Box(dialog,"FlowDetail").Text.Contains("FIREBE.DLG"),"Beregost commission");
+                forward.PerformClick();
+                Need(Box(dialog,"FlowDetail").Text.Contains("BOOK55"),"Lost Imoen's book");
+                book.SelectedIndex=0;
+                Need(Box(dialog,"FlowDetail").Text.Contains("BOOK55"),"Changing book switched the selected reward");
+                search.Text="PIRATETREASURE";
+                var branch=Get<Panel>(dialog,"FlowChart").Controls.OfType<Button>().Single(n=>n.AccessibleName.Contains("洞窟腳本"));
+                branch.PerformClick();
+                string note=Box(dialog,"FlowDetail").Text;
+                Need(note.Contains("不在隊") && !note.Contains("且她在隊") && note.Contains("BOOK03"),
+                    "Safana's cave shortcut disagrees with the rule shown below it");
+            });
+            Console.WriteLine("PASS book and step filters, selected hits in both directions, two Firebead locations and cancellation");
+        }
+        static void WalkFlows(Form host,bool first,string[] args)
+        {
+            var all=QuestFlow.For(first ? "BGEE" : "BG2EE");
+            Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
+                var book=Get<ComboBox>(dialog,"FlowBook");
+                var list=Get<ListBox>(dialog,"FlowList");
+                var search=Box(dialog,"FlowSearch");
+                var key=Box(dialog,"FlowKey");
+                var chart=Get<Panel>(dialog,"FlowChart");
+                Need(list.Items.Count==all.Length,"Unfiltered route count");
+                dialog.Size=dialog.MinimumSize;
+                var visited=new System.Collections.Generic.HashSet<QuestStep>();
+                for(int b=1;b<=2;b++)
+                {
+                    book.SelectedIndex=b;
+                    string prefix=first ? "龍矛｜" : "巴爾王座｜";
+                    Func<QuestFlow,bool> belongs=item=>item.Title.StartsWith(prefix)==(b==2) ||
+                        (!first && item.Title.StartsWith("觀察者堡壘｜"));
+                    Need(list.Items.Count==all.Count(belongs),"Missing chapter routes including Watcher's Keep");
+                    for(int f=0;f<list.Items.Count;f++)
+                    {
+                        list.SelectedIndex=f;
+                        var item=(QuestFlow)list.SelectedItem;
+                        Need(belongs(item) && chart.Controls.Count==item.Steps.Length,item.Title);
+                        Need(!chart.HorizontalScroll.Visible,"Horizontal overflow "+item.Title);
+                        for(int n=0;n<item.Steps.Length;n++)
+                        {
+                            Btn(dialog,"FlowNode"+(n+1)).PerformClick();
+                            var step=item.Steps[n];
+                            Need(key.Text==step.Key && Box(dialog,"FlowDetail").Text.Contains(step.Source) &&
+                                Get<Label>(dialog,"FlowStepTitle").Text.Contains(step.Title) &&
+                                Btn(dialog,"FlowParent").Enabled==(step.Parent!=0),"Lost node "+item.Title+" / "+n);
+                            visited.Add(step);
+                        }
+                    }
+                }
+                Need(visited.Count==all.Sum(f=>f.Steps.Length),"Not all chapters inspected");
+                search.Text=first ? "BD_TO_THE_BANK" : "SENDAICUTSCENE1";
+                Need(key.Text==search.Text && list.Items.Count>0,"Missing expansion route");
+                if(first)
+                {
+                    var results=chart.Controls.OfType<Button>().Where(c=>c.AccessibleName.Contains("BD_TO_THE_BANK = 2")).ToArray();
+                    Need(results.Length==2,"Deposit reports were merged");
+                    results[0].PerformClick();
+                    string before=Get<Label>(dialog,"FlowStepTitle").Text;
+                    Btn(dialog,"FlowShared").PerformClick();
+                    Need(before!=Get<Label>(dialog,"FlowStepTitle").Text && key.Text==search.Text,"Same result navigation");
+                }
+                Picture(dialog,args[2],first ? "FlowBank" : "FlowSendai");
+                book.SelectedIndex=1;
+                Need(list.Items.Count==0 && key.Text=="","Expansion route still selected");
+                search.Text=first ? "HELPFIREBEAD" : "AERIETRANSFORM";
+                Need(key.Text==search.Text,"Missing main adventure");
+                Console.WriteLine("PASS clicked "+visited.Count+" quest nodes across both books");
+            });
+        }
         static void First(Form host,WorldStateView world,string[] args,string root)
         {
             var data=SaveData.Parse(Slot.ReadGam(args[0]));
@@ -178,6 +313,8 @@ namespace ThreeRealms
             var pages=Get<TabControl>(host,"WorldPages");
             pages.SelectedIndex=2;
             Box(host,"StorySearch").Text=Counter;
+            FlowFilters(host,args);
+            WalkFlows(host,true,args);
             Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
                 var key=Box(dialog,"FlowKey");
                 var values=Box(dialog,"FlowValues");
@@ -223,7 +360,8 @@ namespace ThreeRealms
             });
             Need(draft.SequenceEqual(session.Game.Bytes) && original.SequenceEqual(File.ReadAllBytes(path)) &&
                 compared.SequenceEqual(File.ReadAllBytes(other)),"Browsing changed a draft or file");
-            world.SetContext(GameProfile.All[0],new SaveSession(path),null);
+            var clean=new SaveSession(path);
+            world.SetContext(GameProfile.All[0],clean,null);
             pages.SelectedIndex=2;
             Box(host,"StorySearch").Text="CHAPTER";
             Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
@@ -233,6 +371,19 @@ namespace ThreeRealms
                 Need(!Btn(dialog,"OpenFlowRecord").Enabled,"Empty draft filter offered unrelated choice");
             });
             Box(host,"StorySearch").Text="zzz-no-such-key";
+            clean.Game.Globals.Set(Help,0);
+            Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
+                var search=Box(dialog,"FlowSearch");
+                var scope=Get<ComboBox>(dialog,"FlowScope");
+                scope.SelectedItem="數值相符";
+                search.Text=Help;
+                Need(Box(dialog,"FlowKey").Text==Help && Box(dialog,"FlowValues").Text.Contains("參照　0") &&
+                    !Btn(dialog,"FlowNextHit").Enabled,"Explicit zero did not match");
+                search.Text="MAKEARMOR";
+                Need(QuestFlow.For("BGEE").SelectMany(f=>f.Steps).Any(s=>s.Key==search.Text && s.Value==0) &&
+                    clean.Game.Globals.Find(search.Text)==null && Box(dialog,"FlowKey").Text=="",
+                    "Absent value matched as zero");
+            });
             Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
                 var search=Box(dialog,"FlowSearch");
                 search.Text=Counter;
@@ -301,6 +452,16 @@ namespace ThreeRealms
             world.SetContext(GameProfile.All[1],session,null);
             Get<TabControl>(host,"WorldPages").SelectedIndex=2;
             Box(host,"StorySearch").Text=child;
+            Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
+                Box(dialog,"FlowSearch").Text="觀察者堡壘";
+                foreach(int b in new[]{0,1,2})
+                {
+                    Get<ComboBox>(dialog,"FlowBook").SelectedIndex=b;
+                    Need(Get<ListBox>(dialog,"FlowList").Items.Cast<QuestFlow>()
+                        .Count(f=>f.Title.StartsWith("觀察者堡壘｜"))==1,"Shared keep missing or duplicated in chapter "+b);
+                }
+            });
+            WalkFlows(host,false,args);
             Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
                 var nodes=Get<Panel>(dialog,"FlowChart").Controls.OfType<Button>()
                     .Where(b=>b.AccessibleName.Contains(child+" = 2")).ToArray();
@@ -423,6 +584,7 @@ namespace ThreeRealms
             var index=WorldReferences.Load(install,"zh_CN");
             var rules=StoryCatalog.Story(game).ToDictionary(r=>r.Key);
             var flows=QuestFlow.For(game);
+            var unsupported=new System.Collections.Generic.List<string>();
             Need(flows.Length>0 && flows.Select(f=>f.Title).Distinct().Count()==flows.Length,"Missing or duplicate quest");
             foreach(var flow in flows)
             {
@@ -441,9 +603,21 @@ namespace ThreeRealms
                     Need(rule.Sources.Split('、').Contains(step.Source) &&
                         index.Sources(step.Key).Contains(step.Source,StringComparer.OrdinalIgnoreCase),
                         id+" missing source "+step.Source);
+                    if(step.Value.HasValue)
+                    {
+                        var refs=index.Details(step.Key).Where(r=>String.Equals(r.Source,step.Source,StringComparison.OrdinalIgnoreCase)).ToArray();
+                        bool explicitValue=refs.Any(r=>r.Kind=="寫入" && r.Value==step.Value || r.Evaluate(step.Value)==true);
+                        bool increment=step.Key==Counter && step.Value==13 && refs.Any(r=>r.Evaluate(12)==true) &&
+                            refs.Any(r=>r.Kind=="增減" && r.Value==1);
+                        if(!explicitValue && !increment) unsupported.Add(id+"="+step.Value+" in "+step.Source);
+                    }
                 }
             }
             var steps=flows.SelectMany(f=>f.Steps).ToArray();
+            Need(unsupported.Count==0,"Inspect value evidence: "+String.Join(" / ",unsupported));
+            Console.WriteLine("PASS {0} base {1}, expansion {2}, shared {3}, {4} values supported, {5} conditions without a map",game,
+                flows.Count(f=>f.Book==QuestBook.Main),flows.Count(f=>f.Book==QuestBook.Expansion),flows.Count(f=>f.Book==QuestBook.Both),
+                steps.Count(s=>s.Value.HasValue),rules.Keys.Except(steps.Select(s=>s.Key)).Count());
             Console.WriteLine("PASS {0} {1} flows, {2} steps, {3} distinct story keys, {4} sources",game,
                 flows.Length,steps.Length,steps.Select(s=>s.Key).Distinct().Count(),steps.Select(s=>s.Source).Distinct().Count());
         }

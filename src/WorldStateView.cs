@@ -192,7 +192,7 @@ namespace ThreeRealms
             var game=profile;
             var resources=catalog;
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
-            using(var dialog=new QuestFlowDialog(Font,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
+            using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
                 before.Game.Globals,comparison==null ? null : comparison.Globals,resources!=null && !scanning,index))
             {
                 if(Inspect(dialog,this)!=DialogResult.OK || target!=before || source!=comparisonSession ||

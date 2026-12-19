@@ -1015,7 +1015,7 @@ namespace ThreeRealms
                 "XZAR.DLG、MONTAR.DLG", "SPOKETOKHALID",
                 new StoryChoice(0, "未記初次交談"), new StoryChoice(1, "已與薩爾交談")),
             new StoryRule("PIRATETREASURE", "同伴與關係", "莎法娜｜海盜寶藏與同行",
-                "莎法娜催促尋寶後寫 1。進入藏寶地且她在隊，或走到她的後續對話，可寫 2。隊伍名單與場上物品各自記錄。",
+                "莎法娜催促尋寶後寫 1。進度低於 2 時，可持 BOOK03 與她交談推進。她不在隊且洞窟指定容器沒有 BOOK03 時，地區腳本也能寫 2。死亡但仍留在隊伍中也算在隊。物品去向另查背包。",
                 "SAFANA.DLG、SAFANJ.DLG、AR3601.BCS", "",
                 new StoryChoice(0, "尚未觸發催促或尋寶結果"), new StoryChoice(1, "莎法娜已催促尋寶"), new StoryChoice(2, "藏寶地或同行後續的階段")),
             new StoryRule("TALKTOBRANDILAR", "任務進度", "艾德斯｜找守衛隊長布嵐迪拉",
