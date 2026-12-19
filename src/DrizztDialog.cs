@@ -11,6 +11,8 @@ namespace ThreeRealms
     {
         private const string SecondUnavailable = "未選二代目標";
         private const string Inapplicable = "—";
+        internal Func<ComparisonBatch,string> Commit;
+        internal ComparisonBatch Applied { get; private set; }
 
         internal DrizztDialog(SaveData first, string firstSlot, string firstUnavailable, SaveData second,
             string secondSlot, Font font)
@@ -37,7 +39,8 @@ namespace ThreeRealms
             var warn = reunion != null && reunion.ReadOnlyReason == null && reunion.Value == 0 &&
                 equipment.Any(item => secondItems.Contains(item.Code));
 
-            AddSlot(layout, 0, "一代來源", "DrizztFirstSlot", firstSlot);
+            bool two = second != null;
+            AddSlot(layout, 0, two ? "一代來源" : "一代目前槽", "DrizztFirstSlot", firstSlot);
             AddSlot(layout, 1, "二代目標", "DrizztSecondSlot", secondSlot);
 
             var table = BagLayout.Grid("崔斯特的跨代紀錄",
@@ -84,13 +87,56 @@ namespace ThreeRealms
             AddWide(layout, warning, 4);
             warning.Visible = warn;
 
+            var current = two ? second : first;
+            string game = two ? "BG2EE" : "BGEE";
+            var keys = two ? new[] { "BG1DRIZZTITEM", "DRIZZTENCOUNTER", "DRIZZTFIGHTBODHI", "ATTACKEDDRIZZT",
+                InheritanceView.DrizztDeath, graveyard } : new[] { "HELPDRIZZT", "DRIZZTFIGHT", "DRIZZTGNOLLS",
+                "HELPEDDRIZZT", InheritanceView.DrizztDeath };
+            var actions = ReferenceUi.Table(3);
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 175));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
+            var reason = ReferenceUi.Caption("");
+            var edit = ReferenceUi.Button(two ? "調整二代紀錄…" : "調整一代紀錄…", "EditDrizztRecords", true);
+            Func<string> selection = () => table.CurrentRow == null ? null : (string)table.CurrentRow.Cells[1].Value;
+            Action update = () => {
+                string key = selection();
+                edit.Enabled = current != null && Commit != null && keys.Contains(key);
+                reason.Text = edit.Enabled ? "只改目前槽的草稿。設為 0 不會復活角色。" :
+                    equipment.Any(item => item.Code == key) ? "裝備列只供核對。請到「查看物品條件」查閱標記。" :
+                    two ? "一代來源唯讀。請選二代的紀錄。" : "此列只適用於二代。請選一代的紀錄。";
+            };
+            Shown += delegate {
+                table.CurrentCell = table.Rows.Cast<DataGridViewRow>().First(r =>
+                    (string)r.Cells[1].Value == keys[0]).Cells[0];
+                update();
+            };
+            table.CurrentCellChanged += delegate { update(); };
+            edit.Click += delegate {
+                string key = selection();
+                if (Commit == null || current == null || !keys.Contains(key)) return;
+                var rules = StoryCatalog.Story(game).Concat(StoryCatalog.Npcs(game, current, null, null))
+                    .Where(r => keys.Contains(r.Key)).ToDictionary(r => r.Key);
+                string path = two ? secondSlot : firstSlot;
+                string slot = System.IO.Path.GetFileName(String.Equals(System.IO.Path.GetFileName(path), "BALDUR.GAM",
+                    StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetDirectoryName(path) : path);
+                using (var plan = new RelatedDialog(Font, rules[key], name => rules[name], current.Globals, null,
+                    slot, drizztKeys: keys))
+                {
+                    plan.Commit = Commit;
+                    if (plan.ShowDialog(this) != DialogResult.OK || plan.Applied == null) return;
+                    Applied = plan.Applied;
+                    DialogResult = DialogResult.OK;
+                }
+            };
             var close = ReferenceUi.Button("關閉", "CloseDrizztDetails");
-            close.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-            close.Size = new Size(100, 28);
             close.DialogResult = DialogResult.Cancel;
             CancelButton = close;
+            actions.Controls.Add(reason, 0, 0);
+            actions.Controls.Add(edit, 1, 0);
+            actions.Controls.Add(close, 2, 0);
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 33));
-            AddWide(layout, close, 5);
+            AddWide(layout, actions, 5);
             Controls.Add(layout);
         }
 

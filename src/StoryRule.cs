@@ -38,11 +38,16 @@ namespace ThreeRealms
             Related = (related ?? "").Split(new[] { ' ' },StringSplitOptions.RemoveEmptyEntries);
             Choices = choices;
         }
+        internal string Label(int? value)
+        {
+            var match = Choices.FirstOrDefault(c => c.Value == value);
+            if (match != null) return match.Label;
+            return ImportItem.Processed(Key,value) ? "後續腳本已處理標記" : null;
+        }
         internal string Describe(int? value)
         {
             if (value == null) return "未記錄";
-            var match = Choices.FirstOrDefault(c => c.Value == value.Value);
-            return match == null ? value.Value.ToString(CultureInfo.InvariantCulture) + "  ·  未對照" : match.ToString();
+            return value.Value.ToString(CultureInfo.InvariantCulture) + "  ·  " + (Label(value) ?? "未對照");
         }
     }
 }

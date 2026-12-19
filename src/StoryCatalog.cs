@@ -136,8 +136,9 @@ namespace ThreeRealms
                 {
                     bool pantaloons = item.Code == "MISC47";
                     yield return new StoryRule(item.Variable,"跨代相關",item.Name + "・" + item.Code,
-                        "二代開場另檢查物品 " + item.Code + "。設定標記不會移入物品，也無法證明已領取獎勵。",
-                        pantaloons ? "AR0602.BCS" : "BDSODIMP.BCS",pantaloons ? "" : "BD_HAVE_SOD",ItemChoices);
+                        pantaloons ? "二代開場另檢查物品 " + item.Code + "。設定標記不會移入物品，也無法證明已領取獎勵。" :
+                            item.Route,
+                        pantaloons ? "AR0602.BCS" : "BDSODIMP.BCS、" + item.Followup,pantaloons ? "" : "BD_HAVE_SOD",ItemChoices);
                 }
             }
         }

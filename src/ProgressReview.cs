@@ -26,7 +26,7 @@ namespace ThreeRealms
             Draft=entry.ValueText;
             Changed=entry.Changed;
             Unreadable=Invalid(entry);
-            Unknown=!Unreadable && rule!=null && entry.Value.HasValue && !rule.Choices.Any(c=>c.Value==entry.Value);
+            Unknown=!Unreadable && rule!=null && entry.Value.HasValue && rule.Label(entry.Value)==null;
             Category=Unreadable ? "無法判讀" : Changed ? "待儲存" : "未對照";
             State=Unreadable ? "僅供查閱" : Unknown ? "未對照" : !entry.Value.HasValue ? "待刪除" :
                 !entry.Original.HasValue ? "新增" : "變更";

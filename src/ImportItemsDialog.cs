@@ -26,7 +26,7 @@ namespace ThreeRealms
             StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.White;
             ForeColor = ReferenceUi.Ink;
-            ClientSize = new Size(1030, 560);
+            ClientSize = new Size(1030, 612);
             MinimumSize = new Size(920, 460);
             Padding = new Padding(12);
 
@@ -56,22 +56,43 @@ namespace ThreeRealms
             {
                 var variable = second == null ? null : second.Globals.Find(item.Variable);
                 bool drizzt = item.Variable == "BG1DRIZZTITEM";
-                bool sodItem = item.Variable.StartsWith("BD_SOD_IMPORT_", StringComparison.Ordinal);
+                bool sodItem = item.Followup != null;
                 int row = table.Rows.Add(item.Name, item.Code, firstItems.Describe(item.Code), item.Variable,
                     secondItems.Describe(item.Code), second == null ? SecondUnavailable : Saved(variable), Draft(variable),
-                    drizzt ? "崔斯特共用標記" : sodItem ? "另查龍矛前置" : "開場檢查物品");
+                    drizzt ? "崔斯特共用標記" : sodItem ? item.Followup : "開場檢查物品");
+                table.Rows[row].Tag = item;
                 table.Rows[row].Cells[7].ToolTipText = drizzt ? "AR0602.BCS 檢查這三件裝備是否至少持有一件。" :
-                    sodItem ? "BDSODIMP 開場檢查 BD_HAVE_SOD = 1、個別標記為 0 且隊伍持有這件物品，符合時將標記設為 1。" :
+                    sodItem ? item.Route :
                     "AR0602.BCS 另檢查是否持有黃金泡褲。";
             }
             if (firstItems.Incomplete) table.Columns[2].ToolTipText = "部分隊員的物品欄無法核對，僅列已確認的持有者。";
             if (secondItems.Incomplete) table.Columns[4].ToolTipText = "部分隊員的物品欄無法核對，僅列已確認的持有者。";
             AddWide(layout, table, 3, SizeType.Percent, 100);
 
+            var route = ReferenceUi.Caption("");
+            route.Name = "ImportRoute";
+            route.BackColor = ReferenceUi.Paper;
+            AddWide(layout, route, 4, SizeType.Absolute, 55);
+            Action showRoute = () => {
+                var row = table.CurrentRow;
+                if (row == null) { route.Text = ""; return; }
+                var item = (ImportItem)row.Tag;
+                var flag = second == null ? null : second.Globals.Find(item.Variable);
+                string stage = second == null ? SecondUnavailable :
+                    flag != null && flag.Changed ? Draft(flag) : Saved(flag);
+                bool processed = flag != null && flag.ReadOnlyReason == null && ImportItem.Processed(item.Variable,flag.Value);
+                route.ForeColor = processed ? Color.Firebrick : ReferenceUi.Ink;
+                route.Text = item.Name + "　" + item.Variable + "　" + stage +
+                    (processed ? " · 後續腳本已處理標記，調回 1 可能重複配置。" : "") +
+                    "\r\n" + row.Cells[7].ToolTipText;
+            };
+            table.CurrentCellChanged += delegate { showRoute(); };
+            Shown += delegate { showRoute(); };
+
             var note = ReferenceUi.Caption("持有欄核對裝備與背包欄位，包含二代物品草稿。隊員編號依存檔的隊伍位置。\r\n" +
                 "此處不檢查容器內物品。持有與旗標都無法證明二代已發放物品。");
             note.ForeColor = ReferenceUi.Muted;
-            AddWide(layout, note, 4, SizeType.Absolute, 45);
+            AddWide(layout, note, 5, SizeType.Absolute, 45);
 
             var adjust = ReferenceUi.Button("調整二代標記…", "AdjustImportFlags", true);
             adjust.Enabled = second != null;
@@ -107,7 +128,7 @@ namespace ThreeRealms
             buttons.Controls.Add(jump, 1, 0);
             buttons.Controls.Add(adjust, 2, 0);
             buttons.Controls.Add(close, 3, 0);
-            AddWide(layout, buttons, 5, SizeType.Absolute, 32);
+            AddWide(layout, buttons, 6, SizeType.Absolute, 32);
             Controls.Add(layout);
             ActiveControl = table;
         }

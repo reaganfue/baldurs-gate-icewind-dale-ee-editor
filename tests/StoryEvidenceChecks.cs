@@ -80,6 +80,31 @@ namespace ThreeRealms
                 Need(!variables.HasChanges,"Branch preview changed other values");
             }
         }
+        static void CheckImportScripts(StoryRule[] rows,WorldReferences index)
+        {
+            string[] scripts={"AR0808","AR0808","EDWIN","AR2200","AR2402","AR0701",
+                "AR0516","AR0700","AR0500","AR0400","AR1202"};
+            for(int n=0;n<scripts.Length;n++)
+            {
+                string key="BD_SOD_IMPORT_"+(n+1).ToString("00"), source=scripts[n]+".BCS";
+                var rule=rows.Single(r=>r.Key==key);
+                Need(rule.Sources.Split('、').Contains(source) && rule.Description.Contains("設為 2") &&
+                    rule.Choices.Select(c=>c.Value).SequenceEqual(new[]{0,1}),"Missing later item stage for "+key);
+                if(index==null) continue;
+                var actions=index.Details(key);
+                foreach(string script in new[]{"BDSODIMP.BCS",source})
+                {
+                    int stage=script==source ? 1 : 0;
+                    Need(actions.Any(r=>r.Source==script && r.Kind=="寫入" && r.Value==stage+1) &&
+                        actions.Where(r=>r.Source==script && r.Value==stage && r.Evaluate(stage)==true)
+                            .SelectMany(index.Sections).Any(section=>section.Conditions.Any(c=>
+                                c.Name.Equals("BD_HAVE_SOD",StringComparison.OrdinalIgnoreCase) &&
+                                c.Instruction.Evaluate(1)==true && c.Instruction.Evaluate(0)==false)),
+                        "Unexpected prerequisite or stage in "+script+" for "+key);
+                }
+            }
+            Console.WriteLine("PASS 11 item stages and two manual choices per marker");
+        }
         static int Main(string[] args)
         {
             try
@@ -109,6 +134,7 @@ namespace ThreeRealms
                     }
                     var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var index = args.Length > i ? WorldReferences.Load(args[i],"zh_CN") : null;
+                    if(i==1) CheckImportScripts(rows,index);
                     var unavailable = WorldReferences.Load(null,null);
                     int checkedSources = 0;
                     var missing = new List<string>();

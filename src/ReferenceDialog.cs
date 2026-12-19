@@ -18,6 +18,8 @@ namespace ThreeRealms
         readonly DataGridView linked=BagLayout.Grid("同檔變數",
             new[]{"名稱","變數代碼","已存","目前草稿","同代對照","行為"},new[]{26,29,10,11,11,18});
         readonly Button open=ReferenceUi.Button("前往選定紀錄","OpenSourceVariable",true);
+        readonly Button showSection=ReferenceUi.Button("同段條件…","ShowSection");
+        ReferenceSection[] sections;
         readonly ReferenceResult[] entries;
         readonly WorldReferences index;
         readonly WorldEntry field;
@@ -28,7 +30,7 @@ namespace ThreeRealms
         internal string SelectedName { get; private set; }
 
         internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
-            Func<string,WorldEntry> lookup)
+            Func<string,WorldEntry> lookup,Func<Form,IWin32Window,DialogResult> inspect)
         {
             this.index=index;
             this.field=field;
@@ -104,8 +106,9 @@ namespace ThreeRealms
                 BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Muted,BorderStyle=BorderStyle.None,
                 Text=guidance};
             layout.Controls.Add(limits,0,6);
-            var footer=ReferenceUi.Table(3);
+            var footer=ReferenceUi.Table(4);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,156));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,148));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));
             var close=ReferenceUi.Button("關閉","CloseReferences");
@@ -113,8 +116,9 @@ namespace ThreeRealms
             CancelButton=close;
             count.AutoEllipsis=true;
             footer.Controls.Add(count,0,0);
-            footer.Controls.Add(open,1,0);
-            footer.Controls.Add(close,2,0);
+            footer.Controls.Add(showSection,1,0);
+            footer.Controls.Add(open,2,0);
+            footer.Controls.Add(close,3,0);
             layout.Controls.Add(footer,0,7);
             Controls.Add(layout);
             search.TextChanged+=delegate { Filter(); };
@@ -130,6 +134,16 @@ namespace ThreeRealms
                 if (Current==null) return;
                 SelectedName=Current.Name;
                 DialogResult=DialogResult.OK;
+            };
+            showSection.Click+=delegate {
+                var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
+                if (current==null || sections.Length==0) return;
+                using (var section=new SectionDialog(Font,sections,current.Instruction,lookup,slot,comparison))
+                {
+                    if (inspect(section,this)!=DialogResult.OK || DialogResult==DialogResult.Cancel) return;
+                    SelectedName=section.SelectedName;
+                    DialogResult=DialogResult.OK;
+                }
             };
             Filter();
         }
@@ -193,6 +207,10 @@ namespace ThreeRealms
         void SelectSource()
         {
             var entry=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
+            sections=index.Sections(entry==null ? null : entry.Instruction);
+            showSection.Enabled=sections.Length>0;
+            showSection.Text=showSection.AccessibleName=showSection.Enabled ?
+                "同段條件（"+sections.Length+"）…" : "無可辨識條件段";
             var cells=list.CurrentRow==null ? null : list.CurrentRow.Cells;
             limits.Text=cells==null ? guidance : String.Join("\r\n",
                 new[]{cells[5].ToolTipText,cells[6].ToolTipText,guidance}.Where(s=>!String.IsNullOrEmpty(s)));

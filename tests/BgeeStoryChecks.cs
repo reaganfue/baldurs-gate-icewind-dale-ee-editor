@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace ThreeRealms
@@ -328,9 +329,89 @@ namespace ThreeRealms
             Expect(rules["BD_SDD223"].Describe(6).Contains("製作") && rules["BD_SDD223"].Describe(7).Contains("禮物"),
                 "Khalid starting to make the necklace and Jaheira's gift dialogue must have different stages.");
 
+            var roundNine = new Dictionary<string, int[]> {
+                { "TALKEDTOALDETH", new[] { 0, 1 } },
+                { "STARTALDETHCUTSCENE", new[] { 0, 1, 2 } },
+                { "BRANDILARDENIED", new[] { 0, 1 } },
+                { "LIEDBRANDILAR", new[] { 0, 1, 2 } },
+                { "FLAMALENEMY", new[] { 0, 1 } },
+                { "GAVEANKHEG", new[] { 0, 1 } },
+                { "KAGAIN_HEARDOFFER", new[] { 0, 1 } },
+                { "EDWINFIGHT", new[] { 0, 1 } },
+                { "EDWINFIGHT2", new[] { 0, 1, 2 } },
+                { "HANDLE_IT_YOURSELVES", new[] { 0, 1, 2 } },
+                { "EDWINABANDONED", new[] { 0, 1 } },
+                { "BEENINPARTYTOGETHER", new[] { 0, 1 } },
+                { "KIVANFIGHT", new[] { 0, 1 } },
+                { "TIAXFIGHT", new[] { 0, 1 } },
+                { "YESLICKFIGHT", new[] { 0, 1 } },
+                { "MINEFLOOD", new[] { 0, 1, 2 } },
+                { "YESLIKENOTDORN", new[] { 0, 1, 2 } },
+                { "BD_208_STATUS", new[] { 0, 1, 2, 3, 4, 5 } },
+                { "BD_WYNAN_PLOT", new[] { 0, 1, 2 } },
+                { "BD_MUNSCH_PLOT", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_SDD222", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_SDD222_PERP", new[] { 0, 1, 2 } },
+                { "BD_SDD222_THARAN", new[] { 0, 1, 2, 4, 5 } },
+                { "BD_SDD225", new[] { 0, 1, 2, 3, 4, 5, 6, 10, 99 } },
+                { "BD_SDD302_UNCOMMON_COLD", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_SDD302_RAT_HUNT", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_SDD302_BLACKTHORN", new[] { 0, 1, 2 } },
+                { "SDD303", new[] { 0, 1, 2 } },
+                { "SDD303_BOTTLE", new[] { 0, 1, 2, 3 } },
+                { "SDD303_CANDLE", new[] { 0, 1, 2 } },
+                { "SDD303_PAPER", new[] { 0, 1, 2, 3 } },
+                { "SDD303_GLINT_COL", new[] { 0, 1 } },
+                { "SDD303_TWOEDGED_COL", new[] { 0, 1 } },
+                { "SDD303_ACCUSED_COL", new[] { 0, 1 } },
+                { "KNOW_VELSHAROON", new[] { 0, 1 } },
+                { "BD_MENHIR_RIDDLE_WON", new[] { 0, 1 } },
+                { "BD_CORWIN_SAFANA_COMMENTS", new[] { 0, 1 } }
+            };
+            string[] missingRoundNine = roundNine.Keys.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingRoundNine.Length != 0)
+            {
+                Console.Error.WriteLine("Missing round nine BGEE and SoD conditions ({0}): {1}",
+                    missingRoundNine.Length, String.Join(", ", missingRoundNine));
+                return 1;
+            }
+            foreach (var entry in roundNine) ExpectStages(rules, entry.Key, entry.Value);
+            Expect(roundNine.Keys.All(key => firstGame.Contains(key) && !secondGame.Contains(key) && !icewindDale.Contains(key)),
+                "A round nine story condition is missing from BGEE or leaked into another game.");
+            Expect(rules["EDWINFIGHT2"].Describe(2).Contains("戴娜黑") &&
+                rules["HANDLE_IT_YOURSELVES"].Describe(2).Contains("艾德溫") &&
+                rules["EDWINFIGHT2"].Related.Contains("HANDLE_IT_YOURSELVES") &&
+                rules["HANDLE_IT_YOURSELVES"].Related.Contains("EDWINFIGHT2"),
+                "Dynaheir's follow-up and Edwin's return dialogue must remain distinct and linked.");
+            Expect(rules["MINEFLOOD"].Describe(2).Contains("離隊") && rules["FLOODED"].Related.Contains("MINEFLOOD"),
+                "Yeslick's timeout must stay distinct from the actual flooding stage.");
+            Expect(rules["BD_SDD222_PERP"].Describe(1).Contains("耶莫里") &&
+                rules["BD_SDD222_PERP"].Describe(2).Contains("朱妮婭") &&
+                rules["BD_SDD222"].Related.Contains("BD_SDD222_PERP"),
+                "The two suspects must remain independent of the quest stage.");
+            Expect(rules["SDD303"].Related.Contains("SDD303_BOTTLE") &&
+                rules["SDD303_BOTTLE"].Related.Contains("SDD303") && rules["SDD303_BOTTLE"].Describe(3).Contains("紙牌"),
+                "An individual clue must link to the spy investigation in both directions.");
+
+            var roundNineDeathSources = new Dictionary<string, string> {
+                { "EDWINFIGHT:EDWIN", "DYNAHEIR.BCS" }, { "EDWINFIGHT:DYNAHEIR", "EDWIN.BCS" },
+                { "EDWINFIGHT:MINSC", "EDWIN.BCS" }, { "EDWINFIGHT2:EDWIN", "DYNAHEIR.BCS" },
+                { "EDWINFIGHT2:DYNAHEIR", "MINSC.BCS" }, { "HANDLE_IT_YOURSELVES:DYNAHEIR", "EDWIN.DLG" },
+                { "BEENINPARTYTOGETHER:DYNAHEIR", "EDWINJ.DLG" },
+                { "KIVANFIGHT:KIVAN", "VICONIA.BCS" }, { "KIVANFIGHT:VICONIA", "KIVAN.BCS" },
+                { "TIAXFIGHT:TIAX", "QUAYLE.BCS" }, { "TIAXFIGHT:QUAYLE", "TIAX.BCS" },
+                { "YESLICKFIGHT:KAGAIN", "YESLICK.BCS" }, { "YESLICKFIGHT:YESLICK", "KAGAIN.BCS" },
+                { "BD_208_STATUS:BDELANDR", "BD2000.BCS" }, { "BD_208_STATUS:BDTHIRRI", "BD2000.BCS" },
+                { "BD_SDD222:BDJUNIA", "BDTHARAN.DLG" }, { "BD_SDD222_PERP:BDJUNIA", "BDTHARAN.DLG" },
+                { "BD_SDD225:BDKAVA", "BD7100.BCS" }, { "BD_SDD225:BDREND", "BD7100.BCS" },
+                { "SDD303_BOTTLE:BDHELVDA", "BDNEDERL.DLG" }, { "SDD303_PAPER:BDSIMONE", "BDNEDERL.DLG" },
+                { "SDD303_ACCUSED_COL:BDMALDEN", "BD3000.BCS" }
+            };
+            CheckRoundNineReverseLinks(rules, roundNine.Keys, roundNineDeathSources);
+
             if (args.Length != 0)
             {
-                try { CheckInstalled(args[1], rules, roundEight.Keys); }
+                try { CheckInstalled(args[1], rules, roundEight.Keys, roundNine.Keys, roundNineDeathSources); }
                 catch (Exception error)
                 {
                     Console.Error.WriteLine(error.Message);
@@ -342,7 +423,30 @@ namespace ThreeRealms
             return 0;
         }
 
-        private static void CheckInstalled(string root, IDictionary<string, StoryRule> rules, IEnumerable<string> newKeys)
+        private static void CheckRoundNineReverseLinks(IDictionary<string, StoryRule> rules, IEnumerable<string> keys,
+            IDictionary<string, string> sources)
+        {
+            const int party = 0xB4, hero = party + 0x160;
+            var bytes = new byte[hero + 0x2D4];
+            Encoding.ASCII.GetBytes("GAMEV2.0").CopyTo(bytes, 0);
+            BitConverter.GetBytes(party).CopyTo(bytes, 0x20);
+            BitConverter.GetBytes(1).CopyTo(bytes, 0x24);
+            BitConverter.GetBytes(hero).CopyTo(bytes, party + 4);
+            BitConverter.GetBytes(0x2D4).CopyTo(bytes, party + 8);
+            Encoding.ASCII.GetBytes("CRE V1.0").CopyTo(bytes, hero);
+            var npcs = StoryCatalog.Npcs("BGEE", SaveData.Parse(bytes), null, null).ToDictionary(rule => rule.Key);
+            var links = keys.SelectMany(key => rules[key].Related
+                .Where(related => related.StartsWith(StoryCatalog.Death, StringComparison.Ordinal))
+                .Select(related => new { Rule = key, Death = related })).ToArray();
+            Expect(links.Length == sources.Count, "Wrong number of round nine death links.");
+            foreach (var link in links)
+                Expect(sources.ContainsKey(link.Rule + ":" + link.Death.Substring(StoryCatalog.Death.Length)) &&
+                    npcs.ContainsKey(link.Death) && npcs[link.Death].Related.Contains(link.Rule),
+                    "Missing reverse link from NPC: " + link.Death + " / " + link.Rule);
+        }
+
+        private static void CheckInstalled(string root, IDictionary<string, StoryRule> rules, IEnumerable<string> roundEight,
+            IEnumerable<string> roundNine, IDictionary<string, string> roundNineDeathSources)
         {
             var index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Readable && !index.Incomplete, index.Warning);
@@ -394,14 +498,24 @@ namespace ThreeRealms
                 { "BD_ASHA_DUEL:BDASHATI", "BD4000.BCS" },
                 { "BD_SDD201_MISSING_KEHERRAM:BDKHARMY", "BD7230.BCS" }
             };
-            var newDeaths = newKeys.SelectMany(key => rules[key].Related
+            CheckDeathSources(rules, index, catalog, roundEight, newDeathSources);
+            CheckDeathSources(rules, index, catalog, roundNine, roundNineDeathSources);
+            Expect(catalog.CreatureNames("DRIZZT").Length != 0, "Missing installed creature for Drizzt's death code.");
+            Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes with direct references, plus Drizzt's creature code.",
+                references, checkedStages, deaths.Length);
+        }
+
+        private static void CheckDeathSources(IDictionary<string, StoryRule> rules, WorldReferences index,
+            ResourceCatalog catalog, IEnumerable<string> keys, IDictionary<string, string> deathSources)
+        {
+            var newDeaths = keys.SelectMany(key => rules[key].Related
                 .Where(related => related.StartsWith(StoryCatalog.Death, StringComparison.Ordinal))
                 .Select(related => new { Rule = key, Key = related, Script = related.Substring(StoryCatalog.Death.Length) }))
                 .ToArray();
-            Expect(newDeaths.Length == newDeathSources.Count, "Missing evidence for a new death link.");
+            Expect(newDeaths.Length == deathSources.Count, "Missing evidence for a new death link.");
             foreach (var link in newDeaths)
             {
-                string source = newDeathSources[link.Rule + ":" + link.Script];
+                string source = deathSources[link.Rule + ":" + link.Script];
                 ExpectSource(rules[link.Rule], source);
                 Expect(catalog.CreatureNames(link.Script).Length != 0 &&
                     index.Details(link.Key).Any(reference => reference.Source.Equals(source, StringComparison.OrdinalIgnoreCase) &&
@@ -410,9 +524,6 @@ namespace ThreeRealms
             }
             Console.WriteLine("Verified {0} new death links for {1} distinct creature script names.",
                 newDeaths.Length, newDeaths.Select(link => link.Script).Distinct().Count());
-            Expect(catalog.CreatureNames("DRIZZT").Length != 0, "Missing installed creature for Drizzt's death code.");
-            Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes with direct references, plus Drizzt's creature code.",
-                references, checkedStages, deaths.Length);
         }
 
         private static bool HasStageEvidence(string key, int value, WorldReference[] details)

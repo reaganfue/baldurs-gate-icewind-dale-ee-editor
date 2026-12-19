@@ -214,6 +214,7 @@ namespace ThreeRealms
                 Console.WriteLine("PASS related story/NPC preview, conflicts, cancellation, exact undo and duel branch updates");
                 CheckInheritance(host,tabs,second,one,temp);
                 CheckItemFlags(world,host,tabs,args,temp);
+                CheckDrizzt(world,host,tabs,args,temp);
                 world.SetContext(GameProfile.All[0],new SaveSession(path),null);
                 Need(!Button(host,"StoryRevertBatch").Enabled && !Button(host,"InheritanceRevertBatch").Enabled,
                     "Old batch remained available for another game");
@@ -277,6 +278,142 @@ namespace ThreeRealms
                 "Cross-game preview, transfer or undo wrote to disk");
             Console.WriteLine("PASS cross-game apply, clear source, cross-tab undo of prior edits and occupied target");
         }
+        static void CheckDrizzt(WorldStateView world,Form host,TabControl tabs,string[] args,string temp)
+        {
+            const string death="SPRITE_IS_DEADDRIZZT", grave="SPRITE_IS_DEADC6DRIZZ2";
+            var data=SaveData.Parse(Slot.ReadGam(args[0]));
+            data.Globals.Set("HELPDRIZZT",1);
+            data.Globals.Set(death,3);
+            string file=Save(temp,"000000020-一代",data.Bytes);
+            var first=new SaveSession(file);
+            first.Game.Globals.Remove("HELPDRIZZT");
+            first.Game.Globals.Set("DRIZZTGNOLLS",8);
+            var original=first.Game.Bytes;
+            world.SetContext(GameProfile.All[0],first,null);
+            tabs.SelectedIndex=1;
+            var undo=Button(host,"InheritanceRevertBatch");
+            Open(host,"ViewDrizztDetails",view=>{
+                var list=Find<DataGridView>(view,"DrizztDetailsList");
+                Action<string> select=key=>list.CurrentCell=list.Rows.Cast<DataGridViewRow>()
+                    .Single(r=>(string)r.Cells[1].Value==key).Cells[0];
+                var edit=Button(view,"EditDrizztRecords");
+                select("CHAN06");
+                Need(!edit.Enabled,"Equipment was treated as a variable");
+                select(grave);
+                Need(!edit.Enabled,"Wrong game for graveyard");
+                select("DRIZZTGNOLLS");
+                Need(edit.Enabled && edit.Text.Contains("一代"),"Missing edit on first game encounter");
+                Open(view,"EditDrizztRecords",plan=>{
+                    Need(Table(plan).RowCount==5 && (string)Table(plan).CurrentRow.Cells[1].Value=="DRIZZTGNOLLS",
+                        "Lost first game focus or leaked other records");
+                    Choose(plan,"DRIZZTGNOLLS",12);
+                    Choose(plan,"HELPDRIZZT",0);
+                    Preview(plan,2);
+                    Button(plan,"ApplyRelated").PerformClick();
+                });
+            });
+            Need(first.Game.Globals.Find("DRIZZTGNOLLS").Value==12 && first.Game.Globals.Find("HELPDRIZZT").Value==0 &&
+                first.Game.Globals.Find(death).Value==3 && undo.Enabled && undo.Visible && undo.Text=="復原調整",
+                "First game preview applied to wrong keys or cannot undo here");
+            undo.PerformClick();
+            Need(original.SequenceEqual(first.Game.Bytes) && !undo.Enabled,"First game undo lost prior drafts");
+            var two=SaveData.Parse(Slot.ReadGam(args[1]));
+            two.Globals.Set(death,2);
+            two.Globals.Set(grave,0);
+            string path=Save(temp,"000000021-二代",two.Bytes);
+            var second=new SaveSession(path);
+            world.SetContext(GameProfile.All[1],second,null);
+            tabs.SelectedIndex=1;
+            var page=tabs.SelectedTab.Controls.OfType<InheritanceView>().Single();
+            typeof(InheritanceView).GetMethod("LoadSource",BindingFlags.NonPublic|BindingFlags.Instance)
+                .Invoke(page,new object[]{file});
+            Find<CheckBox>(page,"ConfirmInheritanceSource").Checked=true;
+            Action<Action<Form>> trial=check=>Open(host,"ViewDrizztDetails",view=>{
+                var list=Find<DataGridView>(view,"DrizztDetailsList");
+                var edit=Button(view,"EditDrizztRecords");
+                list.CurrentCell=list[0,0];
+                Need(!edit.Enabled && edit.Text.Contains("二代"),"First game source became editable");
+                list.CurrentCell=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==grave).Cells[0];
+                Picture(view,args,"DrizztDetails");
+                Open(view,"EditDrizztRecords",plan=>{
+                    Need(Table(plan).RowCount==6 && (string)Table(plan).CurrentRow.Cells[1].Value==grave,
+                        "Mixed first-game records into BG2");
+                    Choose(plan,grave,1);
+                    Choose(plan,"DRIZZTFIGHTBODHI",1);
+                    Picture(plan,args,"DrizztEdit");
+                    Preview(plan,2);
+                    check(plan);
+                });
+            });
+            trial(plan=>Button(plan,"CloseRelated").PerformClick());
+            Need(!undo.Enabled && two.Bytes.SequenceEqual(second.Game.Bytes),"Cancel changed BG2");
+            trial(plan=>{
+                second.Game.Globals.Set("DRIZZTFIGHTBODHI",7);
+                Button(plan,"ApplyRelated").PerformClick();
+                Need(second.Game.Globals.Find(grave).Value==0 && !Button(plan,"ApplyRelated").Enabled,"Stale preview partially applied");
+                second.Game.Globals.Revert("DRIZZTFIGHTBODHI");
+            });
+            trial(plan=>Button(plan,"ApplyRelated").PerformClick());
+            Need(undo.Enabled && second.Game.Globals.Find(grave).Value==1 && second.Game.Globals.Find(death).Value==2 &&
+                second.Game.Globals.Find("DRIZZTFIGHTBODHI").Value==1 && second.Game.Globals.Find("BG1DRIZZTITEM")==null &&
+                File.ReadAllBytes(file).SequenceEqual(data.Bytes) && File.ReadAllBytes(path).SequenceEqual(two.Bytes),
+                "Wrong death record, automatic flag or file modification");
+            tabs.SelectedIndex=3;
+            Button(host,"NpcRevertBatch").PerformClick();
+            Need(second.Game.Bytes.SequenceEqual(two.Bytes),"NPC tab undo lost original BG2");
+            tabs.SelectedIndex=1;
+            var other=new SaveSession(Save(temp,"000000022-另一槽",two.Bytes));
+            trial(plan=>{
+                world.SetContext(GameProfile.All[1],other,null);
+                Button(plan,"ApplyRelated").PerformClick();
+                Need(!Button(plan,"ApplyRelated").Enabled && Find<Label>(plan,"RelatedStatus").Text.Contains("槽已切換"),
+                    "A preview survived a switch to another slot with identical values");
+            });
+            Need(!undo.Enabled && two.Bytes.SequenceEqual(second.Game.Bytes) && two.Bytes.SequenceEqual(other.Game.Bytes) &&
+                two.Bytes.SequenceEqual(File.ReadAllBytes(path)) && two.Bytes.SequenceEqual(File.ReadAllBytes(other.Target)),
+                "Slot switch changed one of the two drafts or files");
+            world.SetContext(GameProfile.All[1],second,null);
+            tabs.SelectedIndex=1;
+            var external=two.Bytes.ToArray();
+            external[0x18]^=1;
+            trial(plan=>{
+                var stamp=File.GetLastWriteTimeUtc(path);
+                File.WriteAllBytes(path,external);
+                File.SetLastWriteTimeUtc(path,stamp);
+                Button(plan,"ApplyRelated").PerformClick();
+                Need(!Button(plan,"ApplyRelated").Enabled && plan.DialogResult!=DialogResult.OK,
+                    "Same-size same-time disk conflict accepted in Drizzt preview");
+            });
+            Need(!undo.Enabled && two.Bytes.SequenceEqual(second.Game.Bytes) && external.SequenceEqual(File.ReadAllBytes(path)),
+                "Drizzt conflict changed the draft or overwrote the external edit");
+            var duplicate=SaveData.Parse(two.Bytes);
+            duplicate.Globals.Set("SPRITE_IS_DEADC6DRIZZ9",5);
+            var ambiguous=duplicate.Bytes;
+            System.Text.Encoding.ASCII.GetBytes(grave.ToLowerInvariant()).CopyTo(ambiguous,
+                SaveData.Parse(ambiguous).Globals.Find("SPRITE_IS_DEADC6DRIZZ9").Offset);
+            var confused=new SaveSession(Save(temp,"000000023-墓園重名",ambiguous));
+            world.SetContext(GameProfile.All[1],confused,null);
+            tabs.SelectedIndex=1;
+            Open(host,"ViewDrizztDetails",view=>{
+                var list=Find<DataGridView>(view,"DrizztDetailsList");
+                list.CurrentCell=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==grave).Cells[0];
+                Open(view,"EditDrizztRecords",plan=>{
+                    Need((string)Table(plan).CurrentRow.Cells[1].Value==grave && !Find<ComboBox>(plan,"RelatedChoice").Enabled,
+                        "Ambiguous graveyard death became editable");
+                    Choose(plan,"DRIZZTFIGHTBODHI",1);
+                    Preview(plan,1);
+                    Button(plan,"ApplyRelated").PerformClick();
+                });
+            });
+            Need(confused.Game.Globals.Find(grave).ReadOnlyReason!=null &&
+                confused.Game.Globals.Find("DRIZZTFIGHTBODHI").Value==1 && undo.Enabled,
+                "Duplicate death blocked an independent promise or lost its ambiguity");
+            undo.PerformClick();
+            Need(ambiguous.SequenceEqual(confused.Game.Bytes) && ambiguous.SequenceEqual(File.ReadAllBytes(confused.Target)) &&
+                data.Bytes.SequenceEqual(File.ReadAllBytes(file)),"Undo lost duplicate rows or altered the source");
+            Console.WriteLine("PASS Drizzt slot switch, same-size same-time disk conflict and duplicate graveyard death");
+            Console.WriteLine("PASS Drizzt current-game selection, independent deaths, cancellation, conflicts and exact undo");
+        }
         static void EditFlags(Form host,string code,Action<Form> check)
         {
             Open(host,"ViewImportItems",items=>{
@@ -305,6 +442,7 @@ namespace ThreeRealms
             data.Globals.Set(sod,0);
             data.Globals.Set(pants,0);
             data.Globals.Set("SPRITE_IS_DEADC6DRIZZ2",3);
+            data.Globals.Set("BD_SOD_IMPORT_03",2);
             var disk=data.Bytes;
             string path=Save(temp,"000000008-二代標記",disk);
             var target=new SaveSession(path);
@@ -315,6 +453,50 @@ namespace ThreeRealms
             world.SetContext(GameProfile.All[1],target,null);
             tabs.SelectedIndex=1;
             var undo=Button(host,"InheritanceRevertBatch");
+            Open(host,"ViewImportItems",view=>{
+                var list=Find<DataGridView>(view,"ImportItemsList");
+                string[] scripts={"AR0808","AR0808","EDWIN","AR2200","AR2402","AR0701",
+                    "AR0516","AR0700","AR0500","AR0400","AR1202"};
+                for(int n=0;n<scripts.Length;n++)
+                {
+                    var row=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[3].Value==
+                        "BD_SOD_IMPORT_"+(n+1).ToString("00"));
+                    list.CurrentCell=row.Cells[0];
+                    Need(((string)row.Cells[7].Value).Contains(scripts[n]) &&
+                        row.Cells[7].ToolTipText.Contains("設為 2"),"Missing follow-up script for "+scripts[n]);
+                    if (n==2)
+                    {
+                        string status=Find<Label>(view,"ImportRoute").Text;
+                        Need(status.Contains("EDWIN") && status.Contains("已處理") && status.Contains("領取"),
+                            "Processed marker was confused with receipt");
+                        Picture(view,args,"ImportRoute");
+                    }
+                }
+            });
+            EditFlags(host,"BDROBE05",dialog=>{
+                Choose(dialog,"BD_SOD_IMPORT_03",1);
+                Preview(dialog,1);
+                var status=Find<Label>(dialog,"RelatedStatus").Text;
+                Need(status.Contains("已處理") && status.Contains("未符合"),"Missing combined prerequisite/overwrite warning");
+                Picture(dialog,args,"ImportReset");
+            });
+            Need(target.Game.Bytes.SequenceEqual(before),"Checking stage 2 reset an existing flag");
+            tabs.SelectedIndex=2;
+            const string robe="BD_SOD_IMPORT_03";
+            Find<TextBox>(host,"StorySearch").Text=robe;
+            var storyList=Find<DataGridView>(host,"StoryList");
+            var choice=Find<ComboBox>(host,"StoryChoice");
+            Need(storyList.RowCount==1 && ((string)storyList[1,0].Value).Contains("已處理") &&
+                choice.Items.Count==3,"Stage 2 should be identified but not offered as a manual choice");
+            choice.SelectedIndex=2;
+            Need(Find<Label>(host,"StoryPreview").Text.Contains("重複"),"Story preview lost the reset warning");
+            var known=StoryCatalog.Story("BG2EE").Where(r=>r.Key==robe).ToArray();
+            var checks=new[]{new WorldEntry(robe,vars.Find(robe),null,true,null)};
+            Need(!ProgressReview.Inspect(checks,known).Any(r=>r.Unknown),"Known processed stage shown as unknown");
+            vars.Set(robe,3);
+            Need(ProgressReview.Inspect(checks,known).Any(r=>r.Unknown),"Other stages must remain unknown");
+            vars.Revert(robe);
+            tabs.SelectedIndex=1;
             EditFlags(host,"SW1H16",dialog=>{
                 var keys=Table(dialog).Rows.Cast<DataGridViewRow>().Select(r=>(string)r.Cells[1].Value).ToArray();
                 Need(keys.Length==14 && keys.Distinct().Count()==14 && keys.Contains(sod) && keys.Contains(pants) &&
