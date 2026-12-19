@@ -168,6 +168,7 @@ namespace ThreeRealms
         private const int MaxRuleBytes = 1024 * 1024;
         private const uint ResourceIndexMask = 0x3fff;
         private const int MaxItemBytes = 16 * 1024 * 1024;
+        private const int DeathVariableOffset = 0x280, DeathVariableSize = 32;
         private readonly DialogTable dialog,gameDialog;
         private readonly Dictionary<string, ItemInfo> items = new Dictionary<string, ItemInfo>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, SpellInfo> spells = new Dictionary<string, SpellInfo>(StringComparer.OrdinalIgnoreCase);
@@ -175,6 +176,8 @@ namespace ThreeRealms
         private readonly EffectValueChoice[][] creatureChoices;
         private readonly Dictionary<string, EffectValueChoice[]> identifierChoices;
         internal readonly Dictionary<string, string> EffectCreatures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> creatureScripts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly ILookup<string, string> namesByScript;
         internal readonly Dictionary<string, uint> ExternalEffects = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         public List<SpellInfo> Spells { get; private set; }
         public string Root { get; private set; }
@@ -185,6 +188,14 @@ namespace ThreeRealms
         public static ResourceCatalog Open(string install) { return new ResourceCatalog(install, null); }
         public static ResourceCatalog Open(string install,string language) { return new ResourceCatalog(install,language); }
         public string GetText(int strRef) { return dialog.GetText(strRef); }
+
+        internal string[] CreatureNames(string scriptName)
+        {
+            if (String.IsNullOrWhiteSpace(scriptName)) return new string[0];
+            return namesByScript[scriptName].Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        internal IEnumerable<string> CreatureScripts { get { return namesByScript.Select(group => group.Key); } }
 
         internal IEnumerable<KeyValuePair<int, string>> FindEffectTexts(string query, int limit)
         {
@@ -407,6 +418,10 @@ namespace ThreeRealms
                 }
             }
             finally {foreach(var pack in containers)pack.Dispose();}
+            // Index only the winning CRE for each resource code after all overrides have loaded.
+            namesByScript = creatureScripts.ToLookup(pair => pair.Value, pair => EffectCreatures[pair.Key],
+                StringComparer.OrdinalIgnoreCase);
+            creatureScripts.Clear();
             creatureChoices = Enumerable.Range(0, EffectCreatureTables.Length).Select(LoadCreatureChoices).ToArray();
             identifierChoices = IdentifierRuleTables.Where(table => GetRuleTable(table).Length != 0)
                 .ToDictionary(table => table, table => ParseIdentifierChoices(GetRuleTable(table), table).ToArray(),
@@ -486,6 +501,13 @@ namespace ThreeRealms
                 string title = GetSearchableText(BitConverter.ToInt32(data, 8)).Trim();
                 if (!SpellPicker.HasText(title)) title = GetSearchableText(BitConverter.ToInt32(data, 12)).Trim();
                 EffectCreatures[code] = SpellPicker.HasText(title) ? title : "";
+                creatureScripts.Remove(code);
+                if (EffectCreatures[code].Length != 0 && data.Length >= DeathVariableOffset + DeathVariableSize)
+                {
+                    string script = ReadDeathCode(data);
+                    if (script.Length != 0 && !script.Equals("None", StringComparison.OrdinalIgnoreCase))
+                        creatureScripts[code] = script;
+                }
             }
             else if (type == ExternalEffectResourceType)
             {
@@ -500,7 +522,11 @@ namespace ThreeRealms
         {
             if (type == SpellResourceType) spells.Remove(code);
             else if (type == ItemResourceType) items.Remove(code);
-            else if (type == CreatureResourceType) EffectCreatures.Remove(code);
+            else if (type == CreatureResourceType)
+            {
+                EffectCreatures.Remove(code);
+                creatureScripts.Remove(code);
+            }
             else if (type == ExternalEffectResourceType) ExternalEffects.Remove(code);
             else characterRules.Remove(code);
         }
@@ -606,7 +632,7 @@ namespace ThreeRealms
                         bif.BaseStream.Position = entry.Position;
                         int limit = IsRuleResource(resource.Name,resource.Type) ? MaxRuleBytes : MaxItemBytes;
                         if (entry.Size > limit) throw new InvalidDataException("資源定義檔案過大。");
-                        int size = resource.Type == CreatureResourceType ? (int)Math.Min(entry.Size, 16u) :
+                        int size = resource.Type == CreatureResourceType ? (int)Math.Min(entry.Size, DeathVariableOffset + DeathVariableSize) :
                             resource.Type == ExternalEffectResourceType ? (int)Math.Min(entry.Size, 20u) : (int)entry.Size;
                         byte[] data = bif.ReadBytes(size);
                         AddResource(resource.Name,resource.Type,data,archivePath,false);
@@ -640,10 +666,28 @@ namespace ThreeRealms
                 throw new InvalidDataException("遊戲資料的偏移或長度超出檔案範圍。");
         }
 
+        // Never substitute '?' for a high byte or trim significant bytes in a death variable.
+        private static string ReadDeathCode(byte[] data)
+        {
+            int end = DeathVariableOffset;
+            while (end < DeathVariableOffset + DeathVariableSize && data[end] != 0)
+            {
+                if (data[end] < 32 || data[end] > 126) return "";
+                end++;
+            }
+            string name = Encoding.ASCII.GetString(data,DeathVariableOffset,end - DeathVariableOffset);
+            return name.Trim() == name ? name : "";
+        }
+
         private static string ReadIdentifier(byte[] data)
         {
-            int length = Array.IndexOf(data, (byte)0);
-            return Encoding.ASCII.GetString(data, 0, length < 0 ? data.Length : length).Trim();
+            return ReadIdentifier(data, 0, data.Length);
+        }
+
+        private static string ReadIdentifier(byte[] data, int offset, int size)
+        {
+            int end = Array.IndexOf(data, (byte)0, offset, size);
+            return Encoding.ASCII.GetString(data, offset, end < 0 ? size : end - offset).Trim();
         }
 
         private struct KeyResource

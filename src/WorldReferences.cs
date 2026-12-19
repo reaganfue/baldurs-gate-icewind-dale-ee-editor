@@ -1,0 +1,640 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace ThreeRealms
+{
+    internal sealed class WorldReference
+    {
+        internal WorldReference(string source, string kind, string expression, int? value)
+        {
+            Source = source;
+            Kind = kind;
+            Expression = expression;
+            Value = value;
+        }
+
+        internal string Source { get; private set; }
+        internal string Kind { get; private set; }
+        internal string Expression { get; private set; }
+        internal int? Value { get; private set; }
+    }
+
+    internal sealed class WorldReferences
+    {
+        private const ushort Script = 1007, Dialogue = 1011;
+        private const uint IndexMask = 0x3fff;
+        private const int ResourceLimit = 8 * 1024 * 1024;
+        private const string Global = "GLOBAL";
+        private const string DeathPrefix = "SPRITE_IS_DEAD";
+        private const string Pair = "\"(?<first>[^\"\r\n]*)\"[ \t]*\"(?<second>[^\"\r\n]*)\"";
+        private static readonly Encoding ScriptEncoding = Encoding.GetEncoding(28591);
+        private static readonly Regex TriggerRecord = new Regex(
+            @"^TR\r?\n(?=[0-9])(?:(?<opcode>[0-9]+)[ \t]+(?<value>-?[0-9]+)[ \t]+(?<flags>-?[0-9]+)(?:[ \t]+-?[0-9]+){2}[ \t]*" + Pair +
+            @"[ \t]*OB\r?\n[^\r\n]*OB\r?\nTR\b|(?<invalid>))",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        private static readonly Regex ActionRecord = new Regex(
+            @"^(?:[0-9]+)?AC\r?\n(?=[0-9])(?:(?<opcode>[0-9]+)OB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\n" +
+            @"(?<value>-?[0-9]+)(?:[ \t]+-?[0-9]+){2}[ \t]+(?<secondInt>-?[0-9]+)[ \t]+(?<thirdInt>-?[0-9]+)[ \t]*" +
+            Pair + @"[ \t]*AC[ \t]*\r?$|(?<invalid>))",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        private static readonly Regex DialogueToken = new Regex(
+            @"(?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z))|""(?:\\[\s\S]|[^""\\])*(?:""|\\?\z)|[a-zA-Z_][a-zA-Z_0-9]*|\S",
+            RegexOptions.CultureInvariant);
+        private static readonly Regex DialoguePair = new Regex(
+            @"\G\s*\(\s*""(?<first>[^""\r\n\\]*)""\s*,\s*""(?<second>[^""\r\n\\]*)""\s*[,)]",
+            RegexOptions.CultureInvariant);
+        private static readonly Regex DialogueSecondPair = new Regex(
+            @"\G\s*""(?<first>[^""\r\n\\]*)""\s*,\s*""(?<second>[^""\r\n\\]*)""\s*[,)]",
+            RegexOptions.CultureInvariant);
+        private static readonly Regex DialogueValue = new Regex(
+            @"\G\s*(?<value>[+-]?[0-9]+|[a-zA-Z_][a-zA-Z_0-9]*)\s*\)", RegexOptions.CultureInvariant);
+        private static readonly Regex RandomArguments = new Regex(
+            @"\G\s*(?<one>[+-]?[0-9]+|[a-zA-Z_][a-zA-Z_0-9]*)\s*,\s*(?<two>[+-]?[0-9]+|[a-zA-Z_][a-zA-Z_0-9]*)(?:\s*,\s*(?<extra>[+-]?[0-9]+))?\s*\)",
+            RegexOptions.CultureInvariant);
+        private static readonly Regex DialogueDead = new Regex(
+            @"\G\s*\(\s*""(?<name>[^""\r\n\\]+)""\s*\)", RegexOptions.CultureInvariant);
+
+        // BCS stores the six-character namespace before the name. IDs match the EE ACTION/TRIGGER tables.
+        private static readonly Dictionary<int, string> TriggerCalls = new Dictionary<int, string> {
+            { 0x400f, "Global" }, { 0x4034, "GlobalGT" }, { 0x4035, "GlobalLT" }, { 0x403f, "GlobalTimerExact" },
+            { 0x4040, "GlobalTimerExpired" }, { 0x4041, "GlobalTimerNotExpired" }, { 0x4051, "Dead" },
+            { 0x4098, "GlobalsEqual" }, { 0x4099, "GlobalsGT" }, { 0x409a, "GlobalsLT" },
+            { 0x40b5, "RealGlobalTimerExact" }, { 0x40b6, "RealGlobalTimerExpired" },
+            { 0x40b7, "RealGlobalTimerNotExpired" }, { 0x40e5, "Switch" }
+        };
+        private static readonly Dictionary<int, string> ActionCalls = new Dictionary<int, string> {
+            { 30, "SetGlobal" }, { 109, "IncrementGlobal" }, { 115, "SetGlobalTimer" }, { 141, "GivePartyGoldGlobal" },
+            { 165, "AddexperiencePartyGlobal" }, { 255, "AddGlobals" }, { 268, "RealSetGlobalTimer" },
+            { 335, "SetTokenGlobal" }, { 364, "SetGlobalRandom" }, { 377, "SetGlobalTimerRandom" },
+            { 380, "TakeObjectGoldGlobal" }, { 381, "GiveObjectGoldGlobal" }, { 446, "IncrementGlobalOnce" }
+        };
+        private static readonly Dictionary<string, string> DialogueCalls = TriggerCalls.Values.Concat(ActionCalls.Values)
+            .Concat(new[] { "SetGlobalRandomPlus", "IncrementGlobalOnceEx" })
+            .ToDictionary(call => call, StringComparer.OrdinalIgnoreCase);
+
+        private readonly Dictionary<string, HashSet<string>> index =
+            new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<WorldReference>> details =
+            new Dictionary<string, List<WorldReference>>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> failures = new List<string>();
+        private int failureCount, resourcesRead;
+        private bool emptyArchiveIndex;
+
+        internal IEnumerable<string> Names { get { return index.Keys; } }
+        internal bool Readable { get { return resourcesRead > 0 || (emptyArchiveIndex && !Incomplete); } }
+        internal bool Incomplete { get { return failureCount > 0; } }
+        internal string Warning
+        {
+            get
+            {
+                const string scope = "僅查安裝內主封存及覆寫資料夾中的 BCS、DLG 已辨識直接引用。未涵蓋獨立 DLC 封包、使用者資料夾及動態產生的名稱。";
+                return Incomplete ? "有 " + failureCount.ToString(CultureInfo.InvariantCulture) + " 項資源無法讀取（" +
+                    String.Join("、", failures) + "）。" + scope : scope;
+            }
+        }
+
+        internal static WorldReferences Load(string root, string language)
+        {
+            var result = new WorldReferences();
+            if (String.IsNullOrWhiteSpace(root))
+            {
+                result.Fail("遊戲安裝位置");
+                return result;
+            }
+
+            var loose = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                root = Path.GetFullPath(root);
+                result.FindLoose(root, "override", loose);
+                if (!String.IsNullOrEmpty(language))
+                {
+                    if (!Regex.IsMatch(language, @"\A[A-Za-z0-9_-]+\z")) result.Fail("語系覆寫");
+                    else result.FindLoose(root, Path.Combine("lang", language, "override"), loose);
+                }
+                result.ScanKey(root, loose);
+            }
+            catch (Exception ex)
+            {
+                if (!IsReadError(ex)) throw;
+                result.Fail("chitin.key");
+            }
+
+            foreach (var file in loose)
+            {
+                try
+                {
+                    using (var reader = Open(CheckedPath(root, file.Value)))
+                        result.ScanResource(reader, 0, reader.BaseStream.Length, file.Key);
+                }
+                catch (Exception ex)
+                {
+                    if (!IsReadError(ex)) throw;
+                    result.Fail(file.Key);
+                }
+            }
+            return result;
+        }
+
+        internal string[] Sources(string name)
+        {
+            HashSet<string> sources;
+            return name != null && index.TryGetValue(name, out sources)
+                ? sources.OrderBy(source => source, StringComparer.OrdinalIgnoreCase).ToArray() : new string[0];
+        }
+
+        internal WorldReference[] Details(string name)
+        {
+            List<WorldReference> entries;
+            return name != null && details.TryGetValue(name, out entries) ? entries.ToArray() : new WorldReference[0];
+        }
+
+        private void FindLoose(string root, string folder, Dictionary<string, string> files)
+        {
+            try
+            {
+                string path = CheckedPath(root, folder);
+                if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+                    throw new InvalidDataException();
+                foreach (string entry in Directory.EnumerateFiles(path))
+                {
+                    string name = Path.GetFileName(entry);
+                    string extension = Path.GetExtension(name);
+                    if (extension.Equals(".BCS", StringComparison.OrdinalIgnoreCase) ||
+                        extension.Equals(".DLG", StringComparison.OrdinalIgnoreCase)) files[name] = Path.Combine(folder, name);
+                }
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex)
+            {
+                if (!IsReadError(ex)) throw;
+                Fail(folder);
+            }
+        }
+
+        private void ScanKey(string root, Dictionary<string, string> loose)
+        {
+            using (var key = Open(CheckedPath(root, "chitin.key")))
+            {
+                RequireHeader(key, "KEY V1  ");
+                uint archives = key.ReadUInt32(), count = key.ReadUInt32();
+                uint archiveTable = key.ReadUInt32(), resources = key.ReadUInt32();
+                CheckRange(key.BaseStream.Length, archiveTable, archives * 12L);
+                CheckRange(key.BaseStream.Length, resources, count * 14L);
+                key.BaseStream.Position = resources;
+                bool foundResource = false;
+                var groups = new Dictionary<uint, List<KeyEntry>>();
+                for (uint row = 0; row < count; row++)
+                {
+                    string code = ReadIdentifier(key, 8);
+                    ushort type = key.ReadUInt16();
+                    uint locator = key.ReadUInt32();
+                    if (type != Script && type != Dialogue) continue;
+                    foundResource = true;
+                    if (code.Length == 0) { Fail("chitin.key"); continue; }
+                    string name = code + (type == Script ? ".BCS" : ".DLG");
+                    if (loose.ContainsKey(name)) continue;
+                    uint archive = locator >> 20;
+                    if (archive >= archives) { Fail(name); continue; }
+                    List<KeyEntry> group;
+                    if (!groups.TryGetValue(archive, out group))
+                    {
+                        group = new List<KeyEntry>();
+                        groups.Add(archive, group);
+                    }
+                    group.Add(new KeyEntry { Name = name, Locator = ResourceKey(type, locator) });
+                }
+                emptyArchiveIndex = !foundResource;
+
+                foreach (var group in groups.OrderBy(entry => entry.Key))
+                {
+                    string archiveName = "BIF " + group.Key.ToString(CultureInfo.InvariantCulture);
+                    try
+                    {
+                        key.BaseStream.Position = archiveTable + group.Key * 12L + 4;
+                        uint offset = key.ReadUInt32();
+                        ushort size = key.ReadUInt16();
+                        CheckRange(key.BaseStream.Length, offset, size);
+                        key.BaseStream.Position = offset;
+                        string relative = ReadIdentifier(key, size);
+                        string archivePath = CheckedPath(root, relative);
+                        archiveName = Path.GetFileName(archivePath);
+                        using (var bif = Open(archivePath)) ScanArchive(bif, group.Value);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!IsReadError(ex)) throw;
+                        Fail(archiveName);
+                    }
+                }
+            }
+        }
+
+        private void ScanArchive(BinaryReader bif, List<KeyEntry> wanted)
+        {
+            RequireHeader(bif, "BIFFV1  ");
+            uint count = bif.ReadUInt32();
+            bif.ReadUInt32(); // Tiled entries use a different table and resource type.
+            uint table = bif.ReadUInt32();
+            CheckRange(bif.BaseStream.Length, table, count * 16L);
+            bif.BaseStream.Position = table;
+            var entries = new Dictionary<uint, ArchiveEntry>();
+            for (uint row = 0; row < count; row++)
+            {
+                uint locator = bif.ReadUInt32(), offset = bif.ReadUInt32(), size = bif.ReadUInt32();
+                ushort type = bif.ReadUInt16();
+                bif.ReadUInt16();
+                if (type == Script || type == Dialogue)
+                    entries[ResourceKey(type, locator)] = new ArchiveEntry { Offset = offset, Size = size };
+            }
+
+            foreach (KeyEntry resource in wanted)
+            {
+                try
+                {
+                    ArchiveEntry entry;
+                    if (!entries.TryGetValue(resource.Locator, out entry)) throw new InvalidDataException();
+                    ScanResource(bif, entry.Offset, entry.Size, resource.Name);
+                }
+                catch (Exception ex)
+                {
+                    if (!IsReadError(ex)) throw;
+                    Fail(resource.Name);
+                }
+            }
+        }
+
+        private void ScanResource(BinaryReader reader, long offset, long length, string name)
+        {
+            CheckRange(reader.BaseStream.Length, offset, length);
+            if (length > ResourceLimit) throw new InvalidDataException();
+            var found = new ResourceReferences(name);
+            reader.BaseStream.Position = offset;
+            if (name.EndsWith(".BCS", StringComparison.OrdinalIgnoreCase))
+            {
+                string script = ReadText(reader, (int)length).TrimEnd('\r', '\n', '\0');
+                if ((!script.StartsWith("SC\n", StringComparison.Ordinal) && !script.StartsWith("SC\r\n", StringComparison.Ordinal)) ||
+                    !script.EndsWith("\nSC", StringComparison.Ordinal)) throw new InvalidDataException();
+                ScanRecords(script, TriggerRecord, TriggerCalls, found);
+                ScanRecords(script, ActionRecord, ActionCalls, found);
+            }
+            else
+            {
+                CheckRange(length, 0, 48);
+                RequireHeader(reader, "DLG V1.0");
+                reader.BaseStream.Position = offset + 24;
+                long bytesScanned = 0;
+                var seenText = new HashSet<ulong>();
+                for (int table = 0; table < 3; table++)
+                {
+                    long tablePosition = reader.ReadUInt32();
+                    uint count = reader.ReadUInt32();
+                    long nextTable = reader.BaseStream.Position;
+                    if (count > 0) CheckRange(length, tablePosition, count * 8L);
+                    for (uint row = 0; row < count; row++)
+                    {
+                        reader.BaseStream.Position = offset + tablePosition + row * 8L;
+                        uint textPosition = reader.ReadUInt32(), textLength = reader.ReadUInt32();
+                        CheckRange(length, textPosition, textLength);
+                        if (textLength == 0 || !seenText.Add(((ulong)textPosition << 32) | textLength)) continue;
+                        bytesScanned += textLength;
+                        if (bytesScanned > ResourceLimit) throw new InvalidDataException();
+                        reader.BaseStream.Position = offset + textPosition;
+                        ScanDialogue(ReadText(reader, (int)textLength), found);
+                    }
+                    reader.BaseStream.Position = nextTable;
+                }
+            }
+
+            foreach (string variable in found.DirectNames)
+            {
+                HashSet<string> sources;
+                if (!index.TryGetValue(variable, out sources))
+                {
+                    sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    index.Add(variable, sources);
+                }
+                sources.Add(name);
+            }
+            foreach (var entry in found.Entries)
+            {
+                List<WorldReference> references;
+                if (!details.TryGetValue(entry.Key, out references))
+                {
+                    references = new List<WorldReference>();
+                    details.Add(entry.Key, references);
+                }
+                references.AddRange(entry.Value.Values);
+            }
+            resourcesRead++;
+        }
+
+        private static void ScanRecords(string script, Regex pattern, Dictionary<int, string> calls, ResourceReferences found)
+        {
+            foreach (Match record in pattern.Matches(script))
+            {
+                if (record.Groups["invalid"].Success) throw new InvalidDataException();
+                int opcode;
+                string call;
+                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode) || !calls.TryGetValue(opcode, out call)) continue;
+                string first = record.Groups["first"].Value;
+                string second = record.Groups["second"].Value;
+                string value = record.Groups["value"].Value;
+                int flags;
+                bool negated = Int32.TryParse(record.Groups["flags"].Value, out flags) && (flags & 1) != 0;
+                if (call == "Dead")
+                    AddDeath(found, first, negated);
+                else if (IsImplicitGlobalPair(call))
+                    AddGlobalPair(found, call, first, second, negated);
+                else if (call == "IncrementGlobalOnce")
+                    AddIncrementOnce(found, call, PackedVariable(first), PackedVariable(second), value);
+                else
+                {
+                    Variable variable = PackedVariable(first);
+                    if (variable.IsGlobal) AddOperation(found, call, variable.Name, value, negated,
+                        record.Groups["secondInt"].Value,record.Groups["thirdInt"].Value);
+                }
+            }
+        }
+
+        private static void ScanDialogue(string script, ResourceReferences found)
+        {
+            bool pendingNegation = false;
+            foreach (Match token in DialogueToken.Matches(script))
+            {
+                if (token.Groups["comment"].Success) continue;
+                string text = token.Value;
+                bool negated = pendingNegation;
+                pendingNegation = text == "!";
+                string call;
+                if (!DialogueCalls.TryGetValue(text, out call)) continue;
+                int start = token.Index + token.Length;
+                if (call == "Dead")
+                {
+                    Match dead = DialogueDead.Match(script, start);
+                    if (dead.Success) AddDeath(found, dead.Groups["name"].Value, negated);
+                    continue;
+                }
+
+                Match args = DialoguePair.Match(script, start);
+                if (!args.Success) continue;
+                string first = args.Groups["first"].Value;
+                string second = args.Groups["second"].Value;
+                if (IsImplicitGlobalPair(call))
+                {
+                    AddGlobalPair(found, call, first, second, negated);
+                    continue;
+                }
+                if (call == "IncrementGlobalOnceEx")
+                {
+                    AddIncrementOnce(found, call, PackedVariable(first), PackedVariable(second), ReadDialogueValue(script, args));
+                    continue;
+                }
+                if (call == "IncrementGlobalOnce")
+                {
+                    int end = args.Index + args.Length;
+                    Match next = script[end - 1] == ',' ? DialogueSecondPair.Match(script, end) : Match.Empty;
+                    if (next.Success)
+                    {
+                        var target = new Variable(next.Groups["first"].Value, next.Groups["second"].Value);
+                        AddIncrementOnce(found, call, new Variable(first, second), target, ReadDialogueValue(script, next));
+                    }
+                    continue;
+                }
+                if (!second.Equals(Global, StringComparison.OrdinalIgnoreCase)) continue;
+                if (call == "SetGlobalRandom" || call == "SetGlobalRandomPlus" || call == "SetGlobalTimerRandom")
+                {
+                    int end = args.Index + args.Length;
+                    var numbers = script[end-1] == ',' ? RandomArguments.Match(script,end) : Match.Empty;
+                    AddOperation(found,call,first,numbers.Groups["one"].Value,negated,
+                        numbers.Groups["two"].Value,numbers.Groups["extra"].Value);
+                }
+                else AddOperation(found, call, first, ReadDialogueValue(script, args), negated);
+            }
+        }
+
+        private static string ReadDialogueValue(string script, Match args)
+        {
+            int end = args.Index + args.Length;
+            return script[end - 1] == ',' ? DialogueValue.Match(script, end).Groups["value"].Value : "";
+        }
+
+        private static bool IsImplicitGlobalPair(string call)
+        {
+            return call == "GlobalsEqual" || call == "GlobalsGT" || call == "GlobalsLT" || call == "AddGlobals";
+        }
+
+        private static void AddGlobalPair(ResourceReferences found, string call, string first, string second, bool negated)
+        {
+            if (!IsVariableName(first) || !IsVariableName(second)) return;
+            if (call == "AddGlobals")
+            {
+                found.Add(first, call, "增減", first + " 加上 " + second + " 的當前值");
+                found.Add(second, call, "其他", "讀取 " + second + " 的當前值並加到 " + first);
+                return;
+            }
+            string comparison = "判斷 " + first + " " + Comparison(call, negated) + " " + second;
+            found.Add(first, call, "判斷", comparison);
+            found.Add(second, call, "判斷", comparison);
+        }
+
+        private static void AddDeath(ResourceReferences found, string name, bool negated)
+        {
+            if (!IsVariableName(name)) return;
+            found.Add(DeathPrefix + name, "Dead", "判斷", "檢查「" + name + "」的死亡紀錄" +
+                (negated ? "，對結果取否定" : ""), direct: false);
+        }
+
+        private static void AddIncrementOnce(ResourceReferences found, string call, Variable guard, Variable target, string operand)
+        {
+            if (!IsVariableName(guard.Name) || !IsVariableName(target.Name)) return;
+            string condition = "當 " + guard.Label + " = 0 時，";
+            if (guard.IsGlobal)
+                found.Add(guard.Name, call, "寫入", condition + "增減 " + target.Label + " 並將本值設為 1");
+            if (target.IsGlobal)
+            {
+                int? amount = IntegerValue(operand);
+                found.Add(target.Name, call, "增減", condition + Delta(operand, amount), amount);
+            }
+        }
+
+        private static void AddOperation(ResourceReferences found, string call, string name, string operand, bool negated,
+            string second = "",string third = "")
+        {
+            int? value = IntegerValue(operand);
+            string argument = String.IsNullOrEmpty(operand) ? "未辨識的參數" : operand;
+            switch (call)
+            {
+                case "Global": case "GlobalGT": case "GlobalLT":
+                    found.Add(name, call, "判斷", "判斷本值 " + Comparison(call, negated) + " " + argument, value);
+                    break;
+                case "SetGlobal":
+                    found.Add(name, call, "寫入", "將本值設為 " + argument, value);
+                    break;
+                case "IncrementGlobal":
+                    found.Add(name, call, "增減", Delta(operand, value), value);
+                    break;
+                case "SetGlobalTimer": case "RealSetGlobalTimer":
+                    string clock = call == "SetGlobalTimer" ? "遊戲時間" : "實際時間";
+                    found.Add(name, call, "計時", "設定" + clock + "計時器，時間參數 " + argument, value);
+                    break;
+                case "GlobalTimerExpired": case "RealGlobalTimerExpired":
+                    found.Add(name, call, "計時", "檢查計時器已到期" + (negated ? "，對結果取否定" : ""));
+                    break;
+                case "GlobalTimerNotExpired": case "RealGlobalTimerNotExpired":
+                    found.Add(name, call, "計時", "檢查計時器尚未到期" + (negated ? "，對結果取否定" : ""));
+                    break;
+                case "GlobalTimerExact": case "RealGlobalTimerExact":
+                    found.Add(name, call, "計時", "檢查計時器的到期時點" + (negated ? "，對結果取否定" : ""));
+                    break;
+                case "SetGlobalTimerRandom":
+                    found.Add(name, call, "計時", "設定隨機長度的計時器" +
+                        (second.Length == 0 ? "" : "，時間參數 " + argument + " 至 " + second));
+                    break;
+                case "SetGlobalRandom": case "SetGlobalRandomPlus":
+                    int? plus = IntegerValue(third);
+                    string dice = second.Length == 0 ? "" : " " + argument + "d" + second;
+                    if (plus.HasValue && plus.Value != 0)
+                        dice += (plus.Value > 0 ? "+" : "") + plus.Value.ToString(CultureInfo.InvariantCulture);
+                    found.Add(name, call, "寫入", "隨機擲骰" + dice + "，將結果寫入本值");
+                    break;
+                case "TakeObjectGoldGlobal":
+                    found.Add(name, call, "寫入", "寫入目標實際被取走的金幣數量");
+                    break;
+                default:
+                    found.Add(name, call, "其他", "讀取當前值作為指令參數");
+                    break;
+            }
+        }
+
+        private static string Comparison(string call, bool negated)
+        {
+            if (call.EndsWith("GT", StringComparison.Ordinal)) return negated ? "≤" : ">";
+            if (call.EndsWith("LT", StringComparison.Ordinal)) return negated ? "≥" : "<";
+            return negated ? "≠" : "=";
+        }
+
+        private static int? IntegerValue(string value)
+        {
+            int number;
+            return Int32.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number) ? (int?)number : null;
+        }
+
+        private static string Delta(string operand, int? value)
+        {
+            if (value.HasValue)
+            {
+                long amount = value.Value;
+                return (amount < 0 ? "將本值減少 " : "將本值增加 ") + Math.Abs(amount).ToString(CultureInfo.InvariantCulture);
+            }
+            return "調整本值，增量參數 " + (String.IsNullOrEmpty(operand) ? "未辨識" : operand);
+        }
+
+        private static bool IsVariableName(string name)
+        {
+            return !String.IsNullOrWhiteSpace(name) && !name.Any(Char.IsControl);
+        }
+
+        private static Variable PackedVariable(string value)
+        {
+            return value.Length > Global.Length ? new Variable(value.Substring(Global.Length), value.Substring(0, Global.Length)) : default(Variable);
+        }
+
+        private struct Variable
+        {
+            internal readonly string Name, Scope;
+            internal Variable(string name, string scope) { Name = name; Scope = scope; }
+            internal bool IsGlobal { get { return String.Equals(Scope, Global, StringComparison.OrdinalIgnoreCase); } }
+            internal string Label { get { return Scope + " " + Name; } }
+        }
+
+        private sealed class ResourceReferences
+        {
+            private readonly string source;
+            internal readonly HashSet<string> DirectNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            internal readonly Dictionary<string, Dictionary<string, WorldReference>> Entries =
+                new Dictionary<string, Dictionary<string, WorldReference>>(StringComparer.OrdinalIgnoreCase);
+
+            internal ResourceReferences(string source) { this.source = source; }
+
+            internal void Add(string name, string call, string kind, string description, int? value = null, bool direct = true)
+            {
+                if (!IsVariableName(name)) return;
+                if (direct) DirectNames.Add(name);
+                Dictionary<string, WorldReference> entries;
+                if (!Entries.TryGetValue(name, out entries))
+                {
+                    entries = new Dictionary<string, WorldReference>(StringComparer.OrdinalIgnoreCase);
+                    Entries.Add(name, entries);
+                }
+                string expression = description + "（" + call + "）";
+                if (!entries.ContainsKey(expression)) entries.Add(expression, new WorldReference(source, kind, expression, value));
+            }
+        }
+
+        private void Fail(string source)
+        {
+            failureCount++;
+            if (failures.Count < 3 && !failures.Contains(source)) failures.Add(source);
+        }
+
+        private static bool IsReadError(Exception ex)
+        {
+            return ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
+                ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException;
+        }
+
+        private static BinaryReader Open(string path)
+        {
+            return new BinaryReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read), ScriptEncoding);
+        }
+
+        private static string CheckedPath(string root, string relative)
+        {
+            string[] parts = relative.Split(new[] { '\\', '/' });
+            string path = root;
+            foreach (string part in parts)
+            {
+                if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) || part.EndsWith(" ", StringComparison.Ordinal) ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new InvalidDataException();
+                path = Path.Combine(path, part);
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+            }
+            return path;
+        }
+
+        private static string ReadText(BinaryReader reader, int size)
+        {
+            byte[] bytes = reader.ReadBytes(size);
+            if (bytes.Length != size) throw new EndOfStreamException();
+            return ScriptEncoding.GetString(bytes);
+        }
+
+        private static string ReadIdentifier(BinaryReader reader, int size)
+        {
+            string text = ReadText(reader, size);
+            int end = text.IndexOf('\0');
+            return (end < 0 ? text : text.Substring(0, end)).TrimEnd(' ');
+        }
+
+        private static void RequireHeader(BinaryReader reader, string expected)
+        {
+            if (ReadText(reader, 8) != expected) throw new InvalidDataException();
+        }
+
+        private static void CheckRange(long length, long offset, long size)
+        {
+            if (offset < 0 || size < 0 || offset > length - size) throw new InvalidDataException();
+        }
+
+        private static uint ResourceKey(ushort type, uint locator) { return ((uint)type << 16) | (locator & IndexMask); }
+        private struct KeyEntry { internal string Name; internal uint Locator; }
+        private struct ArchiveEntry { internal uint Offset, Size; }
+    }
+}

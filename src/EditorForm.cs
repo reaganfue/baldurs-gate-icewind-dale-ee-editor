@@ -26,6 +26,7 @@ namespace ThreeRealms
         private readonly InventoryView inventory = new InventoryView();
         private readonly ItemsView items = new ItemsView();
         private readonly BonusView bonuses = new BonusView();
+        private readonly WorldStateView world;
         private readonly Label levelInfo = ValueLabel("ClassLevels");
         private readonly Dictionary<string, NumericUpDown> numbers = new Dictionary<string, NumericUpDown>();
         private readonly Timer monitor = new Timer { Interval = 3000 };
@@ -37,7 +38,8 @@ namespace ThreeRealms
         private SaveSession session;
         private ResourceCatalog catalog;
         private int scanTicket, catalogTicket, ticks;
-        private bool binding, dirty, conflict, scanning, loadingCatalog, closing;
+        private bool binding, actorChanges, conflict, scanning, loadingCatalog, closing;
+        private bool dirty { get { return actorChanges || (session != null && session.Game.Globals.HasChanges); } }
         private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
 
         internal EditorForm()
@@ -53,6 +55,13 @@ namespace ThreeRealms
             BackColor = ReferenceUi.Paper;
             ForeColor = ReferenceUi.Ink;
             KeyPreview = true;
+            world = new WorldStateView(prefs);
+            world.Changed += delegate {
+                EnableState();
+                if (!conflict) SetNote(session != null && session.Game.Globals.HasChanges
+                    ? "已更新變數草稿。按上方「儲存存檔」後，回遊戲重新讀取。"
+                    : "變數已回復原值。" + (actorChanges ? "其他分頁仍有修改。" : ""));
+            };
             MakeLayout();
             inventory.BindActorSelector(actors); bonuses.BindActorSelector(actors);
             games.DisplayMember = "Title";
@@ -309,7 +318,7 @@ namespace ThreeRealms
         }
         private void ClearSession()
         {
-            session=null;openPath="";dirty=false;conflict=false;
+            session=null;openPath="";actorChanges=false;conflict=false;
             BindActors(-1); sourcePath.Text="";EnableState();
         }
         private void BindActors(int index)
@@ -354,6 +363,7 @@ namespace ThreeRealms
                 BindCharacterDetails(a);
                 inventory.SetContext(session==null ? null : session.Game,a,catalog);
                 bonuses.SetContext(a);
+                world.SetContext(game, session, catalog);
                 actorTitle.Text=a==null ? "" : actors.Text;
                 items.SetRecipient(actorTitle.Text,a);
                 if(a==null)levelInfo.Text="";
@@ -381,7 +391,7 @@ namespace ThreeRealms
             }
             catch(Exception ex){SetNote(ex.GetBaseException().Message);ShowActor();}
         }
-        private void MarkDirty() { dirty=true;EnableState(); }
+        private void MarkDirty() { actorChanges=true;EnableState(); }
         private void EnableState()
         {
             write.Enabled=dirty && !conflict && session!=null;
@@ -454,7 +464,7 @@ namespace ThreeRealms
                         "另存本機新槽",MessageBoxButtons.OKCancel,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
                 }
                 string target;string backup=session.Commit(game,backupRoot,dest,out target);
-                dirty=false;conflict=false;
+                actorChanges=false;conflict=false;
                 if(backup==null){EnableState();SetNote("數值與原檔相同，沒有需要寫入的變更。");return;}
                 prefs.Selected[game.Id]=target;openPath=target;
                 if(dest.Length>0 && !roots.Contains(dest,Paths))roots.Insert(0,dest);

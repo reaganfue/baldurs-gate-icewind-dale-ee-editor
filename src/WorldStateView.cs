@@ -1,0 +1,546 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace ThreeRealms
+{
+    internal sealed class WorldStateView : UserControl
+    {
+        readonly Preferences preferences;
+        readonly TabControl pages = new TabControl { Name = "WorldPages", Dock = DockStyle.Fill, Padding = new Point(14,5) };
+        readonly TabPage legacyPage = new TabPage("跨代繼承") { BackColor = Color.White };
+        readonly InheritanceView legacy = new InheritanceView();
+        readonly TabPage storyPage = new TabPage("劇情與人物") { BackColor = Color.White },
+            npcPage = new TabPage("NPC 死亡紀錄") { BackColor = Color.White };
+        readonly StoryView stories = new StoryView(false), npcs = new StoryView(true);
+        StoryRule[] rules = new StoryRule[0];
+        string inspected;
+        readonly TextBox search = new TextBox { Name = "GlobalSearch", AccessibleName = "搜尋名稱或代碼", Dock = DockStyle.Fill };
+        readonly ListBox groups = new ListBox { Name = "GlobalGroups", Dock = DockStyle.Fill,
+            AccessibleName = "變數分類", IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
+        readonly DataGridView grid = BagLayout.Grid("全域變數",new[] { "名稱", "變數代碼", "原值", "草稿", "對照" },
+            new[] { 29, 42, 15, 15, 15 });
+        readonly Button add = ReferenceUi.Button("新增變數…","AddGlobal",true),
+            compare = ReferenceUi.Button("比較存檔…","CompareGlobals"), clear = ReferenceUi.Button("結束比較","ClearCompare"),
+            scan = ReferenceUi.Button("載入腳本索引","ScanGlobals"), edit = ReferenceUi.Button("修改數值…","EditGlobal",true),
+            undo = ReferenceUi.Button("復原","UndoGlobal"), remove = ReferenceUi.Button("刪除","RemoveGlobal"),
+            star = ReferenceUi.Button("收藏","StarGlobal"), refs = ReferenceUi.Button("查看引用","GlobalSources");
+        readonly Label summary = ReferenceUi.Caption(""), title = ReferenceUi.Caption(""), values = ReferenceUi.Caption("");
+        readonly Button guided = ReferenceUi.Button("看選項","GuidedGlobal");
+        readonly TextBox code = new TextBox { ReadOnly = true, Name = "GlobalName", AccessibleName = "變數代碼", Dock = DockStyle.Fill },
+            detail = new TextBox { ReadOnly = true, Name = "GlobalInfo", AccessibleName = "用途與限制", Multiline = true,
+                Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None };
+        readonly List<WorldEntry> rows = new List<WorldEntry>(), visible = new List<WorldEntry>();
+        readonly List<string> filters = new List<string>();
+        GameProfile profile;
+        SaveSession target;
+        SaveData comparison;
+        string otherSlot, filter = WorldEntry.All;
+        ResourceCatalog catalog;
+        WorldReferences index;
+        bool refreshing, scanning;
+        int scanTicket;
+        internal event EventHandler Changed;
+
+        internal WorldStateView(Preferences preferences)
+        {
+            this.preferences = preferences;
+            legacy.Preferences = preferences;
+            Name = "WorldState";
+            var globals = new TabPage("變數與事件") { BackColor = Color.White, Padding = new Padding(6) };
+            globals.Controls.Add(BuildList());
+            legacyPage.Controls.Add(legacy);
+            pages.TabPages.Add(globals);
+            pages.TabPages.Add(legacyPage);
+            storyPage.Controls.Add(stories);
+            npcPage.Controls.Add(npcs);
+            pages.TabPages.Add(storyPage);
+            pages.TabPages.Add(npcPage);
+            foreach (var view in new[] { stories,npcs })
+            {
+                view.Changed += AfterChange;
+                view.Inspect += ShowRaw;
+                view.Sources += delegate { LoadIndex(true); };
+                view.Related += ShowRelated;
+            }
+            Controls.Add(pages);
+            grid.Name = "GlobalList";
+            grid.VirtualMode = true;
+            grid.CellValueNeeded += DisplayValue;
+            grid.CellFormatting += delegate(object sender, DataGridViewCellFormattingEventArgs e) {
+                if (e.RowIndex >= 0 && e.RowIndex < visible.Count && e.ColumnIndex == 3 && visible[e.RowIndex].Changed)
+                {
+                    e.CellStyle.BackColor = ReferenceUi.Gold;
+                    e.CellStyle.ForeColor = ReferenceUi.Ink;
+                }
+            };
+            grid.CurrentCellChanged += delegate { if (!refreshing) ShowEntry(); };
+            grid.CellDoubleClick += delegate(object sender, DataGridViewCellEventArgs e) {
+                if (e.RowIndex >= 0 && edit.Enabled) Edit(Current);
+            };
+            groups.SelectedIndexChanged += delegate {
+                if (refreshing || groups.SelectedIndex < 0) return;
+                filter = filters[groups.SelectedIndex];
+                Filter(null);
+            };
+            search.TextChanged += delegate { if (!refreshing) Filter(search.Text.Trim()); };
+            edit.Click += delegate { Edit(Current); };
+            guided.Click += delegate {
+                if (Current == null || target == null) return;
+                string name = Current.Name;
+                if (name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase))
+                {
+                    pages.SelectedTab = npcPage;
+                    npcs.OpenRule(name);
+                }
+                else
+                {
+                    pages.SelectedTab = storyPage;
+                    stories.OpenRule(name);
+                }
+            };
+            add.Click += delegate { Edit(null); };
+            undo.Click += delegate {
+                if (Current == null || !Current.Changed) return;
+                string name = Current.Name;
+                target.Game.Globals.Revert(name);
+                AfterChange(name);
+            };
+            remove.Click += delegate { Delete(); };
+            star.Click += delegate {
+                if (Current == null) return;
+                string name = Current.Name;
+                if (!Favorites.Add(name)) Favorites.Remove(name);
+                Rebuild(name);
+            };
+            scan.Click += delegate { LoadIndex(false); };
+            refs.Click += delegate { LoadIndex(true); };
+            compare.Click += delegate { Compare(); };
+            clear.Click += delegate { SetComparison(null); };
+            legacy.Changed += delegate { AfterChange(null); };
+            legacy.InspectVariable += ShowRaw;
+            pages.SelectedIndexChanged += delegate { if (pages.SelectedTab == legacyPage) RefreshLegacy(); };
+            VisibleChanged += delegate { if (Visible) RefreshLegacy(); };
+            SetContext(null,null,null);
+        }
+
+        void ShowRelated(StoryRule rule)
+        {
+            var before = target;
+            if (before == null) return;
+            using (var dialog = new RelatedDialog(Font,rule,rules,before.Game.Globals))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK || before != target) return;
+                string selected = dialog.SelectedName;
+                if (rules.Any(r => String.Equals(r.Key,selected,StringComparison.OrdinalIgnoreCase)))
+                {
+                    pages.SelectedTab = storyPage;
+                    stories.OpenRule(selected);
+                }
+                else if (npcs.HasRule(selected))
+                {
+                    pages.SelectedTab = npcPage;
+                    npcs.OpenRule(selected);
+                }
+                else ShowRaw(selected);
+            }
+        }
+
+        void ShowRaw(string name)
+        {
+            if (target == null) return;
+            ResetSearch();
+            inspected = name;
+            pages.SelectedIndex = 0;
+            refreshing = true;
+            search.Text = name;
+            refreshing = false;
+            Rebuild(name);
+        }
+
+        static TableLayoutPanel Columns(params int[] widths)
+        {
+            var layout = ReferenceUi.Table(widths.Length);
+            foreach (int width in widths)
+                layout.ColumnStyles.Add(width == 0 ? new ColumnStyle(SizeType.Percent,100) : new ColumnStyle(SizeType.Absolute,width));
+            return layout;
+        }
+        Control BuildList()
+        {
+            var list = Columns(0);
+            list.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
+            list.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            list.RowStyles.Add(new RowStyle(SizeType.Absolute,27));
+            var bar = Columns(105,0,128,112,97,111);
+            var tools = new Control[] { ReferenceUi.Caption("名稱或代碼"), search, scan, compare, clear, add };
+            for (int i = 0; i < tools.Length; i++) bar.Controls.Add(tools[i],i,0);
+            var area = Columns(148,0,260);
+            area.Controls.Add(groups,0,0);
+            area.Controls.Add(grid,1,0);
+            var info = Columns(0);
+            info.Margin = new Padding(5,3,3,3);
+            info.BackColor = ReferenceUi.Paper;
+            info.Padding = new Padding(8,3,8,5);
+            foreach (int height in new[] { 31, 31, 27, 0, 36, 36 })
+                info.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,height));
+            title.BackColor = ReferenceUi.Plum;
+            title.ForeColor = Color.White;
+            title.Padding = new Padding(5,0,0,0);
+            title.AutoEllipsis = true;
+            code.BackColor = Color.White;
+            detail.BackColor = ReferenceUi.Paper;
+            detail.ForeColor = ReferenceUi.Muted;
+            var heading = Columns(0,74);
+            heading.Controls.Add(title,0,0);
+            heading.Controls.Add(guided,1,0);
+            info.Controls.Add(heading,0,0);
+            info.Controls.Add(code,0,1);
+            info.Controls.Add(values,0,2);
+            info.Controls.Add(detail,0,3);
+            var primary = Columns(0,82);
+            primary.Controls.Add(edit,0,0);
+            primary.Controls.Add(star,1,0);
+            var more = Columns(0,68,68);
+            more.Controls.Add(refs,0,0);
+            more.Controls.Add(undo,1,0);
+            more.Controls.Add(remove,2,0);
+            info.Controls.Add(primary,0,4);
+            info.Controls.Add(more,0,5);
+            area.Controls.Add(info,2,0);
+            summary.Name = "GlobalSummary";
+            summary.ForeColor = ReferenceUi.Muted;
+            summary.AutoEllipsis = true;
+            list.Controls.Add(bar,0,0);
+            list.Controls.Add(area,0,1);
+            list.Controls.Add(summary,0,2);
+            return list;
+        }
+
+        internal void SetContext(GameProfile game, SaveSession session, ResourceCatalog resources)
+        {
+            bool newSlot = session != target || profile != game;
+            if (newSlot || resources != catalog)
+            {
+                scanTicket++;
+                scanning = false;
+            }
+            if (profile != game || resources != catalog)
+            {
+                index = null;
+            }
+            profile = game;
+            catalog = resources;
+            target = session;
+            if (newSlot)
+            {
+                inspected = null;
+                rules = StoryCatalog.Story(game == null ? null : game.Id).ToArray();
+                comparison = null;
+                otherSlot = null;
+                ResetSearch();
+            }
+            bool bg = game != null && (game.Id == "BGEE" || game.Id == "BG2EE");
+            foreach (var page in new[] { legacyPage,storyPage,npcPage })
+            {
+                if (game != null && !bg) pages.TabPages.Remove(page);
+                else if (!pages.TabPages.Contains(page)) pages.TabPages.Add(page);
+            }
+            foreach (var view in new[] { stories,npcs })
+                view.SetContext(bg ? game.Id : null,bg && target != null ? target.Game : null,catalog,rules);
+            RefreshLegacy();
+            Rebuild(null);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                foreach (var page in new[] { legacyPage,storyPage,npcPage })
+                    if (!page.IsDisposed && page.Parent == null) page.Dispose();
+            base.Dispose(disposing);
+        }
+        void RefreshLegacy()
+        {
+            legacy.SetContext(profile == null ? null : profile.Id, target == null ? null : target.Game,
+                target == null ? null : target.Target);
+        }
+        SortedSet<string> Favorites { get { return preferences.FavoriteVariables(profile.Id); } }
+        WorldEntry Current { get {
+            int n = grid.CurrentCell == null ? -1 : grid.CurrentCell.RowIndex;
+            return n < 0 || n >= visible.Count ? null : visible[n];
+        } }
+        void ResetSearch()
+        {
+            refreshing = true;
+            search.Clear();
+            filter = WorldEntry.All;
+            refreshing = false;
+        }
+        void Rebuild(string select)
+        {
+            if (select == null && Current != null) select = Current.Name;
+            rows.Clear();
+            if (target != null)
+            {
+                bool bg = profile.Id == "BGEE" || profile.Id == "BG2EE";
+                var local = target.Game.Globals;
+                var other = comparison == null ? null : comparison.Globals;
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in local.Entries)
+                {
+                    names.Add(item.Name);
+                    rows.Add(new WorldEntry(item.Name,item,other == null ? null : other.Find(item.Name),bg,catalog));
+                }
+                if (other != null)
+                    foreach (var item in other.Entries)
+                        if (local.Find(item.Name) == null)
+                        {
+                            names.Add(item.Name);
+                            rows.Add(new WorldEntry(item.Name,null,item,bg,catalog));
+                        }
+                var suggested = new List<string>(Favorites);
+                if (inspected != null) suggested.Add(inspected);
+                if (bg)
+                {
+                    suggested.AddRange(rules.Select(rule => rule.Key));
+                    suggested.AddRange(WorldEntry.LegacyNames);
+                    suggested.Add("SPRITE_IS_DEADDRIZZT");
+                    if (profile.Id == "BG2EE") suggested.AddRange(ImportItem.Rules.Select(rule => rule.Variable));
+                }
+                if (index != null) suggested.AddRange(index.Names);
+                foreach (string name in suggested)
+                    if (names.Add(name)) rows.Add(new WorldEntry(name,null,null,bg,catalog));
+                if (rules.Length > 0)
+                {
+                    var byKey = rules.ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
+                    foreach (var row in rows)
+                    {
+                        StoryRule rule;
+                        if (!byKey.TryGetValue(row.Name,out rule)) continue;
+                        row.Caption = rule.Title;
+                        row.Detail = rule.Description + "\r\n依據　" + rule.Sources;
+                        row.Category = rule.Category;
+                    }
+                }
+                rows.Sort((a,b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
+            }
+            compare.Enabled = search.Enabled = target != null;
+            add.Enabled = target != null && target.Game.Globals.InsertError == null;
+            clear.Enabled = comparison != null;
+            grid.Columns[4].Visible = comparison != null;
+            scan.Enabled = target != null && catalog != null && !scanning;
+            stories.SourceStatus(scan.Enabled,scanning,index);
+            npcs.SourceStatus(scan.Enabled,scanning,index);
+            scan.Text = scanning ? "查詢中…" : index == null ? "載入腳本索引" : "重掃腳本索引";
+            Filter(select);
+        }
+
+        bool InGroup(WorldEntry row, string group)
+        {
+            if (group == WorldEntry.All) return true;
+            if (group == WorldEntry.Starred) return Favorites.Contains(row.Name);
+            if (group == WorldEntry.Pending) return row.Changed;
+            if (group == WorldEntry.Differences) return comparison != null && row.Differs;
+            return row.Category == group || (row.CrossGame && group == "跨代相關");
+        }
+        void Filter(string select)
+        {
+            if (select == null && Current != null) select = Current.Name;
+            refreshing = true;
+            try
+            {
+                string query = StoryCatalog.Query(search.Text);
+                var results = rows.Where(row => row.Matches(query)).ToList();
+                filters.Clear();
+                groups.BeginUpdate();
+                groups.Items.Clear();
+                foreach (string category in WorldEntry.Categories)
+                {
+                    if (category == WorldEntry.Differences && comparison == null) continue;
+                    int count = results.Count(row => InGroup(row,category) && Included(row,category,query));
+                    filters.Add(category);
+                    groups.Items.Add(category + "  " + count);
+                }
+                if (!filters.Contains(filter)) filter = WorldEntry.All;
+                groups.SelectedIndex = filters.IndexOf(filter);
+                groups.EndUpdate();
+                grid.RowCount = 0;
+                visible.Clear();
+                visible.AddRange(results.Where(row => InGroup(row,filter) && Included(row,filter,query)));
+                grid.RowCount = visible.Count;
+                if (visible.Count > 0)
+                {
+                    int at = visible.FindIndex(row => String.Equals(row.Name,select,StringComparison.OrdinalIgnoreCase));
+                    if (at < 0 && query.Length > 0)
+                        at = visible.FindIndex(row => row.Local != null);
+                    grid.CurrentCell = grid.Rows[Math.Max(at,0)].Cells[0];
+                }
+                summary.Text = target == null ? "請先選擇存檔。" :
+                    "顯示 " + visible.Count + " 筆　待儲存 " + rows.Count(r => r.Changed) + " 筆　" +
+                    (comparison != null ? "唯讀對照快照　" + otherSlot :
+                     index != null ? "已載入腳本索引。搜尋可查看尚未記錄的變數。" :
+                     catalog == null ? "載入遊戲圖鑑後可查看腳本與對話引用。" : "搜尋可查看已知但尚未記錄的變數。");
+            }
+            finally { refreshing = false; }
+            ShowEntry();
+        }
+        static bool Included(WorldEntry row,string group,string query)
+        {
+            return row.Local != null || row.Compared != null || query.Length > 0 ||
+                group == WorldEntry.Starred || group == "跨代相關";
+        }
+        void DisplayValue(object sender, DataGridViewCellValueEventArgs e)
+        {
+            if (profile == null || e.RowIndex < 0 || e.RowIndex >= visible.Count) return;
+            var row = visible[e.RowIndex];
+            switch (e.ColumnIndex)
+            {
+                case 0: e.Value = (Favorites.Contains(row.Name) ? "★ " : "") + row.Caption; break;
+                case 1: e.Value = row.Name; break;
+                case 2: e.Value = row.OriginalText; break;
+                case 3: e.Value = row.ValueText; break;
+                case 4: e.Value = row.ComparisonText; break;
+            }
+        }
+        void ShowEntry()
+        {
+            var row = Current;
+            string reason = row == null ? null : row.Local != null ? row.Local.ReadOnlyReason :
+                target.Game.Globals.InsertError ?? GlobalVariables.NameError(row.Name) ??
+                (row.Compared == null ? null : row.Compared.ReadOnlyReason);
+            bool writable = row != null && String.IsNullOrEmpty(reason);
+            guided.Enabled = row != null && pages.TabPages.Contains(storyPage) &&
+                (rules.Any(r=>String.Equals(r.Key,row.Name,StringComparison.OrdinalIgnoreCase)) || npcs.HasRule(row.Name));
+            title.Text = row == null ? "變數說明" : row.Caption;
+            code.Text = row == null ? "" : row.Name;
+            values.Text = row == null ? "" : row.OriginalText + "  →  " + row.ValueText;
+            detail.Text = row == null ? (target == null ? "請先選擇存檔。" :
+                target.Game.Globals.InsertError ?? "這個分類沒有符合的紀錄。請更換分類或搜尋條件。") :
+                (comparison != null && !row.Comparable ? "無法可靠比較此筆。\r\n" : "") +
+                (reason == null ? "" : reason + "\r\n") +
+                (row.Compared == null || row.Compared.ReadOnlyReason == null ? "" : "對照檔：" + row.Compared.ReadOnlyReason + "\r\n") +
+                (row.Value == null && !row.Changed ? "目前槽未記錄此值，與 0 分開顯示。\r\n" : "") + row.Detail;
+            edit.Enabled = writable;
+            edit.Text = row != null && row.Value == null ? "指定數值…" : "修改數值…";
+            remove.Enabled = writable && row.Value.HasValue;
+            undo.Enabled = writable && row.Changed;
+            star.Enabled = row != null && reason == null;
+            star.Text = row != null && Favorites.Contains(row.Name) ? "取消收藏" : "收藏";
+            refs.Enabled = row != null && !scanning && catalog != null;
+        }
+        void AfterChange(string name)
+        {
+            stories.RefreshDraft(name);
+            npcs.RefreshDraft(name);
+            Rebuild(name);
+            if (pages.SelectedTab != legacyPage) RefreshLegacy();
+            if (Changed != null) Changed(this,EventArgs.Empty);
+        }
+
+        void Delete()
+        {
+            var before = target;
+            var row = Current;
+            if (row == null || MessageBox.Show(this,"要從這份草稿移除 " + row.Name +
+                " 嗎？刪除與設為 0 不同，儲存前可復原原有紀錄。","刪除變數",MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2) != DialogResult.Yes || before != target) return;
+            target.Game.Globals.Remove(row.Name);
+            AfterChange(row.Name);
+        }
+
+        void Edit(WorldEntry row)
+        {
+            var before = target;
+            if (before == null) return;
+            using (var dialog = new VariableDialog(row,Font))
+            {
+                dialog.ApplyValue = delegate(string name,int value) {
+                    if (before != target) throw new InvalidOperationException("目前存檔已切換，請取消後重新選擇。");
+                    if (row == null && target.Game.Globals.Find(name) != null)
+                        throw new InvalidOperationException("已有同名變數，請從清單修改或復原。");
+                    target.Game.Globals.Set(name,value);
+                };
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (row == null) ResetSearch();
+                AfterChange(dialog.VariableName);
+            }
+        }
+
+        void Compare()
+        {
+            var before = target;
+            using (var picker = new ReadOnlySlotDialog(profile,preferences,target.Target,"比較存檔",Font))
+            {
+                if (picker.ShowDialog(this) != DialogResult.OK || target != before) return;
+                try { SetComparison(picker.SelectedPath); }
+                catch (Exception ex) { MessageBox.Show(this,ex.Message,"無法比較存檔",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+            }
+        }
+        internal void SetComparison(string path)
+        {
+            if (path != null && profile.IsKnownOtherRoot(path))
+                throw new InvalidDataException("請選擇同一款遊戲的存檔。一代轉二代請用「跨代繼承」。");
+            var other = path == null ? null : new SaveSession(path);
+            comparison = other == null ? null : other.Game;
+            otherSlot = other == null ? null : Path.GetFileName(other.Cloud ? other.Target : Path.GetDirectoryName(other.Target));
+            ResetSearch();
+            if (other != null) filter = WorldEntry.Differences;
+            Rebuild(null);
+        }
+
+        string FocusedVariable()
+        {
+            if (pages.SelectedTab == npcPage) return npcs.SelectedKey;
+            if (pages.SelectedTab == storyPage) return stories.SelectedKey;
+            return Current == null ? null : Current.Name;
+        }
+        async void LoadIndex(bool showSources)
+        {
+            string selected = FocusedVariable();
+            var page = pages.SelectedTab;
+            var before = target;
+            var resources = catalog;
+            if (scanning || resources == null || (showSources && selected == null)) return;
+            if (index == null || !showSources)
+            {
+                int ticket = ++scanTicket;
+                scanning = true;
+                index = null;
+                scan.Enabled = refs.Enabled = false;
+                stories.SourceStatus(false,true,index);
+                npcs.SourceStatus(false,true,index);
+                scan.Text = "查詢中…";
+                string error = null;
+                try
+                {
+                    var result = await Task.Run(() => WorldReferences.Load(resources.Root,resources.Language));
+                    if (IsDisposed || ticket != scanTicket || resources != catalog) return;
+                    if (result.Readable) index = result;
+                    else error = result.Warning;
+                }
+                catch (Exception ex) { error = ex.Message; }
+                if (IsDisposed || ticket != scanTicket || resources != catalog) return;
+                scanning = false;
+                Rebuild(null);
+                if (error != null)
+                {
+                    if (Visible && target == before && pages.SelectedTab == page && (!showSources || FocusedVariable()==selected))
+                        MessageBox.Show(this,error,"無法讀取腳本索引",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+            if (!Visible || target != before || pages.SelectedTab != page) return;
+            if (!showSources)
+            {
+                if (index.Incomplete) MessageBox.Show(this,index.Warning,"部分資源無法讀取");
+                return;
+            }
+            if (FocusedVariable() != selected) return;
+            using (var dialog = new ReferenceDialog(Font,index,selected,target.Game.Globals.Find(selected)))
+                dialog.ShowDialog(this);
+        }
+    }
+}

@@ -1,0 +1,197 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+using System.Xml.Linq;
+
+// Run with the built editor, BGEE Prologue slot 27 GAM and BGEE installation path.
+// The child process has a private application directory, preferences and backup root.
+internal static class WorldBuildChecks
+{
+    static void Need(bool ok,string message) { if (!ok) throw new InvalidDataException(message); }
+
+    static T Get<T>(Control parent,string name) where T : Control
+    {
+        return parent.Controls.Find(name,true).OfType<T>().Single();
+    }
+
+    static void WaitFor(Func<bool> ready,string what)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!ready())
+        {
+            if (clock.Elapsed.TotalSeconds > 40) throw new TimeoutException(what);
+            Application.DoEvents();
+            Thread.Sleep(20);
+        }
+    }
+
+    static void Verify(string root)
+    {
+        Need(root == AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'),"Mismatched test folder");
+        string slot = Path.Combine(root,"save","000000027-Test","BALDUR.GAM");
+        var original = File.ReadAllBytes(slot);
+        string settings = Path.Combine(root,"使用設定.xml");
+        var assembly = Assembly.LoadFrom(Path.Combine(root,"Editor.exe"));
+        var type = assembly.GetType("ThreeRealms.EditorForm",true);
+        for (int pass = 0; pass < 3; pass++)
+        using (var editor = (Form)Activator.CreateInstance(type,true))
+        {
+            editor.ShowInTaskbar = false;
+            editor.StartPosition = FormStartPosition.Manual;
+            editor.Location = new Point(-6000,-6000);
+            editor.Show();
+            var tabs = Get<TabControl>(editor,"Pages");
+            tabs.SelectedIndex = 5;
+            var scan = Get<Button>(editor,"ScanGlobals");
+            WaitFor(() => scan.Enabled, "Catalog or slot not loaded");
+            var current = type.GetField("session",BindingFlags.Instance | BindingFlags.NonPublic);
+            Func<bool> isolated = () => {
+                object session = current.GetValue(editor);
+                return session != null && String.Equals(slot,(string)session.GetType().GetProperty("Target",
+                    BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session,null),StringComparison.OrdinalIgnoreCase);
+            };
+            Need(isolated(),"Refusing to edit a slot outside the sandbox");
+            var search = Get<TextBox>(editor,"GlobalSearch");
+            var save = Get<Button>(editor,"Save");
+            if (pass == 0)
+            {
+                scan.PerformClick();
+                WaitFor(() => scan.Enabled && scan.Text != "查詢中…","Reference index not ready");
+                Need(scan.Text.Contains("重掃"),"Index failed to load, button " + scan.Text +
+                    " visible=" + scan.Visible + " page=" + tabs.SelectedIndex + " title=" + tabs.SelectedTab.Text +
+                    " summary=" + Get<Label>(editor,"GlobalSummary").Text);
+                search.Text = "DREAM";
+                Need(Get<TextBox>(editor,"GlobalName").Text == "DREAM","Exact search chose " +
+                    Get<TextBox>(editor,"GlobalName").Text + " instead of DREAM");
+                Get<Button>(editor,"StarGlobal").PerformClick();
+                Need(!save.Enabled,"Favorite caused a pending save");
+                using (var timer = new System.Windows.Forms.Timer { Interval = 100 })
+                {
+                    timer.Tick += delegate {
+                        timer.Stop();
+                        Form modal = Application.OpenForms.Cast<Form>().Single(f => f.Name == "VariableDialog");
+                        Get<TextBox>(modal,"VariableValue").Text = "0";
+                        Get<Button>(modal,"ApplyVariable").PerformClick();
+                    };
+                    timer.Start();
+                    Get<Button>(editor,"EditGlobal").PerformClick();
+                }
+                Need(save.Enabled && isolated(),"Incorrect save target");
+                save.PerformClick();
+                Need(!save.Enabled && isolated(),"Editor did not reload the isolated slot");
+                string backup = Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",SearchOption.AllDirectories).Single();
+                Need(File.ReadAllBytes(backup).SequenceEqual(original),"Original bytes missing from backup");
+                var expected = (byte[])original.Clone();
+                int start = BitConverter.ToInt32(original,0x38);
+                int row = Enumerable.Range(0,BitConverter.ToInt32(original,0x3c))
+                    .Select(i => start+i*84).Single(at => System.Text.Encoding.ASCII.GetString(original,at,32).TrimEnd('\0')=="DREAM");
+                Array.Clear(expected,row+0x28,4);
+                Need(File.ReadAllBytes(slot).SequenceEqual(expected),"Unexpected changes outside DREAM");
+            }
+            else
+            {
+                Get<ListBox>(editor,"GlobalGroups").SelectedIndex = 1;
+                var grid = Get<DataGridView>(editor,"GlobalList");
+                Need(grid.RowCount == 1 && (string)grid[1,0].Value=="DREAM" && (string)grid[2,0].Value=="0" &&
+                    (string)grid[3,0].Value=="0" && !save.Enabled,"Second startup did not restore favorites and committed value");
+                var world = Get<TabControl>(editor,"WorldPages");
+                Need(world.TabPages.Count==4,"Built editor is missing story and NPC pages");
+                if (pass == 1)
+                {
+                    var prior = File.ReadAllBytes(slot);
+                    world.SelectedIndex = 2;
+                    Get<TextBox>(editor,"StorySearch").Text = "DRIZZTGNOLLS";
+                    var choices = Get<ComboBox>(editor,"StoryChoice");
+                    choices.SelectedItem = choices.Items.Cast<object>().Single(c=>c.ToString().StartsWith("12 "));
+                    Need(!save.Enabled,"Preview dirtied the slot");
+                    Get<Button>(editor,"StoryApply").PerformClick();
+                    world.SelectedIndex = 3;
+                    Get<TextBox>(editor,"NpcSearch").Text = "崔斯特";
+                    Get<ComboBox>(editor,"NpcChoice").SelectedIndex = 2;
+                    Get<Button>(editor,"NpcApply").PerformClick();
+                    world.SelectedIndex = 0;
+                    Get<ListBox>(editor,"GlobalGroups").SelectedIndex = 2;
+                    Need(isolated() && grid.RowCount==2 && save.Enabled,"Wrong pending batch");
+                    save.PerformClick();
+                    Need(isolated() && !save.Enabled && Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",
+                        SearchOption.AllDirectories).Any(path=>File.ReadAllBytes(path).SequenceEqual(prior)),"Bad second backup");
+                }
+                else
+                {
+                    world.SelectedIndex = 2;
+                    Get<TextBox>(editor,"StorySearch").Text = "DRIZZTGNOLLS";
+                    Need((string)Get<DataGridView>(editor,"StoryList").CurrentRow.Cells[2].Value=="12","Story choice not persisted");
+                    world.SelectedIndex = 3;
+                    Get<TextBox>(editor,"NpcSearch").Text = "崔斯特";
+                    Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="1" && !save.Enabled,"Death count not persisted");
+                }
+            }
+            editor.Close();
+            Application.DoEvents();
+            Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
+                .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
+        }
+        Console.WriteLine("PASS built editor, discovery, index, edit, Save button, two backups, restarts, favorite, guided story and NPC count");
+    }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Length == 1 && args[0] == "--isolated")
+        {
+            string sandbox = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            Need(sandbox.StartsWith(Path.Combine(Path.GetTempPath(),"ThreeRealms-Build-"), StringComparison.OrdinalIgnoreCase),
+                "Tests may only run under a dedicated temporary folder");
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Control.CheckForIllegalCrossThreadCalls = true;
+            int result = 1;
+            using (var run = new System.Windows.Forms.Timer { Interval = 20 })
+            {
+                run.Tick += delegate {
+                    run.Stop();
+                    try { Verify(sandbox); result = 0; }
+                    catch (Exception error) { Console.Error.WriteLine(error); }
+                    finally { Application.ExitThread(); }
+                };
+                run.Start();
+                Application.Run();
+            }
+            return result;
+        }
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"ThreeRealms-Build-"+Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            string file = Path.Combine(Directory.CreateDirectory(Path.Combine(root,"save","000000027-Test")).FullName,"BALDUR.GAM");
+            foreach (var source in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(args[1]))))
+                File.Copy(source,Path.Combine(Path.GetDirectoryName(file),Path.GetFileName(source)));
+            new XElement("settings",new XAttribute("game","BGEE"),new XElement("profile",new XAttribute("id","BGEE"),
+                new XAttribute("folder",Path.Combine(root,"save")),new XAttribute("slot",file),new XAttribute("language","zh_CN"),
+                new XAttribute("install",args[2]))).Save(Path.Combine(root,"使用設定.xml"));
+            File.Copy(args[0],Path.Combine(root,"Editor.exe"));
+            string harness = Path.Combine(root,"WorldBuildChecks.exe");
+            File.Copy(Assembly.GetExecutingAssembly().Location,harness);
+            using (var child = Process.Start(new ProcessStartInfo(harness,"--isolated") { UseShellExecute = false,
+                WorkingDirectory = root, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true,
+                RedirectStandardError = true, RedirectStandardOutput = true }))
+            {
+                if (!child.WaitForExit(90000))
+                {
+                    child.Kill();
+                    child.WaitForExit();
+                    throw new TimeoutException("Sandbox editor smoke test timed out");
+                }
+                Console.Write(child.StandardOutput.ReadToEnd());
+                Console.Error.Write(child.StandardError.ReadToEnd());
+                return child.ExitCode;
+            }
+        }
+        catch (Exception e) { Console.Error.WriteLine(e); return 1; }
+        finally { Directory.Delete(root,true); }
+    }
+}
