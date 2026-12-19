@@ -10,6 +10,7 @@ namespace ThreeRealms
         readonly QuestFlow flow;
         readonly QuestFlow[] charts;
         readonly WorldReferences index;
+        readonly ResourceCatalog catalog;
         readonly GlobalVariables local,other;
         readonly Func<string,WorldEntry> lookup;
         readonly Func<string,StoryRule> rule;
@@ -25,11 +26,12 @@ namespace ThreeRealms
         int At {get {return rows.CurrentRow==null || rows.CurrentRow.Tag==null ? -1 : (int)rows.CurrentRow.Tag;}}
 
         internal QuestGuideDialog(Font font,QuestFlow[] charts,QuestFlow flow,QuestStep step,WorldReferences index,string slot,string comparison,
-            GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,Func<bool> current)
+            GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,ResourceCatalog catalog,Func<bool> current)
         {
             this.flow=flow;
             this.charts=charts;
             this.index=index;
+            this.catalog=catalog;
             this.local=local;
             this.other=other;
             this.lookup=lookup;
@@ -205,11 +207,14 @@ namespace ThreeRealms
                 return p.Origin(i)+"　"+condition.Name+"　"+condition.Instruction.Expression+
                     "\r\n草稿　"+result.DraftText+"　｜　已存　"+result.SavedText+"　｜　對照　"+result.OtherText;
             }).ToArray();
-            string note=!p.Exact ? "候選位置，不能反推進度" : lines.Length==0 ? "未解析到前置，請另查場景或對話" :
+            string note=!p.Exact ? "候選位置，不能反推進度" : lines.Length==0 ? "未解析到變數前置，仍須核對遊戲內條件" :
                 !p.Simple ? "只核對單項，整段仍待確認" : "逐項核對此段前置";
+            var route=p.Route;
+            string speech=route==null ? "" : "\r\n\r\n角色台詞　"+DialogueDialog.Words(catalog,route.ActorText)+
+                (route.HasReply ? "\r\n\r\n玩家答覆　"+DialogueDialog.Words(catalog,route.ReplyText) : "");
             gates.Text=note+"　"+p.Hint+"\r\n"+String.Join("\r\n",lines)+
                 "\r\n\r\n後續動作（不當作前置）\r\n"+(p.Actions.Length==0 ? "未解析到變數動作" :
-                String.Join("\r\n",p.Actions.Select(a=>a.Name+"　"+a.Instruction.Expression)));
+                String.Join("\r\n",p.Actions.Select(a=>a.Name+"　"+a.Instruction.Expression)))+speech;
         }
     }
 }

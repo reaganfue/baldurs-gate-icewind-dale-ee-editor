@@ -263,13 +263,25 @@ namespace ThreeRealms
                     var query=Get<TextBox>(dialog,"DiscoverySearch");
                     var detail=Get<TextBox>(dialog,"DiscoveryDetail");
                     Need(Get<Label>(dialog,"DiscoveryScope").Text.Contains("索引不完整") && detail.ReadOnly,"Missing partial warning");
+                    var source=Get<ComboBox>(dialog,"DiscoverySource");
+                    Select(source,"目前僅見生物檔");
+                    Need(list.Items.Count>0 && detail.Text.Contains("目前僅見生物檔") &&
+                        detail.Text.Contains("可能遺漏"),"Partial scan overstated CRE-only evidence");
                     kind.SelectedIndex=1;
+                    Need(list.Items.Count==0 && detail.Text=="","CRE-only leaked into story list");
+                    source.SelectedIndex=0;
                     var known=StoryCatalog.Story("BG2EE").Select(r=>r.Key);
                     int expected=index.Names.Where(n=>!n.StartsWith("SPRITE_IS_DEAD",StringComparison.OrdinalIgnoreCase))
                         .Except(known,StringComparer.OrdinalIgnoreCase).Count();
                     Need(expected>0 && expected==list.Items.Count,"Wrong story count "+expected+" vs "+list.Items.Count);
                     var recorded=Get<CheckBox>(dialog,"DiscoveryRecorded");
                     recorded.Checked=true;
+                    Select(source,"有對話引用");
+                    Need(list.Items.Count==index.Names.Where(n=>!n.StartsWith("SPRITE_IS_DEAD",StringComparison.OrdinalIgnoreCase))
+                        .Except(known,StringComparer.OrdinalIgnoreCase).Count(n=>session.Game.Globals.Find(n)!=null &&
+                            index.Sources(n).Any(file=>file.EndsWith(".DLG",StringComparison.OrdinalIgnoreCase))),
+                        "Progress and dialogue filters did not intersect");
+                    source.SelectedIndex=0;
                     Need(list.Items.Count==index.Names.Where(n=>!n.StartsWith("SPRITE_IS_DEAD",StringComparison.OrdinalIgnoreCase))
                         .Except(known,StringComparer.OrdinalIgnoreCase).Count(n=>session.Game.Globals.Find(n)!=null),
                         "Wrong progress filter");
@@ -518,6 +530,29 @@ namespace ThreeRealms
                         .Any(p=>p.Available),"Ambiguous dialogue source would be writable");
                 }
                 finally { ambiguous.Remove("DRIZZT.DLG"); }
+                var bank=QuestFlow.For(game).Single(f=>f.Steps.Any(s=>s.Key=="BD_TO_THE_BANK"));
+                Func<BranchPlan[]> bankPlans=()=>BranchPlan.For(bank,index,clean.Globals,k=>rules.ContainsKey(k)?rules[k]:null);
+                var offered=bankPlans().Where(p=>p.Available).ToArray();
+                Need(offered.Length==1 && offered[0].Title=="回報帳目已更新" && offered[0].Evidence.Contains("回應 14") &&
+                    offered[0].Fields.Length==2 && offered[0].Fields.All(c=>c.After==1) &&
+                    offered[0].Fields.Any(c=>c.Name=="BD_TO_THE_BANK") && offered[0].Fields.Any(c=>c.Name=="BD_TEERA_DEPOSITED"),
+                    "Expected only Teera reply 14 and its two gates");
+                Need(ambiguous.Add("BDTEERA.DLG"),"Unexpected duplicate Teera dialogue");
+                try { Need(bankPlans().All(p=>!p.Available),"Ambiguous Teera source"); }
+                finally { ambiguous.Remove("BDTEERA.DLG"); }
+                foreach(int value in new[]{2,3,-1,88})
+                {
+                    clean.Globals.Set("BD_TO_THE_BANK",value);
+                    Need(bankPlans().All(p=>!p.Available),"Reopened completed or unknown report "+value);
+                    var stored=SaveData.Parse(clean.Bytes);
+                    stored.Globals.Set("BD_TO_THE_BANK",1);
+                    Need(BranchPlan.For(bank,index,stored.Globals,k=>rules.ContainsKey(k)?rules[k]:null)
+                        .All(p=>!p.Available),"Ignored saved report "+value);
+                    clean.Globals.Revert("BD_TO_THE_BANK");
+                }
+                clean.Globals.Set("BD_TEERA_DEPOSITED",99);
+                Need(bankPlans().All(p=>!p.Available),"Replaced unrecognized deposit");
+                clean.Globals.Revert("BD_TEERA_DEPOSITED");
             }
             else
             {
@@ -621,6 +656,32 @@ namespace ThreeRealms
             Get<Button>(host,"StoryRevertBatch").PerformClick();
             Need(draft.SequenceEqual(first.Game.Bytes),"BG1 undo lost original draft");
             VerifyPlans(world,first,"BGEE");
+            const string bank="BD_TO_THE_BANK",deposit="BD_TEERA_DEPOSITED",theft="BD_ZELMA_PICKPOCKETED";
+            vars.Set(theft,1);
+            var withTheft=(byte[])first.Game.Bytes.Clone();
+            Plan(host,bank,"回報帳目已更新",plan=>{
+                var rows=Get<DataGridView>(plan,"PlanRows");
+                var confirm=Get<CheckBox>(plan,"PlanConfirm");
+                Need(rows.RowCount==2 && Cell(rows,bank,4)=="1" && Cell(rows,deposit,4)=="1" &&
+                    Get<Label>(plan,"PlanSource").Text.Contains("回應 14") && confirm.Enabled,"Wrong Teera preview");
+                confirm.Checked=true;
+                foreach(string title in new[]{"回報遇竊後已補繳","回報失竊而未存入"})
+                {
+                    Select(Get<ComboBox>(plan,"PlanGoal"),title);
+                    Need(rows.RowCount==0 && !confirm.Enabled && !confirm.Checked &&
+                        !Get<Button>(plan,"PlanApply").Enabled,"Ambiguous choice offered edits "+title);
+                }
+                Get<Button>(plan,"PlanClose").PerformClick();
+            });
+            Need(withTheft.SequenceEqual(first.Game.Bytes),"Cancelled report modified the draft");
+            Plan(host,bank,"回報帳目已更新",Confirm);
+            Need(vars.Find(bank).Value==1 && vars.Find(deposit).Value==1 && vars.Find(theft).Value==1 &&
+                vars.Find("UNRELATED").Value==91 && saved.SequenceEqual(File.ReadAllBytes(bg)),"Applied reply outcome or lost draft");
+            Get<Button>(host,"StoryRevertBatch").PerformClick();
+            Need(withTheft.SequenceEqual(first.Game.Bytes),"Undo did not restore draft with theft");
+            vars.Revert(theft);
+            Need(draft.SequenceEqual(first.Game.Bytes),"Teera preview changed other fields");
+            Console.WriteLine("PASS Teera reply 14 exact preview, blocked alternatives, cancel, apply and undo");
             Get<TextBox>(host,"StorySearch").Text="WYVERNP";
             InModal(host,"StoryFlow","QuestFlowDialog",map=>{
                 Get<TextBox>(map,"FlowSearch").Text="把翼龍頭交給凱達斯";

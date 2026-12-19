@@ -12,6 +12,7 @@ namespace ThreeRealms
         internal readonly bool Person;
         internal readonly string Id, Title, Key;
         internal readonly string[] Files;
+        internal readonly bool HasDialogue, HasScript, CreatureOnly;
         readonly string search;
 
         DiscoveryCandidate(string id,bool person,ResourceCatalog catalog,WorldReferences index)
@@ -23,6 +24,9 @@ namespace ThreeRealms
             Files=person ? catalog.CreatureFiles[Id].Concat(index.Details(Key).Select(r=>r.Source))
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s=>s,StringComparer.OrdinalIgnoreCase).ToArray()
                 : index.Sources(Key);
+            HasDialogue=Files.Any(f=>f.EndsWith(".DLG",StringComparison.OrdinalIgnoreCase));
+            HasScript=Files.Any(f=>f.EndsWith(".BCS",StringComparison.OrdinalIgnoreCase));
+            CreatureOnly=Person && Files.Length>0 && Files.All(f=>f.EndsWith(".CRE",StringComparison.OrdinalIgnoreCase));
             search=Key+"\n"+Title+"\n"+String.Join("\n",Files);
         }
         internal bool Matches(string text)
@@ -55,6 +59,7 @@ namespace ThreeRealms
         readonly GlobalVariables globals;
         readonly TextBox query=new TextBox { Name="DiscoverySearch",AccessibleName="搜尋代號、名稱或來源",Dock=DockStyle.Fill };
         readonly ComboBox kind=new ComboBox { Name="DiscoveryKind",AccessibleName="線索類別",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill };
+        readonly ComboBox source=new ComboBox { Name="DiscoverySource",AccessibleName="來源證據",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill };
         readonly CheckBox recorded=new CheckBox { Text="只看進度有紀錄",Name="DiscoveryRecorded",Dock=DockStyle.Fill };
         readonly ListBox list=new ListBox { Name="DiscoveryList",AccessibleName="候選線索",Dock=DockStyle.Fill,
             IntegralHeight=false,HorizontalScrollbar=true };
@@ -91,16 +96,19 @@ namespace ThreeRealms
             heading.ForeColor=Color.White;
             layout.Controls.Add(heading,0,0);
             layout.SetColumnSpan(heading,2);
-            var bar=ReferenceUi.Table(4);
+            var bar=ReferenceUi.Table(5);
             bar.Padding=new Padding(0,3,0,0);
-            foreach(int w in new[]{138,153,0,155})
+            foreach(int w in new[]{123,169,142,0,155})
                 bar.ColumnStyles.Add(w==0 ? new ColumnStyle(SizeType.Percent,100) : new ColumnStyle(SizeType.Absolute,w));
             kind.Items.AddRange(new object[]{"全部線索","劇情變數","人物代號"});
             kind.SelectedIndex=0;
+            source.Items.AddRange(new object[]{"全部來源","有對話引用","有腳本引用","目前僅見生物檔"});
+            source.SelectedIndex=0;
             bar.Controls.Add(kind,0,0);
-            bar.Controls.Add(ReferenceUi.Caption("代號、名稱或來源"),1,0);
-            bar.Controls.Add(query,2,0);
-            bar.Controls.Add(recorded,3,0);
+            bar.Controls.Add(source,1,0);
+            bar.Controls.Add(ReferenceUi.Caption("代號、名稱或來源"),2,0);
+            bar.Controls.Add(query,3,0);
+            bar.Controls.Add(recorded,4,0);
             layout.Controls.Add(bar,0,1);
             layout.SetColumnSpan(bar,2);
             layout.Controls.Add(list,0,2);
@@ -126,6 +134,7 @@ namespace ThreeRealms
             Controls.Add(layout);
             list.SelectedIndexChanged+=delegate { if(!updating) Describe(); };
             kind.SelectedIndexChanged+=delegate { Filter(); };
+            source.SelectedIndexChanged+=delegate { Filter(); };
             query.TextChanged+=delegate { Filter(); };
             recorded.CheckedChanged+=delegate { Filter(); };
             Filter();
@@ -135,8 +144,10 @@ namespace ThreeRealms
         {
             string term=StoryCatalog.Traditional(query.Text.Trim());
             int group=kind.SelectedIndex;
+            int origin=source.SelectedIndex;
             var selected=list.SelectedItem;
             var matches=all.Where(x=>(group==0 || x.Person==(group==2)) && x.Matches(term) &&
+                (origin==0 || (origin==1 && x.HasDialogue) || (origin==2 && x.HasScript) || (origin==3 && x.CreatureOnly)) &&
                 (!recorded.Checked || globals.Find(x.Key)!=null)).ToArray();
             updating=true;
             list.BeginUpdate();
@@ -158,6 +169,13 @@ namespace ThreeRealms
             if(hit==null) { detail.Clear(); return; }
             var text=new StringBuilder();
             text.AppendLine(hit.ToString());
+            var evidence=new List<string>();
+            if(hit.HasDialogue) evidence.Add("有對話引用（.DLG）");
+            if(hit.HasScript) evidence.Add("有腳本引用（.BCS）");
+            if(hit.CreatureOnly) evidence.Add("目前僅見生物檔（.CRE）");
+            text.AppendLine("本次掃描  ·  "+String.Join("、",evidence));
+            if(index.Incomplete || catalog.Warnings.Count>0)
+                text.AppendLine("部分資源未能讀取，可能遺漏其他來源。");
             var row=globals.Find(hit.Key);
             text.AppendLine("進度  ·  "+hit.Key+"  ｜  "+(row==null ? "未記錄" :
                 row.ReadOnlyReason!=null ? "無法判讀："+row.ReadOnlyReason :

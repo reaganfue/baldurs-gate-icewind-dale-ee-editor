@@ -15,11 +15,66 @@ namespace ThreeRealms
         {
             var stories=StoryCatalog.Story(game).ToArray();
             var flows=QuestFlow.For(game);
+            bool first=game=="BGEE";
+            string job=first ? "HELPARKION" : "JERMIENJOB";
+            string[] events=first ? new[]{"BD_ARKION_QUEST",job} : new[]{job};
+            var conflicts=first ? new[]{"ELDOTHFIGHT","DORN_SHARTEEL_FIGHT"} : new[]{"EDWINMINSCFIGHT"};
+            var guides=events.Concat(conflicts).ToArray();
+            Need(conflicts.All(key=>stories.Any(s=>s.Key==key && s.GuideOnly && s.Category=="同伴與關係")) &&
+                !stories.Any(s=>(first ? s.Key=="EDWINMINSCFIGHT" : s.Key=="ELDOTHFIGHT" || s.Key=="DORN_SHARTEEL_FIGHT")),
+                "Missing read-only conflict or wrong game "+game);
+            var route=flows.SingleOrDefault(f=>f.Steps.Any(s=>s.Key==job));
+            Need(route!=null && route.Steps.Select(s=>s.Key).Distinct().SequenceEqual(events) &&
+                route.Steps.Select(s=>s.Value.Value).SequenceEqual(first ? new[]{1,0,1} : new[]{1,2,0}) &&
+                route.Steps.Select(s=>s.Parent).SequenceEqual(first ? new[]{0,1,2} : new[]{0,1,1}) &&
+                route.Steps.All(s=>s.Source==(first ? "ARKION.DLG" : "JUGJER01.DLG")),"Missing guide for "+job);
+            Need(!stories.Any(r=>r.Key=="BD_CUTSCENE_BREAKABLE" || r.Key=="ACH_GRANDMASTER" ||
+                (first ? r.Key=="JERMIENJOB" : r.Key=="HELPARKION" || r.Key=="BD_ARKION_QUEST")),"Unverified or wrong game");
+            var draft=new GlobalVariables(new byte[0],0,0);
+            foreach(var rule in stories)
+            {
+                var entry=new WorldEntry(rule.Key,null,null,true,null);
+                if(guides.Contains(rule.Key))
+                {
+                    var other=new GlobalVariables(new byte[0],0,0);
+                    other.Set(rule.Key,1);
+                    var comparison=new ComparisonChange(new WorldEntry(rule.Key,null,other.Find(rule.Key),true,null),rule,draft);
+                    Need(comparison.Group=="其他變數" && comparison.Blocked==null && comparison.After==1,
+                        "Guide changed raw comparison group or permission "+rule.Key);
+                }
+                foreach(var stage in rule.Choices)
+                    Need((new ComparisonChange(entry,rule,draft,stage.Value).Blocked!=null)==guides.Contains(rule.Key),
+                        "Manual stage permission changed for "+rule.Key);
+            }
+            Console.WriteLine("PASS "+job+" guide only, manual stage controls preserved");
             var keys=new HashSet<string>(flows.SelectMany(f=>f.Steps).Select(s=>s.Key));
             var missing=stories.Select(r=>r.Key).Except(keys).ToArray();
             Need(stories.Length>=minimumRules && keys.Count==stories.Length && missing.Length==0,
                 game+" missing "+missing.Length+" conditions: "+String.Join(", ",missing.Take(8)));
             var people=NpcPortrait.For(game);
+            var pairs=first ? new[]{"SHARTEEL ELDOTH ELDOTHFIGHT","DORN SHARTEEL DORN_SHARTEEL_FIGHT",
+                "RASAAD RSGAMAZ GAMAZ_DEFEATED","DORN KRYLL KRYLL_CONV KRYLLDEAD"} :
+                new[]{"MINSC EDWIN EDWINMINSCFIGHT"};
+            foreach(string pair in pairs)
+            {
+                var ids=pair.Split(' ');
+                var link=NpcRelation.For(game).SingleOrDefault(l=>l.Other(ids[0])==ids[1]);
+                Need(link!=null && link.Other(ids[1])==ids[0] && link.Kind==NpcRelation.Conflict &&
+                    link.Keys.SequenceEqual(ids.Skip(2)) && ids.Take(2).All(id=>link.Keys.All(
+                        people.Single(p=>p.Script==id).Keys.Contains)), "Missing shared conflict "+pair);
+            }
+            foreach(var key in conflicts)
+            {
+                var routeSteps=flows.Single(f=>f.Steps.Any(s=>s.Key==key)).Steps;
+                if(key=="DORN_SHARTEEL_FIGHT")
+                    foreach(int value in new[]{3,4})
+                        Need(stories.Single(r=>r.Key==key).Label(value).Contains("死亡") &&
+                            routeSteps.Single(s=>s.Value==value).Note.Contains("死亡"),"Duel implies a guaranteed reply "+value);
+                Need(routeSteps.All(s=>s.Key==key) && routeSteps.Select(s=>s.Source).SequenceEqual(
+                    key=="ELDOTHFIGHT" ? new[]{"BSHART.DLG","ELDOTH.BCS","SHARTEEL.BCS"} :
+                    first ? new[]{"DORN.BCS","SHARTJ.DLG","SHARTJ.DLG","DORNJ.DLG","SHARTJ.DLG","SHARTJ.DLG"} :
+                    new[]{"BMINSC.DLG","EDVSMIN.BCS","MINVSED.BCS"}),"Wrong conflict sources "+key);
+            }
             Need(people.Length>=minimumProfiles && people.All(p=>p.Keys.Length>0 && p.Keys.All(keys.Contains)),
                 "Profile event does not have a route for "+game);
             Need(stories.Where(r=>r.Related.Any(s=>s.StartsWith(StoryCatalog.Death))).All(r=>keys.Contains(r.Key)),
@@ -42,7 +97,7 @@ namespace ThreeRealms
             if(!amn.Any(s=>s.Key=="OHN_BARAD_PLOT" && s.Value==2 && s.Note.Contains("考慮") && !s.Title.Contains("接受")))
                 dialogueErrors.Add("Considering the cats is not acceptance");
             Need(dialogueErrors.Count==0,String.Join(" / ",dialogueErrors));
-            foreach(string key in new[]{"VICONIAKELDORNFIGHT","EDWINKELDORNFIGHT","ANOMENKELDORNFIGHT"})
+            foreach(string key in new[]{"VICONIAKELDORNFIGHT","EDWINKELDORNFIGHT","ANOMENKELDORNFIGHT","EDWINMINSCFIGHT"})
             {
                 var results=amn.Where(s=>s.Key==key && s.Value==2).ToArray();
                 Need(results.Select(s=>s.Source).Distinct().Count()==2 &&

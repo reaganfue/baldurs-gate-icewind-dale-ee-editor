@@ -247,7 +247,8 @@ namespace ThreeRealms
                 new QuestStep(0, "起點", "加麥茲低血量倒地", "GAMAZ_DEFEATED", 1, "RSGAMAZ.BCS", "腳本判定低血量後進入倒地階段，倒地與死亡各有自己的紀錄。"),
                 new QuestStep(0, "分支", "加麥茲指控隊伍並撤離", "RASSAD_GAMAZ", 1, "RSGAMAZ.DLG", "加麥茲的答覆寫 1，供拉薩德的接續腳本辨認。"),
                 new QuestStep(2, "結果", "拉薩德接辦加麥茲的指控", "RASSAD_GAMAZ", 2, "RASAAD.BCS", "拉薩德腳本讀到加麥茲的撤離旗標後改成 2，並設自己的接續旗標。"),
-                new QuestStep(0, "另查", "由拉薩德談山地後續", "GAMAZ_DEFEATED", 2, "RASAADJ.DLG", "拉薩德的回話可寫 2。兩兄弟死亡等條件成立時，地區也可寫同一結算值。")),
+                new QuestStep(0, "另查", "由拉薩德談山地後續", "GAMAZ_DEFEATED", 2, "RASAADJ.DLG", "拉薩德的回話可寫 2。兩兄弟死亡等條件成立時，地區也可寫同一結算值。"),
+                new QuestStep(0, "另查", "地區腳本結算兄弟遭遇", "GAMAZ_DEFEATED", 2, "OH3100.BCS", "這條路徑另查兩兄弟死亡及原值 1。不能從 2 反推兩人死亡。")),
 
             new QuestFlow("拉薩德｜月影、索雷姆與兄弟的私人話題", "本篇的戀愛初次開啟受主角性別與陣營影響，後續也要看拉薩德在隊與個人劇情。",
                 new QuestStep(0, "起點", "等待拉薩德開口談月影", "RASAAD_ROMANCE", 1, "RASAAD.BCS", "拉薩德腳本開啟戀愛話題等待，談話後的答覆會另外決定是否前進。"),

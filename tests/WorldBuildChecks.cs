@@ -258,6 +258,38 @@ internal static class WorldBuildChecks
         Console.WriteLine("PASS built NPC profile for "+key+" with death value "+(deathValue=="未記錄" ? "absent" : deathValue));
     }
 
+    static void CheckSharedRecord(Form editor,string left,string right,string key,string source)
+    {
+        foreach(string actor in new[]{left,right})
+        {
+            InspectModal(editor,"NpcProfile",profile=>{
+                Get<TextBox>(profile,"ProfileSearch").Text=actor;
+                Need(Get<TextBox>(profile,"ProfileId").Text=="SPRITE_IS_DEAD"+actor,"Wrong profile "+actor);
+                var grid=Get<DataGridView>(profile,"ProfileRecords");
+                var row=grid.Rows.Cast<DataGridViewRow>().SingleOrDefault(r=>(string)r.Tag==key);
+                Need(row!=null,"Missing profile record "+actor+" "+key);
+                grid.CurrentCell=row.Cells[0];
+                InspectModal(profile,"ProfileRelations",map=>{
+                    var record=Get<ComboBox>(map,"RelationRecord");
+                    var nodes=Get<ComboBox>(map,"RelationNode");
+                    Need(record.Text.StartsWith(key+"　") && nodes.SelectedIndex==0,"Lost selected event "+actor+" "+key);
+                    nodes.SelectedItem=nodes.Items.Cast<object>().Single(s=>s.ToString().Contains(source));
+                    string selected=nodes.Text;
+                    foreach(string focus in new[]{actor==left ? right : left,actor})
+                    {
+                        Get<Button>(map,"RelationPivot").PerformClick();
+                        Need(Get<ComboBox>(map,"RelationCenter").Text.EndsWith("　"+focus) &&
+                            record.Text.StartsWith(key+"　") && nodes.Text==selected && Get<Button>(map,"RelationFlow").Enabled,
+                            "Pivot lost "+focus+" "+key+" "+source);
+                    }
+                    Get<Button>(map,"RelationClose").PerformClick();
+                });
+                Need(Get<TextBox>(profile,"ProfileKey").Text==key,"Cancel changed profile "+actor);
+            });
+        }
+        Console.WriteLine("PASS both profiles and source after pivot "+key);
+    }
+
     static void VerifyNpcRelations(Form editor,TabControl world,string slot,bool secondGame)
     {
         string npc=secondGame ? "KELDORN" : "KIVAN";
@@ -270,6 +302,14 @@ internal static class WorldBuildChecks
         var save=Get<Button>(editor,"Save");
         bool hadDraft=save.Enabled;
         world.SelectedIndex=3;
+        if(secondGame) CheckSharedRecord(editor,"MINSC","EDWIN","EDWINMINSCFIGHT","MINVSED.BCS");
+        else
+        {
+            CheckSharedRecord(editor,"DORN","KRYLL","KRYLLDEAD","AR5500.BCS");
+            CheckSharedRecord(editor,"RASAAD","RSGAMAZ","GAMAZ_DEFEATED","OH3100.BCS");
+            CheckSharedRecord(editor,"SHARTEEL","ELDOTH","ELDOTHFIGHT","ELDOTH.BCS");
+            CheckSharedRecord(editor,"DORN","SHARTEEL","DORN_SHARTEEL_FIGHT","DORNJ.DLG");
+        }
         Get<TextBox>(editor,"NpcSearch").Text=npc;
         var list=Get<DataGridView>(editor,"NpcList");
         list.CurrentCell=list.Rows.Cast<DataGridViewRow>().Single(row=>(string)row.Cells[1].Value==npc).Cells[0];
@@ -337,19 +377,109 @@ internal static class WorldBuildChecks
         Console.WriteLine("PASS built NPC relation graph for "+key+(secondGame ? " and exact source "+source : " and cancel"));
     }
 
+    static void LoadQuestIndex(Form editor,TabControl world)
+    {
+        world.SelectedIndex=0;
+        var scan=Get<Button>(editor,"ScanGlobals");
+        if(scan.Text.Contains("重掃")) return;
+        scan.PerformClick();
+        WaitFor(()=>scan.Enabled && scan.Text.Contains("重掃"),"No reference index for the quest branch");
+    }
+
+    static void CheckAlternatives(Form editor,bool first)
+    {
+        string key=first ? "BD_PC_HEARD_OF_BELBEN" : "KIDNAP";
+        string label=first ? "問起平台許可" : "蓋倫的女兒被擄";
+        string position=first ? "狀態 5　回應 15" : "狀態 4　回應 7";
+        string[] expected=first ? new[]{"OR(2) 擇一","CheckStatGT(Player1,16,CON)","CheckStatGT(Player1,16,STR)"} :
+            new[]{"Gender(Player1,MALE)","擇一〔!Class(Player1,PALADIN) 或 Kit(Player1,Blackguard)〕"};
+        Get<TextBox>(editor,"StorySearch").Text=key;
+        InspectModal(editor,"StoryFlow",flow=>{
+            Get<Panel>(flow,"FlowChart").Controls.OfType<Button>().Single(b=>b.AccessibleName.Contains(label)).PerformClick();
+            foreach(bool guide in new[]{false,true})
+                InspectModal(flow,guide ? "FlowGuide" : "FlowDiagnosis",dialog=>{
+                    var places=Get<ComboBox>(dialog,guide ? "GuidePlaces" : "DiagnosisLocations");
+                    places.SelectedItem=places.Items.Cast<object>().Single(p=>p.ToString().Contains(position));
+                    var text=Get<TextBox>(dialog,guide ? "GuideGates" : "DiagnosisDetail");
+                    Need(text.ReadOnly && expected.All(text.Text.Contains),"Wrong OR in "+dialog.Name+" for "+key+" "+text.Text);
+                });
+        });
+        Console.WriteLine("PASS built "+key+" "+position+" OR in diagnosis and guide");
+    }
+
+    static void CheckGuideOnly(Form editor,bool first)
+    {
+        string key=first ? "HELPARKION" : "JERMIENJOB";
+        Get<TextBox>(editor,"StorySearch").Text=key;
+        var choices=Get<ComboBox>(editor,"StoryChoice");
+        Need(Get<TextBox>(editor,"StoryKey").Text==key && !choices.Enabled && choices.Items.Count==1 &&
+            !Get<Button>(editor,"StoryRaw").Enabled &&
+            !Get<Button>(editor,"StoryApply").Enabled && !Get<Button>(editor,"StoryUndo").Enabled &&
+            Get<TextBox>(editor,"StoryInfo").Text.Contains("只供查閱"),"Missing read-only story guide "+key);
+        InspectModal(editor,"StoryFlow",flow=>{
+            var chart=Get<Panel>(flow,"FlowChart");
+            chart.Controls.OfType<Button>().Single(b=>b.AccessibleName.Contains(key+(first ? " = 1" : " = 2"))).PerformClick();
+            InspectModal(flow,"FlowGuide",guide=>{
+                var places=Get<ComboBox>(guide,"GuidePlaces");
+                var gates=Get<TextBox>(guide,"GuideGates");
+                Need(gates.ReadOnly && Get<DataGridView>(guide,"GuideRows").ReadOnly,"Writable guide");
+                if(first)
+                {
+                    Need(places.Items.Count==2,"Expected both Arkion handoffs");
+                    places.SelectedItem=places.Items.Cast<object>().Single(p=>p.ToString().Contains("狀態 3　回應 3"));
+                    Need(new[]{"#15015","250","MISC80","MISC79","OR(2)"}.All(gates.Text.Contains),"Missing first handoff");
+                    places.SelectedItem=places.Items.Cast<object>().Single(p=>p.ToString().Contains("狀態 4　回應 4"));
+                    Need(new[]{"#15016","400","NumItemsPartyGT"}.All(gates.Text.Contains) &&
+                        !gates.Text.Contains("#15015") && !gates.Text.Contains("250"),"Stale or missing second handoff");
+                }
+                else
+                {
+                    Need(places.Items.Count==1 && places.Text.Contains("狀態 21　回應 56") &&
+                        new[]{"#33772","拟形怪之血","#33773","是的","MISC6Y","設為 2"}.All(gates.Text.Contains),
+                        "Missing Jermien handoff "+gates.Text);
+                    var rows=Get<DataGridView>(guide,"GuideRows");
+                    rows.CurrentCell=rows[0,0];
+                    places.SelectedItem=places.Items.Cast<object>().Single(p=>p.ToString().Contains("狀態 21　回應 58"));
+                    Need(gates.Text.Contains("#33775") && !gates.Text.Contains("MISC6Y") && !gates.Text.Contains("#33773"),
+                        "The refusal kept the handoff requirement");
+                }
+            });
+        });
+        Need(Get<TextBox>(editor,"StoryKey").Text==key && !Get<Button>(editor,"Save").Enabled,"Guide changed draft");
+        Console.WriteLine("PASS built read-only "+key+" dialogue, switched locations and cancelled");
+    }
+
     static void VerifyNewAdventures(Form editor,TabControl world,string slot,bool first)
     {
         string main=first ? "HELPFIREBEAD" : "AERIETRANSFORM";
         string expansion=first ? "BD_TO_THE_BANK" : "SENDAICUTSCENE1";
         var before=File.ReadAllBytes(slot);
         var companion=File.ReadAllBytes(Path.ChangeExtension(slot,"SAV"));
+        LoadQuestIndex(editor,world);
         world.SelectedIndex=2;
+        CheckGuideOnly(editor,first);
+        CheckAlternatives(editor,first);
         Get<TextBox>(editor,"StorySearch").Text=main;
         InspectModal(editor,"StoryFlow",flow=>{
             Need(flow.Controls.Find("FlowBook",true).OfType<ComboBox>().Count()==1,"Missing campaign selector");
             var book=Get<ComboBox>(flow,"FlowBook");
             var key=Get<TextBox>(flow,"FlowKey");
             Need(key.Text==main && book.SelectedIndex==0,"No selected main route "+main);
+            if(first)
+            {
+                Get<Panel>(flow,"FlowChart").Controls.OfType<Button>().Single(b=>b.AccessibleName.Contains("帶卷軸回見")).PerformClick();
+                InspectModal(flow,"FlowDiagnosis",diagnosis=>{
+                    Need(Get<TextBox>(diagnosis,"DiagnosisDetail").Text.Contains("隊伍持有 SCRL75") &&
+                        Get<DataGridView>(diagnosis,"DiagnosisRows").RowCount==0 &&
+                        Get<TextBox>(diagnosis,"DiagnosisActions").Text.Contains("設為 2"),"Missing separate scroll gate and action");
+                });
+                InspectModal(flow,"FlowGuide",guide=>{
+                    var gates=Get<TextBox>(guide,"GuideGates");
+                    Need(gates.ReadOnly && gates.Text.Contains("隊伍持有 SCRL75") && gates.Text.Contains("後續動作") &&
+                        !gates.Text.Contains("未解析到前置"),"Scroll gate did not reach guide");
+                });
+                Console.WriteLine("PASS built FIREB1 item-only diagnosis and guide, action separate");
+            }
             book.SelectedIndex=1;
             Get<TextBox>(flow,"FlowSearch").Text=expansion;
             Need(key.Text=="" && !Get<Button>(flow,"OpenFlowRecord").Enabled,"Wrong chapter selected");
@@ -359,6 +489,19 @@ internal static class WorldBuildChecks
             string old=title.Text;
             Get<Button>(flow,"FlowNextHit").PerformClick();
             Need(key.Text==expansion && title.Text!=old,"Did not move to next condition");
+            if(first)
+            {
+                InspectModal(flow,"FlowPlan",plan=>{
+                    var choices=Get<ComboBox>(plan,"PlanGoal");
+                    var rows=Get<DataGridView>(plan,"PlanRows");
+                    choices.SelectedItem=choices.Items.Cast<object>().Single(c=>c.ToString().Contains("回報帳目已更新"));
+                    VerifyPlanRows(rows,"BD_TO_THE_BANK","1","BD_TEERA_DEPOSITED","1");
+                    Need(Get<Label>(plan,"PlanSource").Text.Contains("回應 14"),"Missing reply identity");
+                    choices.SelectedItem=choices.Items.Cast<object>().Single(c=>c.ToString().Contains("回報遇竊後已補繳"));
+                    Need(rows.RowCount==0 && !Get<CheckBox>(plan,"PlanConfirm").Enabled,"Ambiguous reply enabled");
+                });
+                Console.WriteLine("PASS built Teera identified reply and read-only alternative");
+            }
             Get<Button>(flow,"FlowPreviousHit").PerformClick();
             Need(title.Text==old,"Previous condition not restored");
             Get<Button>(flow,"OpenFlowRecord").PerformClick();
@@ -499,16 +642,7 @@ internal static class WorldBuildChecks
         Need(!save.Enabled,"Expected a clean slot before opening the quest flow");
         bool diagnose=key=="DRIZZTGNOLLS" || key=="YOSHIMOSUMMONED";
         bool preview=key=="DRIZZTGNOLLS" || key=="BD_SOD_IMPORT_11";
-        if(diagnose || preview)
-        {
-            world.SelectedIndex=0;
-            var scan=Get<Button>(editor,"ScanGlobals");
-            if(!scan.Text.Contains("重掃"))
-            {
-                scan.PerformClick();
-                WaitFor(()=>scan.Enabled && scan.Text.Contains("重掃"),"No reference index for the quest branch");
-            }
-        }
+        if(diagnose || preview) LoadQuestIndex(editor,world);
         world.SelectedIndex=2;
         string anchor=key=="DRIZZTGNOLLS" ? "HELPDRIZZT" : key;
         Get<TextBox>(editor,"StorySearch").Text=anchor;
@@ -1116,6 +1250,16 @@ internal static class WorldBuildChecks
             var detail=Get<TextBox>(dialog,"DiscoveryDetail");
             Need(kind.SelectedIndex==0 && list.Items.Count>0 && detail.ReadOnly && detail.Multiline,
                 "Discovery did not open with all candidates and read-only details");
+            var source=Get<ComboBox>(dialog,"DiscoverySource");
+            int beforeFilter=list.Items.Count;
+            foreach(string label in new[]{"有對話引用","有腳本引用","目前僅見生物檔"})
+            {
+                source.SelectedItem=label;
+                Need(list.Items.Count>0 && list.Items.Count<beforeFilter && detail.Text.Contains(label),
+                    "Built source filter failed for "+label);
+            }
+            source.SelectedItem="全部來源";
+            Need(list.Items.Count==beforeFilter,"Clearing sources lost candidates");
 
             Action<int,string> verifySource=(category,extension)=>{
                 filter.Clear();
@@ -1255,6 +1399,9 @@ internal static class WorldBuildChecks
                 }
                 InspectModal(editor,"ViewDrizztDetails",window=>{
                     var list=Get<DataGridView>(window,"DrizztDetailsList");
+                    var evidence=Get<TextBox>(window,"DrizztEvidence");
+                    Need(evidence.ReadOnly && evidence.Text.Contains("C6DRIZZ1.DLG") && evidence.Text.Contains("低於 12") &&
+                        evidence.Text.Contains("復仇"),"Missing Drizzt special encounter in built editor");
                     foreach (var key in encounter)
                         Need(list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==key)
                             .Cells[3].Value.ToString().StartsWith("1"),"Missing reopened "+key);

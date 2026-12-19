@@ -157,7 +157,7 @@ namespace ThreeRealms
                 if(rows.RowCount>0) rows.CurrentCell=rows[0,firstMismatch>=0 ? firstMismatch : Math.Max(0,firstUnknown)];
             }
             finally {binding=false;}
-            string result=place.Conditions.Length==0 ? "無可判讀的前置，整段無法判定" :
+            string result=place.Conditions.Length==0 ? "無可判讀的變數前置，整段無法判定" :
                 place.Derived ? "由同一回應的前值與增量推算" :
                 !place.Exact ? "參照值未命中，僅列同變數候選" :
                 !place.Simple ? "只核對單項，整段仍待確認" :

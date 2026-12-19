@@ -215,6 +215,40 @@ internal static class InheritanceChecks
             (string)g.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Tag == k).Cells[c].Value;
         inspect((f,g) => Need(g.ReadOnly && g.RowCount == 20 && val(g,"SW1H15",1) == "未選一代來源" &&
             val(g,"NEERA_ROMANCE",4) == "待刪除", "Missing source should keep target drafts"));
+        var deathPath = Path.Combine(Directory.CreateDirectory(Path.Combine(folder,"death")).FullName,"BALDUR.GAM");
+        File.WriteAllBytes(deathPath,death);
+        var evidence = Control<Label>(view,"InheritanceItems");
+        var confirm = Control<CheckBox>(view,"ConfirmInheritanceSource");
+        foreach (string selected in new[]{path,deathPath,path})
+        {
+            bool hasItem = selected == path;
+            Source(view,selected);
+            Need(!confirm.Checked && evidence.Text.Contains("待確認") && !evidence.Text.Contains("SW1H15") &&
+                Control<Label>(view,"SourceNEERA_ROMANCE").Text == "未能核對","Unconfirmed source exposed on main page");
+            confirm.Checked = true;
+            Need(evidence.Text.Contains(hasItem ? "SW1H15）持有" : "SW1H15）未發現") &&
+                evidence.Text.Contains(hasItem ? "死亡計數　未記錄" : "死亡計數　1"),"Stale equipment or death on main page");
+            InspectDrizzt(view,(f,g) => {
+                Need(Control<TextBox>(f,"DrizztFirstSlot").Text == selected &&
+                    Cell(g,"SW1H15",2) == (hasItem ? "持有" : "未發現") &&
+                    Cell(g,"SPRITE_IS_DEADDRIZZT",2) == (hasItem ? "未記錄" : "1") &&
+                    Cell(g,"BG1DRIZZTITEM",3).Contains("草稿 1"),"Drizzt details mixed sources");
+                var note = Control<TextBox>(f,"DrizztEvidence");
+                Need(note.ReadOnly && note.Text.Contains("復仇") && note.Text.Contains("C6DRIZZ1.DLG") &&
+                    note.Text.Contains("Drizzt Do'Urden") && note.Text.Contains("精靈") && note.Text.Contains("低於 12") &&
+                    note.Text.Contains("58") && note.Text.Contains("敵對"),"Missing separate namesake conditions");
+            });
+            if (!hasItem)
+            {
+                confirm.Checked = false;
+                Need(!evidence.Text.Contains("SW1H15") && !evidence.Text.Contains("死亡計數　1"),"Revoked source still shown");
+                confirm.Checked = true;
+            }
+        }
+        Need(target.Bytes.SequenceEqual(draft) && File.ReadAllBytes(path).SequenceEqual(first) &&
+            File.ReadAllBytes(deathPath).SequenceEqual(death) && File.ReadAllBytes(dest).SequenceEqual(saved),
+            "A-B-A changed files or draft");
+        Console.WriteLine("PASS Drizzt separate item/death sources A-B-A, confirmation, special encounter and unchanged draft");
         Source(view,path);
         inspect((f,g) => Need(val(g,"SW1H15",1) == "未能核對" && val(g,"NEERA_ROMANCE",1) == "未能核對",
             "Unconfirmed source was disclosed"));
@@ -280,6 +314,9 @@ internal static class InheritanceChecks
         overwritten[0x18] ^= 1;
         File.WriteAllBytes(dest,overwritten);
         File.SetLastWriteTimeUtc(dest,stamp);
+        InspectDrizzt(view,(f,g) => Need(Control<TextBox>(f,"DrizztSecondSlot").Text.Contains("目標已變更") &&
+            !Control<Button>(f,"EditDrizztRecords").Enabled && Cell(g,"BG1DRIZZTITEM",3).Contains("草稿 1"),
+            "Changed target still presented as current in details"));
         inspect((f,g) => {
             Need(val(g,"NEERA_ROMANCE",4) == "待刪除" && val(g,"BD_HAVE_SOD",4) == "0" &&
                 val(g,"NEERA_ROMANCE",5).Contains("目標已變更"),"Changed target still forecasts a write");
@@ -298,6 +335,9 @@ internal static class InheritanceChecks
         File.SetLastWriteTimeUtc(path,time);
         inspect((f,g) => Need(val(g,"SW1H15",1) == "未能核對" && val(g,"NEERA_ROMANCE",4) == "待刪除",
             "Stale source still used in overview"));
+        Need(evidence.Text.Contains("重新選擇") && !evidence.Text.Contains("SW1H15") &&
+            !Control<Button>(view,"ApplyInheritance").Enabled && Control<CheckBox>(view,"InheritNEERA_ROMANCE").Checked &&
+            Control<Label>(view,"SourceNEERA_ROMANCE").Text == "未能核對","Stale source retained on main page");
         Source(view,path);
         Control<CheckBox>(view,"ConfirmInheritanceSource").Checked = true;
         inspect((f,g) => Need(val(g,"SW1H15",1) == "未發現" && val(g,"SPRITE_IS_DEADDRIZZT",1) == "1",
@@ -532,6 +572,8 @@ internal static class InheritanceChecks
                 Cell(table, "SW1H15", 2) == "未能核對" && Cell(table, "CHAN06", 3) == "持有",
                 "The dialog must reject a stale source even if its length and timestamp match.");
         });
+        Need(Control<Label>(view,"InheritanceItems").Text.Contains("重新選擇") &&
+            !Control<Label>(view,"InheritanceItems").Text.Contains("SW1H15"),"Stale source retained after details");
         Need(second.Bytes.SequenceEqual(before) && File.ReadAllBytes(firstPath).SequenceEqual(editedSource),
             "Stale-source checks must preserve the existing draft and the updated source.");
 
@@ -557,6 +599,22 @@ internal static class InheritanceChecks
                 Control<Label>(dialog, "DrizztRewriteWarning").Visible, "A saved zero and a held item must warn, without conflating the missing death record.");
         });
         Need(!zero.Globals.HasChanges, "A warning must not resolve the zero automatically.");
+        Directory.CreateDirectory(Path.GetDirectoryName(secondPath));
+        File.WriteAllBytes(secondPath, zero.Bytes);
+        var loaded = new SaveSession(secondPath);
+        ((InheritanceView)view).TargetSession = loaded;
+        Context(view,"BG2EE",loaded.Game,secondPath);
+        var noItem = Fixture(new string[0],0,"BG1DRIZZTITEM",0);
+        File.WriteAllBytes(secondPath,noItem);
+        Control<ComboBox>(view,"DrizztChoice").SelectedIndex = 2;
+        Control<Button>(view,"SetDrizzt").PerformClick();
+        Need(!loaded.Game.Globals.HasChanges && Control<Label>(view,"InheritanceStatus").Text.Contains("目標已變更"),
+            "Manual reunion command accepted a stale target");
+        InspectDrizzt(view,(f,g) => Need(!Control<Label>(f,"DrizztRewriteWarning").Visible &&
+            !Control<Button>(f,"EditDrizztRecords").Enabled && Control<TextBox>(f,"DrizztSecondSlot").Text.Contains("目標已變更"),
+            "Stale slot still asserts that the party currently holds an item"));
+        Need(noItem.SequenceEqual(File.ReadAllBytes(secondPath)),"Stale snapshot replaced updated target");
+        ((InheritanceView)view).TargetSession = null;
     }
 
     static string Cell(DataGridView table, string key, int column)

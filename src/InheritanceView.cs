@@ -122,7 +122,11 @@ namespace ThreeRealms
 
             browse.Click += delegate { BrowseSource(); };
             clear.Click += delegate { ResetSource(); RefreshView(); };
-            confirm.CheckedChanged += delegate { SelectionChanged(); };
+            confirm.CheckedChanged += delegate {
+                if (refreshing) return;
+                CheckSource();
+                SelectionChanged();
+            };
             apply.Click += delegate { ApplyVariables(); };
             undo.Enabled = false;
             undo.Click += delegate {
@@ -207,7 +211,15 @@ namespace ThreeRealms
 
         private bool One { get { return gameId == "BGEE" && target != null; } }
         private bool Two { get { return gameId == "BG2EE" && target != null; } }
-        private bool SourceReady { get { return source != null && (identified || confirm.Checked); } }
+        private bool SourceConfirmed { get { return source != null && (identified || confirm.Checked); } }
+        private bool SourceReady { get { return SourceConfirmed && sourceProblem == null; } }
+        private const string TargetWarning = "目標已變更或無法核對，請重載。以下為載入時的紀錄與草稿。　";
+
+        private void CheckSource()
+        {
+            if (source != null)
+                sourceProblem = SourceConfirmed && SlotChanged(source) ? "來源已變更或無法核對，請重新選擇。" : null;
+        }
 
         private void RefreshView()
         {
@@ -240,9 +252,7 @@ namespace ThreeRealms
                 ShowRow(8, two ? 36 : 0);
                 ShowRow(9, one || two ? 74 : 0);
                 body.Height = body.Padding.Vertical + (int)body.RowStyles.Cast<RowStyle>().Sum(r => r.Height);
-                evidence.Text = one ? InventoryEvidence(target) : two ?
-                    (source == null ? "黃金泡褲（MISC47／BG1Pantaloons）與《龍矛圍城》（BDSODIMP）由各自的開場腳本處理。"
-                        : InventoryEvidence(source.Game)) : "";
+                CheckSource();
                 drizztHelp.Text = "二代開場如果持有崔斯特的任一件裝備，可能把 0 改回 1。這個值是重逢條件之一，已發生的對話不會重播。";
             }
             finally
@@ -286,17 +296,20 @@ namespace ThreeRealms
             if (refreshing) return;
             bool two = Two;
             UpdateSourceNote();
+            evidence.Text = One ? InventoryEvidence(target) : !two ? "" : sourceProblem ??
+                (source == null ? "黃金泡褲（MISC47／BG1Pantaloons）與《龍矛圍城》（BDSODIMP）由各自的開場腳本處理。"
+                : SourceReady ? InventoryEvidence(source.Game) : "待確認為一代來源，暫不列出隊伍裝備與死亡紀錄。");
             bool changed = false;
             var currentRules = two ? TargetRules : SourceRules;
             for (int i = 0; i < Names.Length; i++)
             {
                 string name = Names[i];
-                var input = source == null ? null : source.Game.Globals.Find(name);
+                var input = SourceReady ? source.Game.Globals.Find(name) : null;
                 var output = target == null ? null : target.Globals.Find(name);
                 var change = two && SourceReady ? new ComparisonChange(new WorldEntry(name, output, input, true, null), null, target.Globals) : null;
                 previews[i] = change;
                 selected[i].Enabled = change != null && change.Blocked == null;
-                from[i].Text = source == null ? "—" : SourceReady ? Describe(name, input, SourceRules) : ValueText(input);
+                from[i].Text = source == null ? "—" : SourceReady ? Describe(name, input, SourceRules) : "未能核對";
                 current[i].Text = Describe(name, output, currentRules);
                 after[i].Text = "—";
                 if (selected[i].Checked && change != null && change.Blocked == null)
@@ -390,10 +403,14 @@ namespace ThreeRealms
             string game = gameId;
             string firstSlot, firstUnavailable;
             var first = FirstGameForInspection(out firstSlot, out firstUnavailable);
+            bool stale = session != null && (session.Game != target || SlotChanged(session));
+            string secondSlot = Two ? targetField.Text : "未選二代目標";
+            if (stale && One) firstSlot = TargetWarning + firstSlot;
+            if (stale && Two) secondSlot = TargetWarning + secondSlot;
             using (var dialog = new DrizztDialog(first, firstSlot, firstUnavailable,
-                Two ? target : null, Two ? targetField.Text : "未選二代目標", Font))
+                Two ? target : null, secondSlot, Font, stale))
             {
-                if (session != null)
+                if (session != null && !stale)
                     dialog.Commit = batch => session == TargetSession && game == gameId && before == target ?
                         batch.ApplyRelated(session) : "目前槽已切換，請重新核對崔斯特紀錄。";
                 if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Applied == null ||
@@ -416,12 +433,15 @@ namespace ThreeRealms
             }
             if (source != null)
             {
+                bool wasReady = SourceReady;
+                CheckSource();
+                if (wasReady != SourceReady) UpdateSelection();
                 slot = source.Target;
                 unavailable = "未能核對";
-                if (!SourceReady)
+                if (!SourceConfirmed)
                     slot = "待確認為一代來源　" + slot;
-                else if (SourceChanged())
-                    slot = "來源已變更或無法核對，請重新選擇。　" + slot;
+                else if (!SourceReady)
+                    slot = sourceProblem + "　" + slot;
                 else
                     return source.Game;
             }
@@ -445,9 +465,8 @@ namespace ThreeRealms
             bool targetChanged = before != null && (before.Game != target || SlotChanged(before));
             string key;
             string targetSlot = Two ? targetField.Text : ImportItemsDialog.SecondUnavailable;
-            const string warning = "目標已變更或無法核對，請重載。以下為載入時的紀錄與草稿。　";
-            if (targetChanged && One) slot = warning + slot;
-            if (targetChanged && Two) targetSlot = warning + targetSlot;
+            if (targetChanged && One) slot = TargetWarning + slot;
+            if (targetChanged && Two) targetSlot = TargetWarning + targetSlot;
             using (var dialog = new InheritanceOverview(slot, targetSlot, Font))
             {
                 bool stale = Two && first != null && Enumerable.Range(0, Names.Length).Any(i =>
@@ -627,11 +646,6 @@ namespace ThreeRealms
             NotifyChanged("已帶入 " + changes.Count + " 項至二代草稿。", true);
         }
 
-        private bool SourceChanged()
-        {
-            return SlotChanged(source);
-        }
-
         private static bool SlotChanged(SaveSession session)
         {
             try { return session.ContentChanged(); }
@@ -641,6 +655,12 @@ namespace ThreeRealms
         private void ApplyDrizzt()
         {
             if (!Two || !setDrizzt.Enabled) return;
+            if (TargetSession != null && (TargetSession.Game != target || SlotChanged(TargetSession)))
+            {
+                result = "目標已變更或無法核對，請重載後再調整重逢條件。";
+                UpdateSourceNote();
+                return;
+            }
             var original = target.Globals.Find(Drizzt);
             int next = drizztChoice.SelectedIndex - 1;
             if (next < 0 || next > 1 || (original != null && !String.IsNullOrEmpty(original.ReadOnlyReason))) return;

@@ -350,6 +350,7 @@ namespace ThreeRealms
 
         string Blocked(StoryRule rule,GlobalVariable row)
         {
+            if (rule.GuideOnly) return "攻略只供查閱。可從「任務流程」查看條件與對話原文。";
             if (row != null) return row.ReadOnlyReason;
             var other = comparison == null ? null : comparison.Find(rule.Key);
             return data.Globals.InsertError ?? GlobalVariables.NameError(rule.Key) ??
@@ -398,16 +399,16 @@ namespace ThreeRealms
             try
             {
                 options.Items.Clear();
-                options.Items.Add("選擇要設定的" + (npc ? "死亡計數" : "劇情條件"));
-                if (rule != null) options.Items.AddRange(rule.Choices);
+                options.Items.Add(rule!=null && rule.GuideOnly ? "攻略只供查閱" : "選擇要設定的" + (npc ? "死亡計數" : "劇情條件"));
+                if (rule != null) options.Items.AddRange(rule.EditableChoices);
                 options.SelectedIndex = 0;
             }
             finally { options.EndUpdate(); busy = false; }
-            options.Enabled = rule != null && reason == null && rule.Choices.Length > 0;
-            undo.Enabled = ChangedRow(row);
+            options.Enabled = rule != null && reason == null && rule.EditableChoices.Length > 0;
+            undo.Enabled = rule!=null && !rule.GuideOnly && ChangedRow(row);
             relatedButton.Enabled = rule != null && StoryCatalog.RelatedKeys(rule).Any();
             references.Enabled = rule != null && canRead;
-            raw.Enabled = rule != null;
+            raw.Enabled = rule != null && !rule.GuideOnly;
             Preview();
         }
         void Preview()
@@ -415,8 +416,14 @@ namespace ThreeRealms
             var rule = Selected;
             var pick = options.SelectedItem as StoryChoice;
             var row = rule == null ? null : data.Globals.Find(rule.Key);
-            apply.Enabled = pick != null && options.Enabled && rule != null && rule.Choices.Contains(pick) &&
+            apply.Enabled = pick != null && options.Enabled && rule != null && rule.EditableChoices.Contains(pick) &&
                 (row == null || row.Value != pick.Value);
+            if(rule!=null && rule.GuideOnly)
+            {
+                preview.ForeColor=ReferenceUi.Ink;
+                preview.Text="從任務流程開啟「下一步攻略」。";
+                return;
+            }
             int? next = pick != null ? (int?)pick.Value : row == null ? null : row.Value;
             string note = npc || rule == null || (row != null && row.ReadOnlyReason != null) ? null :
                 StoryCatalog.Overlap(rule.Key,next,data.Globals);
@@ -442,7 +449,7 @@ namespace ThreeRealms
             else
             {
                 var choice = options.SelectedItem as StoryChoice;
-                if (choice == null || !rule.Choices.Contains(choice) || (row != null && row.Value == choice.Value)) return;
+                if (choice == null || !rule.EditableChoices.Contains(choice) || (row != null && row.Value == choice.Value)) return;
                 data.Globals.Set(rule.Key,choice.Value);
             }
             if (Changed != null) Changed(rule.Key);

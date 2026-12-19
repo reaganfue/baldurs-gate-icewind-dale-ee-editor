@@ -576,6 +576,19 @@ namespace ThreeRealms
                     "艾朗的拒絕另記值 2。"),
                 new QuestStep(0, "另查", "影賊援軍確認阿卡尼斯已死", "ATTACKEDSHADOW", 2, "C6THIEF.BCS",
                     "原值為 0 且阿卡尼斯已死時，影賊腳本可跳過撤退談話而寫入 2。")
+            ),
+            new QuestFlow("明斯克與艾德溫｜隊內衝突", "對話後兩人各有交戰腳本，任一方均可能記 2，無法據此判斷勝負。",
+                new QuestStep(0, "起點", "明斯克向艾德溫宣戰", "EDWINMINSCFIGHT", 1, "BMINSC.DLG", "狀態 78 寫入交戰標記。"),
+                new QuestStep(1, "分支", "艾德溫的腳本結算", "EDWINMINSCFIGHT", 2, "EDVSMIN.BCS", "明斯克死亡或無法偵測時都可能結算，還須查其他條件。"),
+                new QuestStep(1, "分支", "明斯克的腳本結算", "EDWINMINSCFIGHT", 2, "MINVSED.BCS", "艾德溫死亡或無法偵測時都可能結算，還須查其他條件。")),
+
+            new QuestFlow("傑米恩｜尋找擬形怪之血", "找傑米恩回報時可交付、繼續找或放棄。交付後還要繼續談話。",
+                new QuestStep(0, "起點", "答應尋找擬形怪之血", "JERMIENJOB", 1, "JUGJER01.DLG",
+                    "狀態 18 寫 1。回報時看狀態 21，回應 57 表示繼續找，沒有改寫進度。"),
+                new QuestStep(1, "分支", "把血液交給傑米恩", "JERMIENJOB", 2, "JUGJER01.DLG",
+                    "回應 56 檢查並收走 MISC6Y，寫 2。經狀態 22 到 23 才有贈劍 SW1H26 與 19,250 隊伍經驗的動作。不能單憑 2 認定已領獎。"),
+                new QuestStep(1, "分支", "告訴傑米恩不再尋找", "JERMIENJOB", 0, "JUGJER01.DLG",
+                    "狀態 21 的回應 58 轉到狀態 26 才寫回 0。狀態 20 的一般交談也查 0，不能從 0 辨認是否放棄。")
             )
         };
     }

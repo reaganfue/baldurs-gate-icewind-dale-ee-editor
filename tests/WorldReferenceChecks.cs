@@ -430,6 +430,7 @@ namespace ThreeRealms
             index = WorldReferences.Load(Path.Combine(root, "missing"), "zh_CN");
             Expect(!index.Readable && index.Incomplete && index.Warning.Length > 0, "Missing installation looked like an empty scan.");
             CheckAmbiguousDialogueNavigation(Path.Combine(root, "ambiguity"));
+            CheckReportSource(Path.Combine(root, "report"));
 
             string escaped = Path.Combine(root, "escape");
             Archives(escaped);
@@ -595,6 +596,34 @@ namespace ThreeRealms
                 "All routes must have stable ordering and retain object identity across access methods.");
         }
 
+        private static void CheckReportSource(string root)
+        {
+            Archives(root);
+            var path=Path.Combine(Directory.CreateDirectory(Path.Combine(root,"override")).FullName,"BDTEERA.DLG");
+            var flow=QuestFlow.For("BGEE").Single(f=>f.Steps.Any(s=>s.Key=="BD_TO_THE_BANK"));
+            var rules=StoryCatalog.Story("BGEE").ToDictionary(s=>s.Key);
+            foreach(string sample in new[]{"valid","item","or","action","dangling","wrong state"})
+            {
+                var states=Enumerable.Range(0,sample=="dangling" ? 8 : 9).Select(i=>new[]{100+i,0,0,-1}).ToArray();
+                states[7]=new[]{59930,14,1,0};
+                if(states.Length==9) states[8]=new[]{sample=="wrong state" ? 101 : 59936,15,1,-1};
+                var transitions=Enumerable.Range(0,16).Select(i=>Transition(8,0,0,0,0)).ToArray();
+                transitions[14]=Transition(7,59931,0,0,8,"BDTEERA");
+                string state="Global(\"BD_TO_THE_BANK\",\"GLOBAL\",1)";
+                string reply="Global(\"BD_TEERA_DEPOSITED\",\"GLOBAL\",1)";
+                string action="SetGlobal(\"BD_TO_THE_BANK\",\"GLOBAL\",2)";
+                if(sample=="item") state+=" PartyHasItem(\"MISC47\")";
+                if(sample=="or") reply="OR(2) "+reply+" True()";
+                if(sample=="action") action+=" GiveGoldForce(5)";
+                File.WriteAllBytes(path,DialogueTables(states,transitions,new[]{state},new[]{reply},new[]{action}));
+                var index=WorldReferences.Load(root,"zh_CN");
+                var plans=BranchPlan.For(flow,index,new GlobalVariables(new byte[0],0,0),k=>rules[k]);
+                Expect(index.DialogueState("BDTEERA.DLG",7).Single().Transition==14 &&
+                    plans.Count(p=>p.Available)==(sample=="valid" ? 1 : 0),"Teera source check failed: "+sample);
+            }
+            Console.WriteLine("PASS Teera exact, extra gates and action, missing and mismatched destination");
+        }
+
         private static void CheckAmbiguousDialogueNavigation(string root)
         {
             var archived = DialogueTables(new[] { new[] { 120, 0, 1, 0 } },
@@ -628,6 +657,25 @@ namespace ThreeRealms
 
         private static void WriteDialogueRouteSamples(string loose)
         {
+            File.WriteAllBytes(Path.Combine(loose,"Ten.DLG"),DialogueTables(
+                new[]{new[]{101,0,1,0}},new[]{Transition(12,0,0,0,0)},
+                new[]{"OR(10) "+String.Concat(Enumerable.Range(1,10).Select(i=>"PartyHasItem(\"IT"+i+"\") "))+
+                    "!PartyHasItem(\"LAST\")"},new string[0],new[]{"SetGlobal(\"TenResult\",\"GLOBAL\",1)"}));
+            File.WriteAllBytes(Path.Combine(loose,"Items.DLG"),DialogueTables(
+                new[]{new[]{101,0,2,0},new[]{102,2,1,1},new[]{103,3,1,2}},
+                new[]{Transition(14,0,0,0,0),Transition(12,0,0,0,0),Transition(12,0,0,1,0),Transition(12,0,0,2,0)},
+                new[]{"!PartyHasItem(\"RING01\") // PartyHasItem(\"FAKE\")",
+                    "PartyHasItem(\"KEEP\") OR(3) PartyHasItem(\"A\") False()","Check(\"PartyHasItem\") Outer(PartyHasItem(\"INNER\"))"},
+                new[]{"OR(2) PartyHasItem(\"AXE01\") /* OR(9) */ !PartyHasItem(\"BOW01\") PartyHasItem(\"STAFF\")"},
+                new[]{"SetGlobal(\"ItemsResult\",\"GLOBAL\",1)","SetGlobal(\"ItemsResult\",\"GLOBAL\",2)",
+                    "SetGlobal(\"ItemsResult\",\"GLOBAL\",3)"}));
+            File.WriteAllBytes(Path.Combine(loose,"Gap.BCS"),Encoding.ASCII.GetBytes("SC\n"+
+                Rule(Trigger("KEEP",0x4042)+Trigger("",0x4089,2)+Trigger("AXE01",0x4042)+
+                    "TR\nnot-a-compiled-trigger\nTR\n"+Trigger("BOW01",0x4042)+Trigger("STAFF",0x4042),
+                    Response(Action("GLOBALGapResult")))+"SC\n"));
+            File.WriteAllBytes(Path.Combine(loose,"Choices.BCS"),Encoding.ASCII.GetBytes("SC\n"+
+                Rule(Trigger("",0x4089,2)+Trigger("AXE01",0x4042)+Trigger("BOW01",0x4042,0,1)+
+                    Trigger("STAFF",0x4042),Response(Action("GLOBALItemsResult")))+"SC\n"));
             File.WriteAllBytes(Path.Combine(loose,"OrGate.DLG"), DialogueTables(
                 new[] {new[] {202,0,1,0},new[] {203,1,1,-1}},
                 new[] {Transition(12,0,0,0,0,""),Transition(14,0,0,0,0,"")},
@@ -690,6 +738,28 @@ namespace ThreeRealms
 
         private static void CheckDialogueRoutes(WorldReferences index)
         {
+            var ten=BranchEvidence.Locate(index,"TenResult","Ten.DLG",1).Single();
+            Expect(!ten.Simple && ten.Hint.Contains("OR(10) 擇一〔隊伍持有 IT1 或 ") &&
+                ten.Hint.Contains("或 隊伍持有 IT10〕；隊伍未持有 LAST"),"Multi-digit OR lost its boundary: "+ten.Hint);
+            var items=BranchEvidence.Locate(index,"ItemsResult","Items.DLG",1);
+            Expect(items.Length==2 && items.All(p=>p.Conditions.Length==0 && !p.Simple && !p.PlainOpening &&
+                p.Actions.Single().Name.Equals("ItemsResult",StringComparison.OrdinalIgnoreCase) &&
+                p.Hint.Contains("狀態") && p.Hint.Contains("隊伍未持有 RING01") && !p.Hint.Contains("FAKE")),
+                "Item-only DLG gate was lost or made editable");
+            var first=items.Single(p=>p.Label.Contains("回應 0"));
+            Expect(first.Hint.Contains("回應") && !items.Single(p=>p.Label.Contains("回應 1")).Hint.Contains("AXE01"),
+                "Disabled response gate was used");
+            foreach(var itemGate in new[]{first,BranchEvidence.Locate(index,"ItemsResult","Choices.BCS",1).Single()})
+                Expect(itemGate.Hint.Contains("OR(2) 擇一〔隊伍持有 AXE01 或 隊伍未持有 BOW01〕") &&
+                    itemGate.Hint.Contains("隊伍持有 STAFF") && !itemGate.Simple && itemGate.Conditions.Length==0,
+                    "Alternative group swallowed the following item: "+itemGate.Hint);
+            var broken=BranchEvidence.Locate(index,"ItemsResult","Items.DLG",2).Single();
+            var gap=BranchEvidence.Locate(index,"GapResult","Gap.BCS",1).Single();
+            Expect(new[]{broken,gap}.All(p=>!p.Simple && p.Hint.Contains("隊伍持有 KEEP") &&
+                p.Hint.Contains("未判明") && !p.Hint.Contains("擇一〔")),"Damaged OR: "+broken.Hint+" / "+gap.Hint);
+            Expect(!BranchEvidence.Locate(index,"ItemsResult","Items.DLG",3).Single().Hint.Contains("INNER"),
+                "Nested invocation treated as an item gate");
+            Console.WriteLine("PASS DLG and BCS item-only gates, negation, grouped OR, incomplete group and disabled reply");
             var alternatives=BranchEvidence.Locate(index,"AnyCounter","OrGate.DLG",13);
             Expect(alternatives.Length==2 && alternatives.All(b=>!b.Exact && !b.Derived),
                 "An OR alternative cannot prove the counter's prior value.");
@@ -734,6 +804,25 @@ namespace ThreeRealms
 
         private static void CheckBg1DialogueRoutes(WorldReferences index)
         {
+            var request=index.DialogueState("ARKION.DLG",1).Single();
+            Expect(request.ActorText==15011 && request.Actions.Single().Instruction.Value==1 &&
+                request.Actions.Single().Name.Equals("BD_ARKION_QUEST",StringComparison.OrdinalIgnoreCase),"Missing Arkion request");
+            var turnedIn=BranchEvidence.Locate(index,"HELPARKION","ARKION.DLG",1).OrderBy(p=>p.State).ToArray();
+            Expect(turnedIn.Select(p=>p.State).SequenceEqual(new[]{3,4}) &&
+                turnedIn.All(p=>p.Conditions.Single().Instruction.Value==0 && p.Actions.Single().Instruction.Value==1) &&
+                turnedIn[0].Hint.Contains("擇一〔隊伍持有 MISC80 或 隊伍持有 MISC79〕") &&
+                turnedIn[1].Hint.Split(new[]{"OR(2)"},StringSplitOptions.None).Length==4 &&
+                turnedIn[1].Hint.Contains("NumItemsPartyGT"),"Arkion handoffs merged or lost a quantity gate");
+            Console.WriteLine("PASS ARKION S1 request, S3 and S4 distinct gates to 1");
+            var scroll=BranchEvidence.Locate(index,"HELPFIREBEAD","FIREB1.DLG",2).Single();
+            Expect(scroll.State==2 && scroll.Conditions.Length==0 && scroll.Hint.Contains("隊伍持有 SCRL75") &&
+                scroll.Actions.Any(a=>a.Instruction.Value==2),"FIREB1 scroll was lost before the write to 2");
+            var reply=BranchEvidence.Locate(index,"BD_PC_HEARD_OF_BELBEN","BDBETROR.DLG",1)
+                .Single(p=>p.State==5 && p.Label.Contains("回應 15"));
+            Expect(reply.Conditions.Length==0 && reply.Hint.Contains("回應") && reply.Hint.Contains("OR(2) 擇一") &&
+                reply.Hint.Contains("CheckStatGT(Player1,16,CON)") && reply.Hint.Contains("CheckStatGT(Player1,16,STR)"),
+                "BDBETROR response lost the ability alternatives");
+            Console.WriteLine("PASS FIREB1 S2 SCRL75, BDBETROR S5 R15 CON or STR");
             var change = CheckDetail(index, "DrizztGnolls", "DRIZZT.DLG", "增減", 1, "增加 1");
             var branches = index.DialogueRoutes(change);
             var candidates = BranchEvidence.Locate(index,"DrizztGnolls","DRIZZT.DLG",1,change);
@@ -808,6 +897,21 @@ namespace ThreeRealms
 
         private static void CheckInstalledSections(WorldReferences index)
         {
+            var blood=index.DialogueState("JUGJER01.DLG",21).OrderBy(r=>r.Transition).ToArray();
+            Expect(blood.Select(r=>r.Transition).SequenceEqual(new[]{56,57,58}) &&
+                blood.All(r=>r.ActorText==33772 && r.StateConditions.Single().Instruction.Value==1) &&
+                blood[0].ReplyText==33773 && blood[0].ReplyHint.Contains("MISC6Y") && blood[0].NextState==22 &&
+                blood[0].Actions.Single().Instruction.Value==2 && blood.Skip(1).All(r=>r.Actions.Length==0 && r.ReplyHint=="") &&
+                blood[2].NextState==26 && index.DialogueState("JUGJER01.DLG",26).Single().Actions.Single().Instruction.Value==0,
+                "Jermien handoff, continue or withdraw");
+            Console.WriteLine("PASS JUGJER01 S21 R56-58 and S26 withdrawal");
+            var choice=BranchEvidence.Locate(index,"KIDNAP","FIRBAN02.DLG",2).Single(p=>p.State==4 && p.Label.Contains("回應 7"));
+            Expect(choice.Hint.Contains("OR(2) 擇一") && choice.Hint.Contains("!Class(Player1,PALADIN)") &&
+                choice.Hint.Contains("Kit(Player1,Blackguard)") && !choice.Simple,"FIRBAN02 response 7 missing alternatives");
+            Expect(choice.Hint.Contains("Gender(Player1,MALE)") &&
+                choice.Hint.Contains("擇一〔!Class(Player1,PALADIN) 或 Kit(Player1,Blackguard)〕"),
+                "FIRBAN02 lost the separate Gender gate: "+choice.Hint);
+            Console.WriteLine("PASS FIRBAN02 S4 R7 gender and class or kit");
             var ar0602 = CheckDetail(index, "BG1DrizztItem", "AR0602.BCS", "判斷", 0, "= 0");
             Expect(!BranchEvidence.Locate(index,"BG1DrizztItem","AR0602.BCS",0).Single().Simple,
                 "OR and missing inventory tests cannot be treated as a full integer conjunction.");

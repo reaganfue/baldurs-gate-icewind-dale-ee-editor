@@ -50,6 +50,12 @@ namespace ThreeRealms
             Need(Reads(index, "C6DRIZZ1.DLG", 0, "BG1DRIZZTITEM", 1) &&
                 Reads(index, "C6DRIZZ1.DLG", 39, "BG1DRIZZTITEM", 0),
                 "Drizzt's two original meeting routes did not check opposite import values");
+            var name = index.DialogueState("C6DRIZZ1.DLG",57).Single();
+            var hostile = index.DialogueState("C6DRIZZ1.DLG",58).Single();
+            Need(name.ActorText==58657 && name.Transition==142 && name.NextDialog=="C6DRIZZ1" && name.NextState==58 &&
+                name.HasStateTrigger && name.StateConditions.Length==0 && !name.HasAction &&
+                hostile.Transition==143 && hostile.ActorText==58658 && hostile.Ends && hostile.HasAction &&
+                hostile.Actions.Length==0,"Namesake confrontation is separate from the item and death records");
             Need(index.DialogueState("UDPHAE01.DLG", 151).Any(route => Writes(route, "PHAEREHASFAKEEGGS", 1)) &&
                 index.Details("MATRONHASFAKEEGGS").Any(row => row.Source == "UDARDUL.DLG" &&
                     row.Kind == "寫入" && row.Value == 1), "The two fake egg recipients need distinct flags");
@@ -87,6 +93,9 @@ namespace ThreeRealms
         static void CheckDrizzt(QuestFlow[] flows)
         {
             var steps = Route(flows, "DRIZZTENCOUNTER");
+            var note = steps.Single(s=>s.Key=="DRIZZTENCOUNTER").Note;
+            Need(new[]{"C6DRIZZ1.DLG","57","58","Drizzt Do'Urden","精靈","低於 12","敵對","復仇"}.All(note.Contains),
+                "Missing separate namesake encounter evidence");
             var equipped = Step(steps, "BG1DRIZZTITEM", 1, "C6DRIZZ1.DLG");
             var noImport = Step(steps, "BG1DRIZZTITEM", 0, "C6DRIZZ1.DLG");
             Need(equipped.Parent == noImport.Parent && equipped.Title != noImport.Title,
