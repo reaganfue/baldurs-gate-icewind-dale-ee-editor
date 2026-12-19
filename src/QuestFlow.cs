@@ -41,7 +41,8 @@ namespace ThreeRealms
         internal static QuestFlow[] For(string game)
         {
             if(game=="BGEE") return BgeeQuestFlows.All.Concat(BgeeAdventureFlows.All)
-                .Concat(CampaignAdventureFlows.Siege).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
+                .Concat(CampaignAdventureFlows.Siege).Concat(SwordCoastStory.All).Concat(SwordCoastJourneys.All)
+                .Concat(SiegeStories.All).Concat(SiegeFronts.All).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
             if(game=="BG2EE") return Bg2QuestFlows.All.Concat(Bg2AdventureFlows.All)
                 .Concat(CampaignAdventureFlows.Throne).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
             return new QuestFlow[0];

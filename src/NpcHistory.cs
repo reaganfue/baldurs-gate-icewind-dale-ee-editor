@@ -19,22 +19,22 @@ namespace ThreeRealms
             return keys.Distinct(StringComparer.OrdinalIgnoreCase);
         }
 
-        internal static Dictionary<string,int> CountPeople(StoryRule[] people,NpcPortrait[] portraits)
+        internal static Dictionary<string,List<string>> PeopleByEvent(StoryRule[] people,NpcPortrait[] portraits)
         {
             var bios=portraits.ToDictionary(p=>StoryCatalog.Death+p.Script,StringComparer.OrdinalIgnoreCase);
-            var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            var links=new Dictionary<string,List<string>>(StringComparer.OrdinalIgnoreCase);
             foreach(var person in people)
             {
                 NpcPortrait bio;
                 bios.TryGetValue(person.Key,out bio);
                 foreach(string key in Events(person,bio))
                 {
-                    int total;
-                    counts.TryGetValue(key,out total);
-                    counts[key]=total+1;
+                    List<string> scripts;
+                    if(!links.TryGetValue(key,out scripts)) links[key]=scripts=new List<string>();
+                    scripts.Add(person.Key.Substring(StoryCatalog.Death.Length));
                 }
             }
-            return counts;
+            return links;
         }
 
         internal static NpcHistory[] For(StoryRule[] people,StoryRule[] rules,NpcPortrait[] portraits,

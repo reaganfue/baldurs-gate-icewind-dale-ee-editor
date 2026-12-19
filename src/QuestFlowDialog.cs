@@ -34,7 +34,7 @@ namespace ThreeRealms
             parent=ReferenceUi.Button("回上游","FlowParent"),next=ReferenceUi.Button("下一個同值分支","FlowShared");
         readonly QuestFlow[] flows;
         readonly Dictionary<string,StoryRule> rules;
-        readonly Dictionary<string,int> peopleByKey;
+        readonly Dictionary<string,List<string>> peopleByKey;
         readonly GlobalVariables variables,other;
         readonly WorldReferences index;
         readonly bool canRead;
@@ -51,10 +51,11 @@ namespace ThreeRealms
             internal string Key { get {return Flow.Steps[Position].Key;} }
         }
         internal Bookmark ProfileLocation { get; private set; }
+        internal string ProfileAnchor { get; private set; }
 
         internal QuestFlowDialog(Font font,string game,QuestFlow[] flows,StoryRule[] rules,string anchor,string slot,string comparison,
             GlobalVariables variables,GlobalVariables other,bool canRead,WorldReferences index,
-            Dictionary<string,int> peopleByKey,Bookmark resume)
+            Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script)
         {
             this.peopleByKey=peopleByKey;
             this.flows=flows;
@@ -83,7 +84,7 @@ namespace ThreeRealms
             panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,32));
             var library=Stack(29,34,34,34,0,28,35);
             library.Padding=new Padding(1,4,8,0);
-            library.Controls.Add(ReferenceUi.Caption("搜尋任務、代碼或來源"),0,0);
+            library.Controls.Add(ReferenceUi.Caption("搜尋任務、來源或 @人物代號"),0,0);
             library.Controls.Add(query,0,1);
             book.Name="FlowBook";
             book.Items.AddRange(game=="BGEE" ? new[]{"全部篇章","一代本篇","龍矛圍城"} :
@@ -185,7 +186,11 @@ namespace ThreeRealms
                 scope.SelectedIndex=resume.Scope;
                 query.Text=resume.Search;
             }
-            else resume=null;
+            else
+            {
+                resume=null;
+                if(script!=null) query.Text="@"+script;
+            }
             query.TextChanged+=delegate {Filter(null);};
             book.SelectedIndexChanged+=delegate {Filter(at<0 ? null : Current.Steps[at].Key);};
             previousHit.Click+=delegate {MoveHit(-1);};
@@ -244,10 +249,15 @@ namespace ThreeRealms
             return new[]{step.Key,step.Title,step.Source,step.Note,rules[step.Key].Title}
                 .Any(t=>t.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0);
         }
+        static string ActorQuery(string text)
+        {
+            return text.StartsWith("@",StringComparison.Ordinal) ? text.Substring(1).Trim() : null;
+        }
         void Filter(string anchor,Bookmark resume=null)
         {
             var previous=Current;
             string text=StoryCatalog.Query(query.Text);
+            string actor=ActorQuery(text);
             binding=true;
             list.BeginUpdate();
             try
@@ -264,7 +274,11 @@ namespace ThreeRealms
                     for(int i=0;i<flow.Steps.Length;i++)
                     {
                         var step=flow.Steps[i];
-                        if(Includes(step) && (whole || Matches(step,text))) hits.Add(new Hit {Flow=flow,Position=i});
+                        if(!Includes(step)) continue;
+                        List<string> scripts;
+                        bool matches=actor==null ? whole || Matches(step,text) :
+                            peopleByKey.TryGetValue(step.Key,out scripts) && scripts.Contains(actor,StringComparer.OrdinalIgnoreCase);
+                        if(matches) hits.Add(new Hit {Flow=flow,Position=i});
                     }
                     if(hits.Count>before) list.Items.Add(flow);
                 }
@@ -334,8 +348,9 @@ namespace ThreeRealms
                 "符合節點　"+(match+1)+" / "+hits.Count;
             previousHit.Enabled=nextHit.Enabled=hits.Count>(match<0 ? 0 : 1);
             open.Enabled=step!=null;
-            int count=0;
-            people.Enabled=step!=null && peopleByKey.TryGetValue(step.Key,out count);
+            List<string> linked;
+            int count=step!=null && peopleByKey.TryGetValue(step.Key,out linked) ? linked.Count : 0;
+            people.Enabled=count>0;
             people.Text=count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
             parent.Enabled=step!=null && step.Parent>0;
@@ -365,9 +380,19 @@ namespace ThreeRealms
             if(SelectedName!=null) {DialogResult=DialogResult.OK;return;}
             if(!action.Enabled || at<0 || Current==null) return;
             SourcesRequested=action==sources;
-            if(action==people) ProfileLocation=new Bookmark {Flow=Current, Position=at, Search=query.Text,
-                Book=book.SelectedIndex, Scope=scope.SelectedIndex};
             SelectedName=Current.Steps[at].Key;
+            if(action==people)
+            {
+                ProfileLocation=new Bookmark {Flow=Current, Position=at, Search=query.Text,
+                    Book=book.SelectedIndex, Scope=scope.SelectedIndex};
+                string actor=ActorQuery(StoryCatalog.Query(query.Text));
+                List<string> linked;
+                if(actor!=null && peopleByKey.TryGetValue(SelectedName,out linked))
+                {
+                    string exact=linked.FirstOrDefault(s=>String.Equals(s,actor,StringComparison.OrdinalIgnoreCase));
+                    if(exact!=null) ProfileAnchor=StoryCatalog.Death+exact;
+                }
+            }
             DialogResult=DialogResult.OK;
         }
     }

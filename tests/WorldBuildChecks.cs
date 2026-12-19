@@ -110,6 +110,9 @@ internal static class WorldBuildChecks
                         File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(file),pair.Key)).SequenceEqual(pair.Value));
                     world.SelectedIndex = 2;
                     VerifyNewAdventures(editor,world,slot,true);
+                    VerifyQuestFlow(editor,world,slot,"DORN_AMBUSH","AR5600.BCS");
+                    VerifyQuestFlow(editor,world,slot,"BD_ASHA_DUEL","BDEXDUEL.BCS");
+                    VerifyPersonRoutes(editor,world,slot,"DORN","DORN_AMBUSH","BD_DORN_JOIN");
                     VerifyQuestFlow(editor,world,slot,"DRIZZTGNOLLS","GNOLLDR.BCS","DRIZZT.DLG");
                     var choices = Get<ComboBox>(editor,"StoryChoice");
                     choices.SelectedItem = choices.Items.Cast<object>().Single(c=>c.ToString().StartsWith("12 "));
@@ -314,6 +317,58 @@ internal static class WorldBuildChecks
             !Get<Button>(editor,"Save").Enabled && File.ReadAllBytes(slot).SequenceEqual(before) &&
             File.ReadAllBytes(Path.ChangeExtension(slot,"SAV")).SequenceEqual(companion),"Cancelled profile changed slot or selection");
         Console.WriteLine("PASS built "+eventKey+" to "+script+" and cancel");
+    }
+
+    static void VerifyPersonRoutes(Form editor,TabControl world,string slot,string script,string main,string expansion)
+    {
+        var original=File.ReadAllBytes(slot);
+        string sav=Path.ChangeExtension(slot,"SAV");
+        var companion=File.ReadAllBytes(sav);
+        world.SelectedIndex=3;
+        Get<TextBox>(editor,"NpcSearch").Text=script;
+        Exception problem=null;
+        bool reached=false;
+        using(var timer=new System.Windows.Forms.Timer {Interval=60})
+        {
+            timer.Tick+=delegate {
+                var chart=Application.OpenForms["QuestFlowDialog"];
+                if(chart==null || !chart.Visible) return;
+                timer.Stop();
+                try
+                {
+                    var book=Get<ComboBox>(chart,"FlowBook");
+                    Need(Get<TextBox>(chart,"FlowSearch").Text=="@"+script,"Missing person filter");
+                    for(int i=1;i<=2;i++)
+                    {
+                        book.SelectedIndex=i;
+                        string wanted=i==1 ? main : expansion;
+                        var list=Get<ListBox>(chart,"FlowList");
+                        bool found=false;
+                        for(int j=0;j<list.Items.Count && !found;j++)
+                        {
+                            list.SelectedIndex=j;
+                            found=Get<Panel>(chart,"FlowChart").Controls.OfType<Button>()
+                                .Any(b=>b.AccessibleName.Contains(wanted+" = "));
+                        }
+                        Need(found,"No route for "+script+" to "+wanted);
+                    }
+                    reached=true;
+                }
+                catch(Exception ex){problem=ex;}
+                finally {chart.Close();}
+            };
+            InspectModal(editor,"NpcProfile",profile=>{
+                Get<TextBox>(profile,"ProfileSearch").Text=script;
+                Need(Get<TextBox>(profile,"ProfileKey").Text=="SPRITE_IS_DEAD"+script,"Wrong death row "+script);
+                timer.Start();
+                Get<Button>(profile,"ProfileAllFlows").PerformClick();
+            });
+        }
+        if(problem!=null) throw problem;
+        Need(reached && world.SelectedIndex==3 && !Get<Button>(editor,"Save").Enabled &&
+            File.ReadAllBytes(slot).SequenceEqual(original) && File.ReadAllBytes(sav).SequenceEqual(companion),
+            "Profile browsing changed the draft or either file");
+        Console.WriteLine("PASS built all routes for "+script+" across both books and cancel");
     }
 
     static void VerifyQuestFlow(Form editor,TabControl world,string slot,string key,params string[] sources)

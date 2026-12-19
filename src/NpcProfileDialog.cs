@@ -17,6 +17,7 @@ namespace ThreeRealms
         readonly Label title=ReferenceUi.Caption(""),total=ReferenceUi.Caption(""),status=ReferenceUi.Caption("");
         readonly DataGridView grid=BagLayout.Grid("人物紀錄",new[]{"人物事件","已存","草稿","對照"},new[]{55,15,15,15});
         readonly Button open=ReferenceUi.Button("前往紀錄","ProfileOpen",true),
+            allFlows=ReferenceUi.Button("此人任務…","ProfileAllFlows"),
             sources=ReferenceUi.Button("查看引用…","ProfileSources"),flow=ReferenceUi.Button("任務流程…","ProfileFlow");
         readonly GlobalVariables local,other;
         readonly bool canRead;
@@ -30,6 +31,7 @@ namespace ThreeRealms
         internal string SelectedName { get; private set; }
         internal string SelectedPerson { get; private set; }
         internal bool FlowRequested { get; private set; }
+        internal string FilterScript { get; private set; }
         internal bool SourcesRequested { get; private set; }
 
         internal NpcProfileDialog(Font font,string game,StoryRule[] roster,StoryRule[] story,string anchor,string slot,
@@ -106,22 +108,23 @@ namespace ThreeRealms
             dossier.Controls.Add(read,0,4);
             panes.Controls.Add(dossier,1,0);
             body.Controls.Add(panes,0,1);
-            var footer=ReferenceUi.Table(5);
+            var footer=ReferenceUi.Table(6);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(int width in new[]{118,118,118,91}) footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,width));
+            foreach(int width in new[]{109,109,109,109,83}) footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,width));
             status.ForeColor=ReferenceUi.Muted;
             status.Name="ProfileStatus";
             status.AutoEllipsis=true;
             footer.Controls.Add(status,0,0);
-            footer.Controls.Add(flow,1,0);
-            footer.Controls.Add(sources,2,0);
-            footer.Controls.Add(open,3,0);
+            footer.Controls.Add(allFlows,1,0);
+            footer.Controls.Add(flow,2,0);
+            footer.Controls.Add(sources,3,0);
+            footer.Controls.Add(open,4,0);
             var close=ReferenceUi.Button("關閉","CloseProfile");
             close.DialogResult=DialogResult.Cancel;
             close.Click+=delegate {cancelled=true;};
             FormClosing+=delegate {if(DialogResult!=DialogResult.OK) cancelled=true;};
             CancelButton=close;
-            footer.Controls.Add(close,4,0);
+            footer.Controls.Add(close,5,0);
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             search.TextChanged+=delegate {Filter(null);};
@@ -131,6 +134,7 @@ namespace ThreeRealms
             open.Click+=delegate {Finish(open);};
             sources.Click+=delegate {Finish(sources);};
             flow.Click+=delegate {Finish(flow);};
+            allFlows.Click+=delegate {Finish(allFlows);};
             Filter(anchor);
         }
         static TextBox Readout(string name,string caption)
@@ -248,6 +252,7 @@ namespace ThreeRealms
             open.Enabled=rule!=null;
             sources.Enabled=rule!=null && canRead;
             flow.Enabled=rule!=null && routes.Contains(rule.Key);
+            allFlows.Enabled=person!=null && person.Records.Any(r=>routes.Contains(r.Key));
             if(rule==null)
             {
                 key.Text=values.Text=detail.Text="";
@@ -268,7 +273,12 @@ namespace ThreeRealms
             if(!action.Enabled || grid.CurrentRow==null || Current==null) return;
             SelectedName=(string)grid.CurrentRow.Tag;
             SelectedPerson=Current.Person.Key;
-            FlowRequested=action==flow;
+            FlowRequested=action==flow || action==allFlows;
+            if(action==allFlows)
+            {
+                FilterScript=Current.Script;
+                if(!routes.Contains(SelectedName)) SelectedName=Current.Records.First(r=>routes.Contains(r.Key)).Key;
+            }
             SourcesRequested=action==sources;
             DialogResult=DialogResult.OK;
         }
