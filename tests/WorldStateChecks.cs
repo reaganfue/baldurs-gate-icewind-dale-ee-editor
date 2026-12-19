@@ -115,6 +115,16 @@ namespace ThreeRealms
                         "Missing records treated as zero");
                     Check(!save.Enabled, "Compare changed the slot");
                     Find<Button>(pages,"ClearCompare").PerformClick();
+                    tabs.SelectedIndex = 2;
+                    Pick(pages,"StoryCompare",args[1]);
+                    Check(Find<DataGridView>(pages,"StoryList").Columns[3].Visible && !save.Enabled,
+                        "Story picker changed the save or failed to compare");
+                    Find<Button>(pages,"StoryClearCompare").PerformClick();
+                    tabs.SelectedIndex = 3;
+                    Pick(pages,"NpcCompare",args[1]);
+                    Check(grid.Columns[4].Visible && !save.Enabled,"NPC picker did not share the comparison");
+                    Find<Button>(pages,"NpcClearCompare").PerformClick();
+                    tabs.SelectedIndex = 0;
                     search.Text = "DREAM";
                     Edit(pages, "EditGlobal", "DREAM", "0");
                     Check(save.Enabled && session.Game.Globals.Find("DREAM").Value == 0, "Zero edit failed");
@@ -148,6 +158,8 @@ namespace ThreeRealms
                     var two = new SaveSession(args[4]);
                     Bind(editor, "BG2EE", two);
                     var legacy = tabs.TabPages[1].Controls.OfType<InheritanceView>().Single();
+                    CompareSources(pages,world,two,args);
+                    Check(!save.Enabled && !two.Game.Globals.HasChanges,"Cross-game inspection marked the save dirty");
                     Pick(pages,"BrowseInheritance",args[3]);
                     Picture(host.Controls[0],args,"Transfer");
                     var evidence = Find<Label>(legacy,"InheritanceItems");
@@ -186,6 +198,55 @@ namespace ThreeRealms
                 return 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+
+        static void CompareSources(Control pages,WorldStateView world,SaveSession two,string[] args)
+        {
+            string firstGame = args[2];
+            var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"TwoSources-"+Guid.NewGuid().ToString("N"))).FullName;
+            var path = Path.Combine(temp,"BALDUR.GAM");
+            var original = Slot.ReadGam(firstGame);
+            try
+            {
+                Pick(pages,"BrowseInheritance",firstGame);
+                var snapshot = SaveData.Parse(two.Game.Bytes);
+                snapshot.Globals.Set("SPRITE_IS_DEADDRIZZT",8);
+                var bytes = snapshot.Bytes;
+                File.WriteAllBytes(path,bytes);
+                world.SetComparison(path);
+                var tabs = Find<TabControl>(pages,"WorldPages");
+                tabs.SelectedIndex = 3;
+                Find<TextBox>(pages,"NpcSearch").Text = "DRIZZT";
+                var npc = Find<DataGridView>(pages,"NpcList");
+                Check((string)npc[3,0].Value=="8","NPC page confused the comparison with the BGEE source");
+                tabs.SelectedIndex = 1;
+                Exception error = null;
+                using (var timer = new Timer { Interval = 80 })
+                {
+                    timer.Tick += delegate {
+                        timer.Stop();
+                        var dialog = Application.OpenForms.Cast<Form>().Single(f=>f.Modal);
+                        try
+                        {
+                            var grid = Find<DataGridView>(dialog,"DrizztDetailsList");
+                            Picture(grid,args,"DrizztTable");
+                            var row = grid.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value=="SPRITE_IS_DEADDRIZZT");
+                            Check((string)row.Cells[2].Value=="1" && (string)row.Cells[3].Value=="未記錄",
+                                "Drizzt details used the BG2 comparison or inferred an unrecorded death");
+                        }
+                        catch (Exception ex) { error=ex; }
+                        finally { dialog.Close(); }
+                    };
+                    timer.Start();
+                    Find<Button>(pages,"ViewDrizztDetails").PerformClick();
+                    Check(!timer.Enabled,"No Drizzt details available");
+                }
+                if (error!=null) throw error;
+                world.SetComparison(null);
+                Check(original.SequenceEqual(Slot.ReadGam(firstGame)) && bytes.SequenceEqual(File.ReadAllBytes(path)) &&
+                    two.Game.Bytes.SequenceEqual(Slot.ReadGam(two.Target)),"Inspection changed a source or target");
+            }
+            finally { File.Delete(path); Directory.Delete(temp); }
         }
 
         static void InspectItems(Control host)

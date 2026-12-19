@@ -129,6 +129,8 @@ internal static class WorldBuildChecks
                     world.SelectedIndex = 3;
                     Get<TextBox>(editor,"NpcSearch").Text = "崔斯特";
                     Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="1" && !save.Enabled,"Death count not persisted");
+                    VerifyComparison(editor,world,root,slot);
+                    Need(!save.Enabled && isolated(),"Comparison changed the active slot");
                 }
             }
             editor.Close();
@@ -136,7 +138,50 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, Save button, two backups, restarts, favorite, guided story and NPC count");
+        Console.WriteLine("PASS built editor, discovery, index, edit, Save button, two backups, restarts, favorite, guided story, NPC count and comparison");
+    }
+
+    static void VerifyComparison(Form editor,TabControl tabs,string root,string slot)
+    {
+        var before = File.ReadAllBytes(slot);
+        var backup = Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",SearchOption.AllDirectories).First();
+        var original = File.ReadAllBytes(backup);
+        var page = Get<UserControl>(editor,"WorldState");
+        page.GetType().GetMethod("SetComparison",BindingFlags.Instance|BindingFlags.NonPublic)
+            .Invoke(page,new object[] { backup });
+        var npc = Get<DataGridView>(editor,"NpcList");
+        Need(npc.RowCount==1 && (string)npc[2,0].Value=="1" && (string)npc[3,0].Value=="未記錄",
+            "Backup comparison lost the NPC difference");
+        tabs.SelectedIndex = 2;
+        var story = Get<DataGridView>(editor,"StoryList");
+        Need(story.RowCount==1 && (string)story[2,0].Value=="12" && (string)story[3,0].Value=="未記錄",
+            "Story comparison lost the encounter count");
+        tabs.SelectedIndex = 1;
+        Exception error = null;
+        using (var timer = new System.Windows.Forms.Timer { Interval = 80 })
+        {
+            timer.Tick += delegate {
+                timer.Stop();
+                var modal = Application.OpenForms.Cast<Form>().Single(f=>f.Modal);
+                try
+                {
+                    var list = Get<DataGridView>(modal,"DrizztDetailsList");
+                    Need(modal.Name=="DrizztDetails" && list.ReadOnly && list.RowCount==8 &&
+                        list.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value=="DRIZZTGNOLLS" &&
+                            ((string)r.Cells[2].Value).StartsWith("12")),"Built Drizzt view did not show the active encounter");
+                }
+                catch (Exception ex) { error=ex; }
+                finally { modal.Close(); }
+            };
+            timer.Start();
+            Get<Button>(editor,"ViewDrizztDetails").PerformClick();
+            Need(!timer.Enabled,"Built Drizzt details not accessible");
+        }
+        if (error!=null) throw error;
+        tabs.SelectedIndex = 2;
+        Get<Button>(editor,"StoryClearCompare").PerformClick();
+        Need(!npc.Columns[3].Visible && !story.Columns[3].Visible && File.ReadAllBytes(slot).SequenceEqual(before) &&
+            File.ReadAllBytes(backup).SequenceEqual(original),"Built comparison changed a file or retained a stale source");
     }
 
     [STAThread]

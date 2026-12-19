@@ -46,10 +46,17 @@ namespace ThreeRealms
         internal int? Value { get { return Local == null ? null : Local.Value; } }
         internal int? Original { get { return Local == null ? null : Local.Original; } }
         internal int? OtherValue { get { return Compared == null ? null : Compared.Value; } }
-        internal bool Comparable { get { return (Local == null || Local.ReadOnlyReason == null) &&
-            (Compared == null || Compared.ReadOnlyReason == null); } }
+        internal bool Comparable { get { return CanCompare(Local,Compared); } }
+        internal static bool CanCompare(GlobalVariable left,GlobalVariable right)
+        {
+            return (left == null || left.ReadOnlyReason == null) && (right == null || right.ReadOnlyReason == null);
+        }
         // Always surface ambiguous rows in the comparison instead of asserting equality.
-        internal bool Differs { get { return !Comparable || Value != OtherValue; } }
+        internal bool Differs { get { return Different(Local,Compared); } }
+        internal static bool Different(GlobalVariable left,GlobalVariable right)
+        {
+            return !CanCompare(left,right) || (left == null ? null : left.Value) != (right == null ? null : right.Value);
+        }
         internal string OriginalText { get { return Local != null && Local.ReadOnlyReason != null ? "無法判讀" : Format(Original); } }
         internal string ValueText { get { return Local != null && Local.ReadOnlyReason != null ? "無法判讀" :
             Changed && !Value.HasValue ? "待刪除" : Format(Value); } }
@@ -58,11 +65,10 @@ namespace ThreeRealms
         {
             return value.HasValue ? value.Value.ToString(CultureInfo.InvariantCulture) : "未記錄";
         }
-        internal bool Matches(string query)
+        internal bool Matches(string query,string captionQuery = null)
         {
-            if (query == "崔斯特瑞姆") query = "崔斯特";
             return Name.IndexOf(query,StringComparison.OrdinalIgnoreCase) >= 0 ||
-                Caption.IndexOf(query,StringComparison.OrdinalIgnoreCase) >= 0;
+                Caption.IndexOf(captionQuery ?? StoryCatalog.Query(query),StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         internal WorldEntry(string name, GlobalVariable local, GlobalVariable compared, bool baldursGate, ResourceCatalog catalog)

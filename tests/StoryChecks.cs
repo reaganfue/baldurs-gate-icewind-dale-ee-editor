@@ -83,6 +83,7 @@ namespace ThreeRealms
                     Need(tabs.TabPages.Cast<TabPage>().Any(p => p.Text=="劇情與人物"),"Missing guided story page");
                     Need(tabs.TabPages.Cast<TabPage>().Any(p => p.Text=="NPC 死亡紀錄"),"Missing NPC browser");
                     tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text=="劇情與人物");
+                    CompareProgress(form,world,slot,args);
                     var find = Field<TextBox>(form,"StorySearch");
                     var key = Field<TextBox>(form,"StoryKey");
                     var choice = Field<ComboBox>(form,"StoryChoice");
@@ -258,7 +259,106 @@ namespace ThreeRealms
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
 
-        static void JumpRelated(Form host,string name,string expected)
+        static void CompareProgress(Form host,WorldStateView world,SaveSession slot,string[] args)
+        {
+            var tabs = Field<TabControl>(host,"WorldPages");
+            var story = Field<DataGridView>(host,"StoryList");
+            var npc = Field<DataGridView>(host,"NpcList");
+            var search = Field<TextBox>(host,"StorySearch");
+            var npcSearch = Field<TextBox>(host,"NpcSearch");
+            var state = Field<ComboBox>(host,"NpcState");
+            var otherBytes = Slot.ReadGam(args[1]);
+            world.SetComparison(args[1]);
+            Need(story.ColumnCount==4 && story.Columns[3].Visible && npc.Columns[3].Visible,
+                "Same-game comparison missing on guided pages");
+            string sourceLabel = Path.GetFileName(Path.GetExtension(args[1]).Equals(".cloud",StringComparison.OrdinalIgnoreCase)
+                ? args[1] : Path.GetDirectoryName(Path.GetFullPath(args[1])));
+            Need(Field<Label>(host,"StorySummary").Text.Contains(sourceLabel) &&
+                (string)Field<ComboBox>(host,"StoryState").SelectedItem=="存檔差異","Unknown comparison source");
+            search.Text = "崔斯特";
+            Need(story.RowCount==3 && (string)story[2,2].Value=="未記錄" && (string)story[3,2].Value=="12",
+                "Wrong Drizzt comparison values");
+            story.CurrentCell = story.Rows[2].Cells[0];
+            Need(Field<TextBox>(host,"StoryInfo").Text.Contains("符合戰後對話計數"),"Missing comparison description");
+            Application.DoEvents();
+            int labelHeight = TextRenderer.MeasureText((string)story[0,2].Value,story.Font,
+                new Size(story.Columns[0].Width-6,Int32.MaxValue),TextFormatFlags.WordBreak).Height;
+            Need(story.Rows[2].Height>=labelHeight,"Comparison clipped the encounter title at minimum size");
+            if (args.Length>=7)
+            {
+                var size = host.ClientSize;
+                host.ClientSize = new Size(1110,438);
+                Picture(world,args,"DrizztCompare");
+                host.ClientSize = size;
+            }
+            JumpRelated(host,"SPRITE_IS_DEADDRIZZT","未記錄","1");
+            Need(tabs.SelectedIndex==3 && (string)npc[3,0].Value=="1","NPC comparison not shared");
+            var path = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"StoryDiff-"+Guid.NewGuid().ToString("N"))).FullName;
+            string file = Path.Combine(path,"BALDUR.GAM");
+            try
+            {
+                var other = SaveData.Parse(slot.Game.Bytes);
+                other.Globals.Set("SPRITE_IS_DEADMODONLY",0);
+                other.Globals.Set("SPRITE_IS_DEADBADFORM",1);
+                other.Globals.Set("SPRITE_IS_DEADALIAS1",1);
+                byte[] bytes = other.Bytes;
+                bytes[SaveData.Parse(bytes).Globals.Find("SPRITE_IS_DEADBADFORM").Offset+0x20] = 9;
+                string exactName = "SPRITE_IS_DEAD妮拉";
+                System.Text.Encoding.UTF8.GetBytes(exactName).CopyTo(bytes,SaveData.Parse(bytes).Globals.Find("SPRITE_IS_DEADALIAS1").Offset);
+                File.WriteAllBytes(file,bytes);
+                world.SetComparison(file);
+                Need(Field<Label>(host,"NpcSummary").Text.Contains(Path.GetFileName(path)),
+                    "Local comparison did not show its slot folder");
+                npcSearch.Text = exactName;
+                Need(npc.RowCount==1 && (string)npc[1,0].Value=="妮拉" && !Field<ComboBox>(host,"NpcChoice").Enabled,
+                    "Alias conversion hid an exact read-only NPC identifier");
+                Field<Button>(host,"NpcRaw").PerformClick();
+                Need(tabs.SelectedIndex==0 && Field<TextBox>(host,"GlobalName").Text==exactName &&
+                    !Field<Button>(host,"EditGlobal").Enabled,"Raw view lost the read-only identifier");
+                Field<Button>(host,"GuidedGlobal").PerformClick();
+                Need(tabs.SelectedIndex==3 && Field<TextBox>(host,"NpcKey").Text==exactName,
+                    "Return to NPC changed the identifier");
+                // A direct jump opens all records. Select differences again for the comparison checks.
+                state.SelectedItem = "存檔差異";
+                Need((string)state.SelectedItem=="存檔差異","Lost the comparison after navigating through raw globals");
+                npcSearch.Text = "BADFORM";
+                var choice = Field<ComboBox>(host,"NpcChoice");
+                Need(npc.RowCount==1 && (string)npc[3,0].Value=="無法判讀" && !choice.Enabled,
+                    "Unrecognized source type suggested a new death flag");
+                Need(Field<TextBox>(host,"NpcInfo").Text.Contains("無法可靠比較"),
+                    "Unrecognized type presented as a verified difference");
+                npcSearch.Text = "MODONLY";
+                Need(npc.RowCount==1 && (string)npc[2,0].Value=="未記錄" && (string)npc[3,0].Value=="0" &&
+                    choice.Enabled && !slot.Game.Globals.HasChanges,"Source-only zero lost or applied");
+                Picture(world,args,"CompareNpc");
+                Choose(choice,0);
+                Field<Button>(host,"NpcApply").PerformClick();
+                Need(npc.RowCount==0 && slot.Game.Globals.Find("SPRITE_IS_DEADMODONLY").Value==0,
+                    "Equal draft remained in differences");
+                state.SelectedItem = "已修改";
+                Need(npc.RowCount==1,"Equal draft no longer available to undo");
+                Field<Button>(host,"NpcUndo").PerformClick();
+                state.SelectedItem = "存檔差異";
+                Need(npc.RowCount==1 && (string)npc[2,0].Value=="未記錄" && !slot.Game.Globals.HasChanges,
+                    "Undo dropped the comparison-only NPC");
+                Field<Button>(host,"NpcClearCompare").PerformClick();
+                Need(npc.RowCount==0 && !npc.Columns[3].Visible && !story.Columns[3].Visible &&
+                    !state.Items.Contains("存檔差異") && !Field<DataGridView>(host,"GlobalList").Columns[4].Visible,
+                    "Clearing comparison kept a value or actor from another save");
+                Need(bytes.SequenceEqual(File.ReadAllBytes(file)),"Comparison modified a source file");
+            }
+            finally { File.Delete(file); Directory.Delete(path); }
+            world.SetComparison(args[1]);
+            world.SetContext(GameProfile.All[0],new SaveSession(args[1]),null);
+            Need(!story.Columns[3].Visible && !state.Items.Contains("存檔差異") &&
+                !Field<Button>(host,"NpcClearCompare").Enabled,"Previous comparison leaked across slots");
+            world.SetContext(GameProfile.All[0],slot,null);
+            tabs.SelectedIndex = 2;
+            Need(slot.Game.Bytes.SequenceEqual(Slot.ReadGam(args[0])) && otherBytes.SequenceEqual(Slot.ReadGam(args[1])),
+                "Draft or comparison changed the source saves");
+        }
+
+        static void JumpRelated(Form host,string name,string expected,string compared=null)
         {
             var button = Field<Button>(host,Field<TabControl>(host,"WorldPages").SelectedIndex==3 ? "NpcRelated" : "StoryRelated");
             Need(button.Enabled,"No related records for "+name);
@@ -275,6 +375,8 @@ namespace ThreeRealms
                         var row = grid.Rows.Cast<DataGridViewRow>().SingleOrDefault(r=>(string)r.Cells[1].Value==name);
                         Need(row!=null,"Related record missing: "+name);
                         Need((string)row.Cells[2].Value==expected && (string)row.Cells[3].Value==expected,"Mismatched related values");
+                        if (compared != null)
+                            Need(grid.Columns[4].Visible && (string)row.Cells[4].Value==compared,"Missing related comparison");
                         grid.CurrentCell = row.Cells[0];
                         Field<Button>(modal,"OpenRelated").PerformClick();
                         visited = true;

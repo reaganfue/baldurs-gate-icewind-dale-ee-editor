@@ -10,11 +10,12 @@ namespace ThreeRealms
 {
     internal sealed class InheritanceView : UserControl
     {
-        private const string Drizzt = "BG1DrizztItem";
-        private const string DrizztDeath = "SPRITE_IS_DEADDRIZZT";
+        internal const string Drizzt = "BG1DrizztItem";
+        internal const string DrizztDeath = "SPRITE_IS_DEADDRIZZT";
         private static readonly string[] Names = WorldEntry.LegacyNames;
         private static readonly string[] Descriptions = { "涅拉的感情進度", "多恩的熟識紀錄", "拉薩德的感情進度", "《龍矛圍城》繼承標記" };
         private readonly Button itemRules = ReferenceUi.Button("查看物品條件…","ViewImportItems");
+        private readonly Button drizztDetails = ReferenceUi.Button("查看崔斯特紀錄…", "ViewDrizztDetails");
 
         private readonly TableLayoutPanel body = ReferenceUi.Table(), grid = ReferenceUi.Table(5);
         private readonly Label goal = ReferenceUi.Caption(""), sourceNote = ReferenceUi.Caption(""),
@@ -53,8 +54,9 @@ namespace ThreeRealms
             drizztPreview.Name = "DrizztPreview";
             foreach (var label in new[] { sourceNote, evidence, drizztHelp }) label.ForeColor = ReferenceUi.Muted;
 
-            AddRow(Fields(0,new[] { 156 },goal,itemRules), 32);
+            AddRow(Fields(0, new[] { 156, 156 }, goal, drizztDetails, itemRules), 32);
             itemRules.Click += delegate { ShowItemRules(); };
+            drizztDetails.Click += delegate { ShowDrizztDetails(); };
             AddRow(Fields(1, new[] { 98 }, ReferenceUi.Caption("目前進度"), targetField), 26);
             var sourceRow = Fields(1, new[] { 98, 128, 86 }, ReferenceUi.Caption("一代來源"), sourceField, browse, clear);
             AddRow(sourceRow, 26);
@@ -170,7 +172,7 @@ namespace ThreeRealms
         private void RefreshView()
         {
             bool one = One, two = Two;
-            itemRules.Enabled = one || two;
+            itemRules.Enabled = drizztDetails.Enabled = one || two;
             body.SuspendLayout();
             refreshing = true;
             try
@@ -284,7 +286,7 @@ namespace ThreeRealms
             return output == null || String.IsNullOrEmpty(output.ReadOnlyReason) ? null : output.ReadOnlyReason;
         }
 
-        private static HashSet<string> HeldItems(SaveData save, out bool unreadable)
+        internal static HashSet<string> HeldItems(SaveData save, out bool unreadable)
         {
             var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             unreadable = false;
@@ -309,6 +311,34 @@ namespace ThreeRealms
             return "崔斯特死亡計數　" + ValueText(save.Globals.Find(DrizztDeath)) +
                 "。缺少紀錄無法判定生死，有計數也無法判定擊殺者。" + Environment.NewLine +
                 "一代隊伍裝備　" + String.Join("　", items);
+        }
+
+        private void ShowDrizztDetails()
+        {
+            if (!One && !Two) return;
+            SaveData first = One ? target : null;
+            string firstSlot = One ? targetField.Text : "未選一代來源";
+            string firstUnavailable = "未選一代來源";
+            if (Two && source != null)
+            {
+                firstSlot = source.Target;
+                if (!SourceReady)
+                    firstSlot += "（待確認為一代來源）";
+                else if (SourceChanged())
+                    firstSlot += "（來源已變更或無法核對，請重新選擇）";
+                else
+                    first = source.Game;
+                firstUnavailable = "未能核對";
+            }
+            else if (Two && sourceProblem != null)
+            {
+                firstSlot = sourceProblem;
+                firstUnavailable = "未能核對";
+            }
+
+            using (var dialog = new DrizztDialog(first, firstSlot, firstUnavailable,
+                Two ? target : null, Two ? targetField.Text : "未選二代目標", Font))
+                dialog.ShowDialog(this);
         }
 
         private void ShowItemRules()
@@ -400,10 +430,7 @@ namespace ThreeRealms
         private void ApplyVariables()
         {
             if (!Two || !SourceReady) return;
-            bool changed;
-            try { changed = source.ContentChanged(); }
-            catch (InvalidDataException) { changed = true; }
-            if (changed)
+            if (SourceChanged())
             {
                 ResetSource();
                 sourceProblem = "一代來源已變更或無法核對，請重新選擇。已保留二代草稿。";
@@ -429,6 +456,12 @@ namespace ThreeRealms
             // All four names are valid constants. Set accepts every signed integer on a writable row.
             foreach (var change in changes) target.Globals.Set(change.Key, change.Value);
             if (changes.Count != 0) NotifyChanged("已帶入 " + changes.Count + " 項至二代草稿。");
+        }
+
+        private bool SourceChanged()
+        {
+            try { return source.ContentChanged(); }
+            catch (InvalidDataException) { return true; }
         }
 
         private void ApplyDrizzt()
