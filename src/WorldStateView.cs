@@ -212,11 +212,28 @@ namespace ThreeRealms
                     using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
                         before.Game.Globals,other,available,index,actors,previous,filterScript,resources!=null && scanning))
                     {
-                        dialog.Diagnose=async step=>{
+                        dialog.Diagnose=async (flow,step,preview)=>{
                             Func<bool> active=()=>current() && !dialog.IsDisposed && dialog.Visible &&
                                 dialog.DialogResult==DialogResult.None && dialog.Selection==step;
                             if(!active() || resources==null || (index==null && !await ScanIndex(dialog,active)) || !active()) return null;
                             var snapshot=index;
+                            if(preview)
+                            {
+                                using(var plan=new BranchPlanDialog(Font,flow,step,snapshot,before,slot,FindRule,
+                                    ()=>active() && snapshot==index))
+                                {
+                                    Inspect(plan,dialog);
+                                    // A comparison or catalog refresh can invalidate navigation after Apply.
+                                    // The completed draft and its undo still belong to this same target.
+                                    if(plan.Applied!=null && target==before && profile==game)
+                                    {
+                                        lastBatch=plan.Applied;
+                                        AfterChange(plan.SelectedName);
+                                        if(active()) dialog.AppliedPlan(plan.SelectedName);
+                                    }
+                                }
+                                return active() ? snapshot : null;
+                            }
                             Func<string,WorldEntry> lookup=name=>new WorldEntry(name,before.Game.Globals.Find(name),
                                 other==null ? null : other.Find(name),true,resources);
                             using(var report=new BranchDiagnosis(Font,snapshot,step.Key,step.Source,step.Value,null,

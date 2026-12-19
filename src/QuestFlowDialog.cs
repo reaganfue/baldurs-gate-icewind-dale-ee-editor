@@ -30,6 +30,7 @@ namespace ThreeRealms
             detail=Readout("FlowDetail","節點說明與出處");
         readonly Button open=ReferenceUi.Button("前往紀錄","OpenFlowRecord",true),
             diagnose=ReferenceUi.Button("卡關分析…","FlowDiagnosis",true),
+            plan=ReferenceUi.Button("分支預覽…","FlowPlan"),
             people=ReferenceUi.Button("相關人物","FlowPeople"),
             sources=ReferenceUi.Button("查看引用…","FlowSources"),
             parent=ReferenceUi.Button("回上游","FlowParent"),next=ReferenceUi.Button("下一個同值分支","FlowShared");
@@ -38,7 +39,12 @@ namespace ThreeRealms
         readonly Dictionary<string,List<string>> peopleByKey;
         readonly GlobalVariables variables,other;
         WorldReferences index;
-        internal Func<QuestStep,System.Threading.Tasks.Task<WorldReferences>> Diagnose;
+        internal Func<QuestFlow,QuestStep,bool,System.Threading.Tasks.Task<WorldReferences>> Diagnose;
+        internal void AppliedPlan(string key)
+        {
+            SelectedName=key;
+            DialogResult=DialogResult.OK;
+        }
         internal QuestStep Selection { get { return at<0 || Current==null ? null : Current.Steps[at]; } }
         bool diagnosing;
         bool canRead;
@@ -152,11 +158,12 @@ namespace ThreeRealms
             read.Controls.Add(buttons,0,4);
             panes.Controls.Add(read,2,0);
             body.Controls.Add(panes,0,1);
-            var footer=ReferenceUi.Table(5);
+            var footer=ReferenceUi.Table(6);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,202));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,124));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
             status.Name="FlowStatus";
             status.ForeColor=ReferenceUi.Muted;
@@ -173,16 +180,19 @@ namespace ThreeRealms
             CancelButton=close;
             footer.Controls.Add(people,2,0);
             footer.Controls.Add(diagnose,3,0);
-            footer.Controls.Add(close,4,0);
-            diagnose.Click+=async delegate {
+            footer.Controls.Add(plan,4,0);
+            footer.Controls.Add(close,5,0);
+            EventHandler inspect=async (sender,args)=>{
                 var step=Selection;
                 if(step==null || Diagnose==null || diagnosing || cancelled) return;
                 diagnosing=true;
-                diagnose.Enabled=false;
-                diagnose.Text=this.index==null ? "讀取條件中…" : "分析中…";
+                diagnose.Enabled=plan.Enabled=false;
+                var button=(Button)sender;
+                string caption=button.Text;
+                button.Text=this.index==null ? "讀取條件中…" : "分析中…";
                 try
                 {
-                    var loaded=await Diagnose(step);
+                    var loaded=await Diagnose(Current,step,button==plan);
                     if(loaded!=null && (loaded!=this.index || !this.canRead) && !cancelled && !IsDisposed && Selection==step)
                     {
                         this.index=loaded;
@@ -195,11 +205,13 @@ namespace ThreeRealms
                     diagnosing=false;
                     if(!IsDisposed && Visible && !cancelled)
                     {
-                        diagnose.Text="卡關分析…";
-                        diagnose.Enabled=Selection!=null && canDiagnose;
+                        button.Text=caption;
+                        diagnose.Enabled=plan.Enabled=Selection!=null && canDiagnose;
                     }
                 }
             };
+            diagnose.Click+=inspect;
+            plan.Click+=inspect;
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             chart.Pick+=SelectStep;
@@ -387,7 +399,7 @@ namespace ThreeRealms
             people.Enabled=count>0;
             people.Text=count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
-            diagnose.Enabled=step!=null && canDiagnose && !diagnosing;
+            diagnose.Enabled=plan.Enabled=step!=null && canDiagnose && !diagnosing;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
             status.Text="連線供查閱。數值相符無法證明走過該分支或領過獎勵。";
