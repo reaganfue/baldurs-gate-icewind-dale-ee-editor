@@ -70,6 +70,34 @@ namespace ThreeRealms
         }
     }
 
+    internal sealed class SectionCondition
+    {
+        internal readonly string Name;
+        internal readonly WorldReference Instruction;
+
+        internal SectionCondition(string name, WorldReference instruction)
+        {
+            Name = name;
+            Instruction = instruction;
+        }
+    }
+
+    internal sealed class ReferenceSection
+    {
+        private readonly string category;
+        private readonly int number;
+        internal readonly SectionCondition[] Conditions;
+
+        internal ReferenceSection(string category, int number, SectionCondition[] conditions)
+        {
+            this.category = category;
+            this.number = number;
+            Conditions = conditions;
+        }
+
+        internal string Label { get { return category + " " + number.ToString(CultureInfo.InvariantCulture); } }
+    }
+
     internal sealed class WorldReferences
     {
         private const ushort Script = 1007, Dialogue = 1011;
@@ -131,6 +159,8 @@ namespace ThreeRealms
             new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, List<WorldReference>> details =
             new Dictionary<string, List<WorldReference>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<ReferenceSection>> sections =
+            new Dictionary<string, List<ReferenceSection>>(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> failures = new List<string>();
         private int failureCount, resourcesRead;
         private bool emptyArchiveIndex;
@@ -202,6 +232,27 @@ namespace ThreeRealms
         {
             List<WorldReference> entries;
             return name != null && details.TryGetValue(name, out entries) ? entries.ToArray() : new WorldReference[0];
+        }
+
+        internal ReferenceSection[] Sections(WorldReference instruction)
+        {
+            List<ReferenceSection> source;
+            if (instruction == null || !sections.TryGetValue(instruction.Source, out source)) return new ReferenceSection[0];
+
+            var matches = new List<ReferenceSection>();
+            var matchingText = new Dictionary<SectionCondition[], bool>();
+            foreach (ReferenceSection section in source)
+            {
+                // Multiple DLG rows can share the same condition text.
+                bool contains;
+                if (!matchingText.TryGetValue(section.Conditions, out contains))
+                {
+                    contains = section.Conditions.Any(condition => condition.Instruction == instruction);
+                    matchingText.Add(section.Conditions, contains);
+                }
+                if (contains) matches.Add(section);
+            }
+            return matches.ToArray();
         }
 
         internal string[] KeysForSource(string source)
@@ -347,7 +398,7 @@ namespace ThreeRealms
                 RequireHeader(reader, "DLG V1.0");
                 reader.BaseStream.Position = offset + 24;
                 long bytesScanned = 0;
-                var seenText = new HashSet<ulong>();
+                var seenText = new Dictionary<ulong, SectionCondition[]>();
                 for (int table = 0; table < 3; table++)
                 {
                     long tablePosition = reader.ReadUInt32();
@@ -359,11 +410,19 @@ namespace ThreeRealms
                         reader.BaseStream.Position = offset + tablePosition + row * 8L;
                         uint textPosition = reader.ReadUInt32(), textLength = reader.ReadUInt32();
                         CheckRange(length, textPosition, textLength);
-                        if (textLength == 0 || !seenText.Add(((ulong)textPosition << 32) | textLength)) continue;
-                        bytesScanned += textLength;
-                        if (bytesScanned > ResourceLimit) throw new InvalidDataException();
-                        reader.BaseStream.Position = offset + textPosition;
-                        ScanDialogue(ReadText(reader, (int)textLength), found, table < 2);
+                        if (textLength == 0) continue;
+                        ulong location = ((ulong)textPosition << 32) | textLength;
+                        SectionCondition[] conditions;
+                        if (!seenText.TryGetValue(location, out conditions))
+                        {
+                            bytesScanned += textLength;
+                            if (bytesScanned > ResourceLimit) throw new InvalidDataException();
+                            reader.BaseStream.Position = offset + textPosition;
+                            ScanDialogue(ReadText(reader, (int)textLength), found, table < 2);
+                            conditions = found.TakeConditions();
+                            seenText.Add(location, conditions);
+                        }
+                        if (table < 2) found.AddSection(table == 0 ? "對話狀態條件" : "對話回應條件", (int)row + 1, conditions);
                     }
                     reader.BaseStream.Position = nextTable;
                 }
@@ -389,18 +448,31 @@ namespace ThreeRealms
                 }
                 references.AddRange(entry.Value.Values);
             }
+            if (found.Sections.Count > 0)
+            {
+                List<ReferenceSection> source;
+                if (sections.TryGetValue(name, out source)) source.AddRange(found.Sections);
+                else sections.Add(name, found.Sections);
+            }
             resourcesRead++;
         }
 
         private static void ScanRecords(string script, Regex pattern, Dictionary<int, string> calls, ResourceReferences found)
         {
             bool inRule = false, awaitingCondition = false, inCondition = false;
-            foreach (Match record in pattern.Matches(script))
+            int conditionNumber = 0;
+            for (Match record = pattern.Match(script); record.Success; record = record.NextMatch())
             {
                 string boundary = record.Groups["boundary"].Value;
                 if (boundary.Length != 0)
                 {
+                    if (inCondition)
+                    {
+                        if (boundary != "CO") throw new InvalidDataException();
+                        found.AddSection("腳本條件", conditionNumber, found.TakeConditions());
+                    }
                     inCondition = boundary == "CO" && awaitingCondition;
+                    if (inCondition) conditionNumber++;
                     awaitingCondition = false;
                     if (boundary == "CR")
                     {
@@ -418,11 +490,12 @@ namespace ThreeRealms
                 string value = record.Groups["value"].Value;
                 int? flags = IntegerValue(record.Groups["flags"].Value);
                 bool negated = (flags.GetValueOrDefault() & 1) != 0;
+                bool completeCondition = inCondition && flags.HasValue;
                 if (call == "Dead")
-                    AddDeath(found, first, negated);
+                    AddDeath(found, first, negated, completeCondition);
                 else if (IsVariableComparison(call))
                 {
-                    if (inCondition && flags.HasValue) AddComparisonPair(found, call, first, second, negated);
+                    if (completeCondition) AddComparisonPair(found, call, first, second, negated);
                 }
                 else if (call == "AddGlobals")
                     AddGlobals(found, call, first, second);
@@ -432,16 +505,17 @@ namespace ThreeRealms
                 {
                     Variable variable = PackedVariable(first);
                     if (variable.IsGlobal) AddOperation(found, call, variable.Name, value, negated, flags.HasValue,
-                        record.Groups["secondInt"].Value, record.Groups["thirdInt"].Value);
+                        record.Groups["secondInt"].Value, record.Groups["thirdInt"].Value, completeCondition);
                 }
             }
+            if (inCondition || inRule) throw new InvalidDataException();
         }
 
         private static void ScanDialogue(string script, ResourceReferences found, bool triggerTable)
         {
             bool pendingNegation = false;
             int depth = 0;
-            foreach (Match token in DialogueToken.Matches(script))
+            for (Match token = DialogueToken.Match(script); token.Success; token = token.NextMatch())
             {
                 if (token.Groups["comment"].Success) continue;
                 string text = token.Value;
@@ -452,9 +526,10 @@ namespace ThreeRealms
                 string call;
                 if (!DialogueCalls.TryGetValue(text, out call)) continue;
                 int start = token.Index + token.Length;
+                bool condition = triggerTable && depth == 0;
                 if (IsVariableComparison(call))
                 {
-                    if (triggerTable && depth == 0)
+                    if (condition)
                     {
                         Match pair = DialogueComparisonArguments.Match(script, start);
                         if (pair.Success) AddComparisonPair(found, call, pair.Groups["first"].Value, pair.Groups["second"].Value, negated);
@@ -464,7 +539,7 @@ namespace ThreeRealms
                 if (call == "Dead")
                 {
                     Match dead = DialogueDead.Match(script, start);
-                    if (dead.Success) AddDeath(found, dead.Groups["name"].Value, negated);
+                    if (dead.Success) AddDeath(found, dead.Groups["name"].Value, negated, condition);
                     continue;
                 }
 
@@ -501,7 +576,13 @@ namespace ThreeRealms
                     AddOperation(found, call, first, numbers.Groups["one"].Value, negated, triggerTable,
                         numbers.Groups["two"].Value, numbers.Groups["extra"].Value);
                 }
-                else AddOperation(found, call, first, ReadDialogueValue(script, args), negated, triggerTable);
+                else
+                {
+                    string value = ReadDialogueValue(script, args);
+                    bool complete = call == "Global" || call == "GlobalGT" || call == "GlobalLT"
+                        ? value.Length > 0 : script[args.Index + args.Length - 1] == ')';
+                    AddOperation(found, call, first, value, negated, triggerTable, includeCondition: condition && complete);
+                }
             }
         }
 
@@ -528,8 +609,10 @@ namespace ThreeRealms
             if (GlobalVariables.NameError(first) != null || GlobalVariables.NameError(second) != null) return;
             GlobalComparison comparison = CompareOperator(call);
             string expression = "判斷 " + Operand(first) + " " + Comparison(comparison, negated) + " " + Operand(second);
-            found.Add(first, call, "判斷", expression, comparison: comparison, negated: negated, leftKey: first, rightKey: second);
-            found.Add(second, call, "判斷", expression, comparison: comparison, negated: negated, leftKey: first, rightKey: second);
+            var instruction = found.Add(first, call, "判斷", expression, comparison: comparison, negated: negated,
+                leftKey: first, rightKey: second, includeCondition: true);
+            found.Add(second, call, "判斷", expression, comparison: comparison, negated: negated, leftKey: first, rightKey: second,
+                existingInstruction: instruction);
         }
 
         private static string Operand(string key)
@@ -537,11 +620,11 @@ namespace ThreeRealms
             return key.All(c=>Char.IsLetterOrDigit(c) || c=='_') ? key : "「" + key + "」";
         }
 
-        private static void AddDeath(ResourceReferences found, string name, bool negated)
+        private static void AddDeath(ResourceReferences found, string name, bool negated, bool includeCondition)
         {
             if (!IsVariableName(name)) return;
             found.Add(DeathPrefix + name, "Dead", "判斷", "檢查「" + name + "」的死亡紀錄" +
-                (negated ? "，對結果取否定" : ""), direct: false);
+                (negated ? "，對結果取否定" : ""), direct: false, includeCondition: includeCondition);
         }
 
         private static void AddIncrementOnce(ResourceReferences found, string call, Variable guard, Variable target, string operand)
@@ -558,7 +641,7 @@ namespace ThreeRealms
         }
 
         private static void AddOperation(ResourceReferences found, string call, string name, string operand, bool negated,
-            bool canEvaluateComparison, string second = "", string third = "")
+            bool canEvaluateComparison, string second = "", string third = "", bool includeCondition = false)
         {
             int? value = IntegerValue(operand);
             string argument = String.IsNullOrEmpty(operand) ? "未辨識的參數" : operand;
@@ -567,7 +650,8 @@ namespace ThreeRealms
                 case "Global": case "GlobalGT": case "GlobalLT":
                     GlobalComparison comparison = CompareOperator(call);
                     found.Add(name, call, "判斷", "判斷本值 " + Comparison(comparison, negated) + " " + argument, value,
-                        comparison: canEvaluateComparison ? comparison : GlobalComparison.None, negated: negated);
+                        comparison: canEvaluateComparison ? comparison : GlobalComparison.None, negated: negated,
+                        includeCondition: includeCondition);
                     break;
                 case "SetGlobal":
                     found.Add(name, call, "寫入", "將本值設為 " + argument, value);
@@ -580,13 +664,16 @@ namespace ThreeRealms
                     found.Add(name, call, "計時", "設定" + clock + "計時器，時間參數 " + argument, value);
                     break;
                 case "GlobalTimerExpired": case "RealGlobalTimerExpired":
-                    found.Add(name, call, "計時", "檢查計時器已到期" + (negated ? "，對結果取否定" : ""));
+                    found.Add(name, call, "計時", "檢查計時器已到期" + (negated ? "，對結果取否定" : ""),
+                        includeCondition: includeCondition);
                     break;
                 case "GlobalTimerNotExpired": case "RealGlobalTimerNotExpired":
-                    found.Add(name, call, "計時", "檢查計時器尚未到期" + (negated ? "，對結果取否定" : ""));
+                    found.Add(name, call, "計時", "檢查計時器尚未到期" + (negated ? "，對結果取否定" : ""),
+                        includeCondition: includeCondition);
                     break;
                 case "GlobalTimerExact": case "RealGlobalTimerExact":
-                    found.Add(name, call, "計時", "檢查計時器的到期時點" + (negated ? "，對結果取否定" : ""));
+                    found.Add(name, call, "計時", "檢查計時器的到期時點" + (negated ? "，對結果取否定" : ""),
+                        includeCondition: includeCondition);
                     break;
                 case "SetGlobalTimerRandom":
                     found.Add(name, call, "計時", "設定隨機長度的計時器" +
@@ -658,18 +745,36 @@ namespace ThreeRealms
 
         private sealed class ResourceReferences
         {
+            private static readonly SectionCondition[] NoConditions = new SectionCondition[0];
             private readonly string source;
+            private readonly List<SectionCondition> conditions = new List<SectionCondition>();
+            private readonly HashSet<WorldReference> conditionInstructions = new HashSet<WorldReference>();
             internal readonly HashSet<string> DirectNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             internal readonly Dictionary<string, Dictionary<string, WorldReference>> Entries =
                 new Dictionary<string, Dictionary<string, WorldReference>>(StringComparer.OrdinalIgnoreCase);
+            internal readonly List<ReferenceSection> Sections = new List<ReferenceSection>();
 
             internal ResourceReferences(string source) { this.source = source; }
 
-            internal void Add(string name, string call, string kind, string description, int? value = null, bool direct = true,
-                GlobalComparison comparison = GlobalComparison.None, bool negated = false, string leftKey = null,
-                string rightKey = null)
+            internal SectionCondition[] TakeConditions()
             {
-                if (!IsVariableName(name)) return;
+                if (conditions.Count == 0) return NoConditions;
+                var result = conditions.ToArray();
+                conditions.Clear();
+                conditionInstructions.Clear();
+                return result;
+            }
+
+            internal void AddSection(string category, int number, SectionCondition[] section)
+            {
+                if (section.Length > 0) Sections.Add(new ReferenceSection(category, number, section));
+            }
+
+            internal WorldReference Add(string name, string call, string kind, string description, int? value = null, bool direct = true,
+                GlobalComparison comparison = GlobalComparison.None, bool negated = false, string leftKey = null,
+                string rightKey = null, bool includeCondition = false, WorldReference existingInstruction = null)
+            {
+                if (!IsVariableName(name)) return null;
                 if (direct) DirectNames.Add(name);
                 Dictionary<string, WorldReference> entries;
                 if (!Entries.TryGetValue(name, out entries))
@@ -684,7 +789,13 @@ namespace ThreeRealms
                 WorldReference previous;
                 if (!entries.TryGetValue(identity, out previous) ||
                     (!previous.CanEvaluate && comparison != GlobalComparison.None && value.HasValue))
-                    entries[identity] = new WorldReference(source, kind, expression, value, comparison, negated, leftKey, rightKey);
+                {
+                    previous = existingInstruction ??
+                        new WorldReference(source, kind, expression, value, comparison, negated, leftKey, rightKey);
+                    entries[identity] = previous;
+                }
+                if (includeCondition && conditionInstructions.Add(previous)) conditions.Add(new SectionCondition(name, previous));
+                return previous;
             }
         }
 

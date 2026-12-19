@@ -266,6 +266,14 @@ internal static class WorldBuildChecks
                     var trigger=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[3].Value=="12");
                     Need((string)trigger.Cells[4].Value=="符合" && (string)trigger.Cells[5].Value=="不符合" &&
                         (string)trigger.Cells[6].Value=="不符合","Built editor confused the saved 12 with either 13");
+                    list.CurrentCell=trigger.Cells[0];
+                    Need(window.Controls.Find("ShowSection",true).Length==1,"No same-section inspection in the built editor");
+                    InspectModal(window,"ShowSection",section=>{
+                        var check=Get<DataGridView>(section,"SectionList").CurrentRow;
+                        Need((string)check.Cells[0].Value=="DRIZZTGNOLLS" && (string)check.Cells[2].Value=="符合" &&
+                            (string)check.Cells[3].Value=="不符合" && (string)check.Cells[4].Value=="不符合",
+                            "Section did not preserve the selected dialogue check");
+                    });
                     Get<TextBox>(window,"SourceSearch").Text="HELPDRIZZT";
                     Get<Button>(window,"OpenSourceVariable").PerformClick();
                     Need(window.DialogResult==DialogResult.OK,"Cannot navigate from DRIZZT.DLG");
@@ -430,8 +438,10 @@ internal static class WorldBuildChecks
         string sav=Path.ChangeExtension(slot,"SAV");
         byte[] baseline=File.ReadAllBytes(slot), areas=File.ReadAllBytes(sav);
         string[] keys={"BG1DRIZZTITEM","BD_HAVE_SOD","BD_SOD_IMPORT_11"};
+        string[] encounter={"SPRITE_IS_DEADC6DRIZZ2","DRIZZTFIGHTBODHI"};
+        byte[] afterFlags=null;
         var type=Assembly.LoadFrom(Path.Combine(root,"Editor.exe")).GetType("ThreeRealms.EditorForm",true);
-        for(int pass=0; pass<2; pass++)
+        for(int pass=0; pass<3; pass++)
         using(var editor=(Form)Activator.CreateInstance(type,true))
         {
             editor.ShowInTaskbar=false;
@@ -449,6 +459,22 @@ internal static class WorldBuildChecks
             Get<TabControl>(editor,"WorldPages").SelectedIndex=1;
             var save=Get<Button>(editor,"Save");
             Need(!save.Enabled,"Unexpected existing draft");
+            if (pass==2)
+            {
+                InspectModal(editor,"ViewDrizztDetails",window=>{
+                    var list=Get<DataGridView>(window,"DrizztDetailsList");
+                    foreach (var key in encounter)
+                        Need(list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==key)
+                            .Cells[3].Value.ToString().StartsWith("1"),"Missing reopened "+key);
+                    Need((string)list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==
+                        "SPRITE_IS_DEADDRIZZT").Cells[3].Value=="未記錄","Changed the other death count");
+                });
+                Need(isolated() && !save.Enabled && File.ReadAllBytes(sav).SequenceEqual(areas),
+                    "Reopened player slot or unexpected side effects");
+                editor.Close();
+                Application.DoEvents();
+                continue;
+            }
             InspectModal(editor,"ViewImportItems",window=>{
                 var grid=Get<DataGridView>(window,"ImportItemsList");
                 Need(grid.RowCount==15,"Missing item comparisons");
@@ -497,10 +523,53 @@ internal static class WorldBuildChecks
                     System.Text.Encoding.ASCII.GetString(actual,at,32).TrimEnd('\0')==key);
                 Need(BitConverter.ToInt32(actual,offset+0x28)==1,"Incorrect stored flag "+key);
             }
+            if(pass==0) afterFlags=actual;
+            else
+            {
+                Need(actual.SequenceEqual(afterFlags),"Item flag slot changed on reopen");
+                InspectModal(editor,"ViewDrizztDetails",window=>{
+                    var list=Get<DataGridView>(window,"DrizztDetailsList");
+                    list.CurrentCell=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==encounter[0]).Cells[0];
+                    InspectModal(window,"EditDrizztRecords",plan=>{
+                        var rows=Get<DataGridView>(plan,"RelatedList");
+                        Need(rows.RowCount==6 && (string)rows.CurrentRow.Cells[1].Value==encounter[0],
+                            "Wrong current-game group in delivery");
+                        foreach(string key in encounter)
+                        {
+                            rows.CurrentCell=rows.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==key).Cells[0];
+                            var choice=Get<ComboBox>(plan,"RelatedChoice");
+                            choice.SelectedItem=choice.Items.Cast<object>().Single(c=>c.ToString().StartsWith("1 "));
+                        }
+                        Get<Button>(plan,"PreviewRelated").PerformClick();
+                        Need(rows.RowCount==2 && !save.Enabled && isolated(),"Premature Drizzt change");
+                        Get<Button>(plan,"ApplyRelated").PerformClick();
+                    });
+                });
+                Need(save.Enabled && isolated() && File.ReadAllBytes(slot).SequenceEqual(afterFlags) &&
+                    Get<Button>(editor,"InheritanceRevertBatch").Enabled,"Missing current-game draft");
+                save.PerformClick();
+                Need(!save.Enabled && isolated(),"Did not reload the second BG2 backup");
+                var copies=Directory.GetFiles(Path.Combine(root,"備份","BG2EE"),"BALDUR.GAM",SearchOption.AllDirectories);
+                Need(copies.Length==2 && copies.Any(file=>File.ReadAllBytes(file).SequenceEqual(afterFlags) &&
+                    File.ReadAllBytes(Path.ChangeExtension(file,"SAV")).SequenceEqual(areas)),
+                    "Missing full backup of the flag-only save");
+                byte[] updated=File.ReadAllBytes(slot);
+                int nextStart=BitConverter.ToInt32(updated,0x38);
+                Need(BitConverter.ToInt32(updated,0x3c)==count+2 &&
+                    updated.Skip(nextStart).Take(count*84).SequenceEqual(actual.Skip(start).Take(count*84)) &&
+                    File.ReadAllBytes(sav).SequenceEqual(areas),"Earlier globals or area changed");
+                foreach(string key in encounter)
+                {
+                    int offset=Enumerable.Range(count,2).Select(i=>nextStart+i*84).Single(at=>
+                        System.Text.Encoding.ASCII.GetString(updated,at,32).TrimEnd('\0')==key);
+                    Need(BitConverter.ToInt32(updated,offset+0x28)==1,"Incorrect current-game record "+key);
+                }
+            }
             editor.Close();
             Application.DoEvents();
         }
         Console.WriteLine("PASS built BG2 item flag preview, three writes, complete backup, unchanged SAV and restart");
+        Console.WriteLine("PASS same-section judgments, BG2 Drizzt and Bodhi writes, second backup and independent death on reopen");
     }
     [STAThread]
     public static int Main(string[] args)

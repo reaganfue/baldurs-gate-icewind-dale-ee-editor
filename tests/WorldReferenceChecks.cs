@@ -15,10 +15,15 @@ namespace ThreeRealms
         private static byte[] Script(string name, int opcode = 16399, long value = 0, long flags = 0,
             string second = "", bool inCondition = true)
         {
-            string trigger = "TR\n" + opcode + " " + value + " " + flags + " 0 0 \"" + name +
-                "\" \"" + second + "\" OB\n0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\nTR\n";
+            string trigger = Trigger(name, opcode, value, flags, second);
             return Encoding.ASCII.GetBytes("SC\nCR\nCO\n" + (inCondition ? trigger : "") + "CO\nRS\n" +
                 (inCondition ? "" : trigger) + "RS\nCR\nSC\n");
+        }
+
+        private static string Trigger(string name, int opcode = 16399, long value = 0, long flags = 0, string second = "")
+        {
+            return "TR\n" + opcode + " " + value + " " + flags + " 0 0 \"" + name +
+                "\" \"" + second + "\" OB\n0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\nTR\n";
         }
 
         private static byte[] ActionScript(string name, int action=30,string numbers="1 0 0 0 0")
@@ -39,6 +44,41 @@ namespace ThreeRealms
                     52, table == 0 ? 1u : 0u, 52, table == 1 ? 1u : 0u, 52, table == 2 ? 1u : 0u, 0, 60,
                     invalidSize ? (uint)bytes.Length + 1 : (uint)bytes.Length }) writer.Write(field);
                 writer.Write(bytes);
+                return data.ToArray();
+            }
+        }
+
+        private static byte[] DialogueTables(params string[][] tables)
+        {
+            int tableOffset = 52, textOffset = tableOffset + tables.Sum(table => table.Length) * 8;
+            var offsets = new System.Collections.Generic.Dictionary<string, int>();
+            using (var text = new MemoryStream())
+            using (var data = new MemoryStream())
+            using (var writer = new BinaryWriter(data))
+            {
+                writer.Write(Encoding.ASCII.GetBytes("DLG V1.0"));
+                foreach (uint stateField in new uint[] { 0, 52, 0, 52 }) writer.Write(stateField);
+                foreach (var table in tables)
+                {
+                    writer.Write(tableOffset);
+                    writer.Write(table.Length);
+                    tableOffset += table.Length * 8;
+                }
+                writer.Write(0);
+                foreach (string row in tables.SelectMany(table => table))
+                {
+                    byte[] bytes = Encoding.ASCII.GetBytes(row);
+                    int offset;
+                    if (!offsets.TryGetValue(row, out offset))
+                    {
+                        offset = textOffset + (int)text.Length;
+                        offsets.Add(row, offset);
+                        text.Write(bytes, 0, bytes.Length);
+                    }
+                    writer.Write(offset);
+                    writer.Write(bytes.Length);
+                }
+                writer.Write(text.ToArray());
                 return data.ToArray();
             }
         }
@@ -130,6 +170,7 @@ namespace ThreeRealms
                     "ohb_villain", "ohb_hero", 5, 2, true);
                 CheckPair(installed, "OHB_VILLAIN", "OHBVIC01.BCS", "ohb_villain ≤ ohb_hero",
                     "ohb_villain", "ohb_hero", 5, 2, false);
+                CheckInstalledSections(installed);
                 return;
             }
             if (args.Length == 2 && args[0] == "--installed-bg1")
@@ -145,6 +186,9 @@ namespace ThreeRealms
                     installed.KeysForSource("gnolldr.bcs").Contains("DrizztFight", StringComparer.OrdinalIgnoreCase),
                     "Missing related Drizzt state in the installed sources.");
                 Expect(!installed.Sources("NashkelMinesQuest").Contains("AR5400.BCS"), "An area variable was mistaken for GLOBAL.");
+                CheckSectionLabels(installed, CheckDetail(installed, "HelpDrizzt", "GNOLLDR.BCS", "寫入", 1, "設為 1"));
+                Expect(installed.Sections(CheckDetail(installed, "DrizztGnolls", "DRIZZT.DLG", "判斷", 12, "= 12")).Length > 0,
+                    "Missing BGEE dialogue sections.");
                 return;
             }
 
@@ -205,6 +249,21 @@ namespace ThreeRealms
                 "GlobalsLT(\"CommentedOperand\", // \"PairRight\")"));
             File.WriteAllBytes(Path.Combine(loose, "PairActions.DLG"),
                 Dialogue("GlobalsGT(\"PairAction\",\"PairRight\")", table: 2));
+            string shared = "Global(\"Shared\",\"GLOBAL\",0)\n" +
+                "GlobalsGT(\"Left\",\"Right\")\nGlobalsGT(\"left\",\"right\")\n" +
+                "!Dead(\"ExampleNpc\")\nGlobalTimerExpired(\"Expired\",\"GLOBAL\")\n" +
+                "SetGlobalTimer(\"Reset\",\"GLOBAL\",1)\nSetGlobal(\"Shared\",\"GLOBAL\",1)\n" +
+                "Global(\"Missing\",\"GLOBAL\")\nGlobalTimerExpired(\"Extra\",\"GLOBAL\",1)\n" +
+                "Outer(Global(\"Nested\",\"GLOBAL\",1))\n// Global(\"Comment\",\"GLOBAL\",1)";
+            File.WriteAllBytes(Path.Combine(loose, "Sections.DLG"), DialogueTables(
+                new[] { "", shared }, new[] { shared, "Global(\"shared\",\"GLOBAL\",0)\nGlobal(\"Sibling\",\"GLOBAL\",2)" },
+                new[] { "Global(\"ActionGlobal\",\"GLOBAL\",0)", shared }));
+            string trigger = Trigger("GLOBALAnchor");
+            string first = trigger + Trigger("Npc", 0x4051) + Trigger("GLOBALTimer", 0x4040);
+            string last = trigger + Trigger("BCSLeft", 0x4099, second: "BCSRight");
+            File.WriteAllBytes(Path.Combine(loose, "Sections.BCS"), Encoding.ASCII.GetBytes("SC\nCR\nCO\n" +
+                first + "CO\nRS\nRS\nCR\nCR\nCO\nCO\nRS\n" + Trigger("GLOBALOutside") +
+                "RS\nCR\nCR\nCO\n" + last + "CO\nRS\nRS\nCR\nSC\n"));
             WorldReferences index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Sources("caseKEY").SequenceEqual(new[] { "Example.BCS", "Speech.DLG" }),
                 "Expected case-insensitive lookup to find both the override script and archived dialogue.");
@@ -269,6 +328,7 @@ namespace ThreeRealms
                 CheckEvaluation(index, name, "Speech.DLG", false, 0, null);
             CheckEvaluation(index, "ActionOnly", "Action.BCS", false, 1, null);
             CheckPairs(index);
+            CheckSections(index);
 
             Expect(index.KeysForSource("cOnDiTiOnS.dLg").SequenceEqual(new[] {
                 "BadOperand", "Eq", "Greater", "Less", "MissingOperand", "NotEq", "NotGreater", "Symbolic"
@@ -299,6 +359,16 @@ namespace ThreeRealms
             Expect(index.KeysForSource("Broken.BCS").Length == 0 && index.Details("GoodBeforeBroken").Length == 0,
                 "Partially read compiled scripts must not expose valid records preceding damage.");
 
+            string missingRuleEnd = Encoding.ASCII.GetString(Script("GLOBALUnclosedRule")).Replace("RS\nCR\nSC", "RS\nSC");
+            File.WriteAllBytes(Path.Combine(loose, "NoRuleEnd.BCS"), Encoding.ASCII.GetBytes(missingRuleEnd));
+            byte[] truncatedTable = DialogueTables(new[] { shared }, new[] { shared }, new[] { "FakeAction()" });
+            Array.Resize(ref truncatedTable, truncatedTable.Length - 1);
+            File.WriteAllBytes(Path.Combine(loose, "NoActionEnd.DLG"), truncatedTable);
+            index = WorldReferences.Load(root, "zh_CN");
+            Expect(index.KeysForSource("NoRuleEnd.BCS").Length == 0 && index.KeysForSource("NoActionEnd.DLG").Length == 0,
+                "A resource with later structural damage exposed its earlier complete condition rows.");
+            CheckSections(index);
+
             index = WorldReferences.Load(Path.Combine(root, "missing"), "zh_CN");
             Expect(!index.Readable && index.Incomplete && index.Warning.Length > 0, "Missing installation looked like an empty scan.");
 
@@ -317,6 +387,66 @@ namespace ThreeRealms
             Expect(!index.Readable && index.Incomplete && index.Sources("OldCopy").Length == 0,
                 "An archive path escaped the installation root.");
             Console.WriteLine("World reference checks passed.");
+        }
+
+        private static ReferenceSection[] CheckSectionLabels(WorldReferences index, WorldReference instruction, params string[] labels)
+        {
+            var sections = index.Sections(instruction);
+            Expect(sections.Select(section => section.Label).SequenceEqual(labels),
+                "Unexpected sections for " + (instruction == null ? "<none>" : instruction.Expression));
+            return sections;
+        }
+
+        private static void CheckConditionNames(ReferenceSection section, params string[] names)
+        {
+            Expect(section.Conditions.Select(condition => condition.Name).SequenceEqual(names, StringComparer.OrdinalIgnoreCase),
+                "Incorrect conditions in " + section.Label);
+        }
+
+        private static void CheckSections(WorldReferences index)
+        {
+            CheckSectionLabels(index, null);
+            var shared = index.Details("Shared").Single(detail => detail.Kind == "判斷" && detail.Source == "Sections.DLG");
+            var resolved = CheckSectionLabels(index, shared, "對話狀態條件 2", "對話回應條件 1", "對話回應條件 2");
+            foreach (var section in resolved.Take(2))
+                CheckConditionNames(section, "Shared", "Left", "SPRITE_IS_DEADExampleNpc", "Expired");
+            CheckConditionNames(resolved[2], "Shared", "Sibling");
+            foreach (string name in new[] { "Left", "Right" })
+            {
+                var pair = index.Details(name).Single(detail => detail.IsPair && detail.Source == "Sections.DLG");
+                var sections = CheckSectionLabels(index, pair, "對話狀態條件 2", "對話回應條件 1");
+                Expect(sections.All(section => section.Conditions[1].Instruction == pair &&
+                    section.Conditions[1].Instruction.EvaluatePair(3, 2) == true &&
+                    section.Conditions[2].Instruction.Expression.Contains("否定")), "Condition metadata changed.");
+            }
+            foreach (string name in new[] { "ActionGlobal", "Reset", "Nested", "Missing", "Extra", "Outside" })
+                CheckSectionLabels(index, index.Details(name).Single());
+            CheckSectionLabels(index, index.Details("Shared").Single(detail => detail.Kind == "寫入"));
+            var bcs = CheckSectionLabels(index, index.Details("Anchor").Single(), "腳本條件 1", "腳本條件 3");
+            CheckConditionNames(bcs[0], "Anchor", "SPRITE_IS_DEADNpc", "Timer");
+            CheckConditionNames(bcs[1], "Anchor", "BCSLeft");
+            foreach (string name in new[] { "BCSLeft", "BCSRight" })
+                CheckSectionLabels(index, index.Details(name).Single(), "腳本條件 3");
+        }
+
+        private static void CheckInstalledSections(WorldReferences index)
+        {
+            var ar0602 = CheckDetail(index, "BG1DrizztItem", "AR0602.BCS", "判斷", 0, "= 0");
+            CheckConditionNames(CheckSectionLabels(index, ar0602, "腳本條件 3").Single(), "BG1DrizztItem");
+            CheckSectionLabels(index, CheckDetail(index, "BG1DrizztItem", "AR0602.BCS", "寫入", 1, "設為 1"));
+            var death = CheckDetail(index, "SPRITE_IS_DEADAataqahOgre", "AR0602.BCS", "判斷", null, "死亡紀錄");
+            CheckConditionNames(CheckSectionLabels(index, death, "腳本條件 8").Single(), "SPRITE_IS_DEADAataqahOgre");
+            var ar0808 = CheckDetail(index, "BD_SOD_IMPORT_01", "AR0808.BCS", "判斷", 1, "= 1");
+            CheckConditionNames(CheckSectionLabels(index, ar0808, "腳本條件 8").Single(), "BD_HAVE_SOD", "BD_SOD_IMPORT_01");
+            var importPrerequisite = CheckDetail(index, "BD_HAVE_SOD", "BDSODIMP.BCS", "判斷", 1, "= 1");
+            var allImports = CheckSectionLabels(index, importPrerequisite,
+                Enumerable.Range(1, 11).Select(number => "腳本條件 " + number).ToArray());
+            for (int i = 0; i < allImports.Length; i++)
+                CheckConditionNames(allImports[i], "BD_HAVE_SOD", "BD_SOD_IMPORT_" + (i + 1).ToString("00"));
+            var reunion = CheckDetail(index, "BG1DrizztItem", "C6DRIZZ1.DLG", "判斷", 0, "= 0");
+            CheckConditionNames(CheckSectionLabels(index, reunion, "對話狀態條件 3").Single(), "BG1DrizztItem");
+            var bodhi = CheckDetail(index, "WorkingForBodhi", "C6DRIZZ1.DLG", "判斷", 1, "= 1");
+            CheckSectionLabels(index, bodhi, "對話回應條件 47", "對話回應條件 81");
         }
 
         private static void CheckEvaluation(WorldReferences index, string name, string source, bool known,

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace ThreeRealms
@@ -159,6 +160,45 @@ namespace ThreeRealms
             AssertRule(rules, "SENDAICUTSCENE2", "任務進度", "TP6110A.BCS", 0, 1, 2, 3);
             AssertRule(rules, "SENDAICUTSCENE3", "任務進度", "SENDAI.DLG", 0, 1, 2, 3);
             AssertRule(rules, "SENDAIFINALBATTLE", "任務進度", "AR6108.BCS", 0, 1);
+            AssertRule(rules, "TALKEDCOR", "同伴與關係", "COR.DLG", 0, 1);
+            AssertRule(rules, "ANOMENGOESTRIAL", "任務進度", "AR0903.BCS", 0, 1, 2);
+            AssertRule(rules, "ANOMENCOR", "任務進度", "COR.DLG", 0, 1, 2, 3, 4);
+            AssertRule(rules, "ANOMENSAERK", "任務進度", "AR0505.BCS", 0, 1, 2, 3);
+            AssertRule(rules, "ANOMENFINALFIGHT", "任務進度", "BANOMEN.DLG", 0, 1);
+            AssertRule(rules, "ANOMENKELDORNFIGHT", "同伴與關係", "KELVSAN.BCS", 0, 1, 2);
+            AssertRule(rules, "TIRISJOB", "任務進度", "TRSKIN02.DLG", 0, 1, 2);
+            AssertRule(rules, "TIRISREFUSED", "任務進度", "TRSKIN02.DLG", 0, 1);
+            AssertRule(rules, "ZAHRAAJOB", "任務進度", "TRGENI01.DLG", 0, 1, 2);
+            AssertRule(rules, "GROVEPOISONED", "地區與事件", "DRUIDGRV.BCS", 0, 1);
+            AssertRule(rules, "VILLAGESAVED", "任務進度", "UHMAY01.DLG", 0, 1);
+            AssertRule(rules, "TALKEDTOMADULF", "任務進度", "UHOGRE01.DLG", 0, 1);
+            AssertRule(rules, "IGENPLOT", "任務進度", "AR1100.BCS", 0, 1, 2);
+            AssertRule(rules, "IYCANTHQUEST", "任務進度", "BAZEYE01.DLG", 0, 1, 2);
+            AssertRule(rules, "PATSYJOB", "任務進度", "CUT244A.BCS", 0, 1, 2, 3);
+            AssertRule(rules, "PROMISEDBONDARIGOLD", "任務進度", "BAZPAT01.DLG", 0, 1);
+            AssertRule(rules, "ANOMENTRIALONOWN", "任務進度", "ANOMEN.BCS", 0, 1, 2, 3);
+            AssertRule(rules, "ZAHRAAREFUSED", "任務進度", "TRGENI01.DLG", 0, 1);
+            AssertRule(rules, "CERNDGONE", "同伴與關係", "AR2009.BCS", 0, 1, 2);
+            AssertRule(rules, "MADULFLEFT", "地區與事件", "AR1100.BCS", 0, 1);
+            AssertRule(rules, "TALKEDTOMARLOWE", "任務進度", "MARLOWE.DLG", 0, 1, 2);
+            AssertRule(rules, "MALLADEAD", "任務進度", "AR5507.BCS", 0, 1);
+            AssertRule(rules, "PCKILLEDMALLA", "任務進度", "MARLOWE.DLG", 0, 1);
+            AssertRule(rules, "SARADUSHSACKED", "地區與事件", "SARMEL01.DLG", 0, 1);
+            foreach (var pair in new[] { new[] { "TALKEDCOR", "SAERKPLOT" },
+                new[] { "ANOMENGOESTRIAL", "ANOMENISKNIGHT" }, new[] { "ANOMENGOESTRIAL", "ANOMENISNOTKNIGHT" },
+                new[] { "ANOMENCOR", "ANOMENFINALFIGHT" }, new[] { "ANOMENSAERK", "ANOMENFINALFIGHT" },
+                new[] { "TIRISJOB", "TIRISREFUSED" }, new[] { "TIRISJOB", "TANNERPLOT2" },
+                new[] { "ZAHRAAJOB", "GENIESGONE" }, new[] { "GROVEPOISONED", "LOGANJOB1" },
+                new[] { "VILLAGESAVED", "UMARPLOT" }, new[] { "VILLAGESAVED", "TALKEDTOMADULF" },
+                new[] { "IGENPLOT", "RANGERPROTECTOR" }, new[] { "PATSYJOB", "IYCANTHQUEST" },
+                new[] { "PATSYJOB", "PROMISEDBONDARIGOLD" }, new[] { "ANOMENTRIALONOWN", "ANOMENGOESTRIAL" },
+                new[] { "ZAHRAAREFUSED", "ZAHRAAJOB" }, new[] { "CERNDGONE", "LOGANJOB1" },
+                new[] { "MADULFLEFT", "TALKEDTOMADULF" }, new[] { "TALKEDTOMARLOWE", "MARLOWEJOB" },
+                new[] { "MALLADEAD", "MARLOWEJOB" }, new[] { "MALLADEAD", "PCKILLEDMALLA" },
+                new[] { "SARADUSHSACKED", "MELISSANYAGAKILLJOB" } })
+                Expect(Get<string[]>(rules[pair[0]], "Related").Contains(pair[1]) &&
+                    Get<string[]>(rules[pair[1]], "Related").Contains(pair[0]),
+                    "Missing related BG2 quest routes: " + pair[0] + " / " + pair[1]);
             foreach (var pair in new[] { new[] { "HARPERJOB", "LYROSJOB" },
                 new[] { "JAHEIRAHARPERPLOT", "JAHEIRABANDITPLOT" },
                 new[] { "JAHEIRAHARPERPLOT", "JAHEIRARETURNS" },
@@ -218,7 +258,11 @@ namespace ThreeRealms
                 "HARPERJOB", "LYROSJOB", "HARPERFIGHT", "JAHEIRABANDITPLOT", "JAHEIRARETURNS",
                 "TERMINSELSPAWN", "ELMINSTERFORGIVES", "KANGAXXQUEST", "USEDCRYPT0331", "KRUINTALKED",
                 "TALKEDTOSAREVOK", "SAREVOKTOLDPROPOSAL", "IMOENSUMMONED", "IMOENSPAWNPLANE",
-                "SENDAICUTSCENE1", "SENDAICUTSCENE2", "SENDAICUTSCENE3", "SENDAIFINALBATTLE" })
+                "SENDAICUTSCENE1", "SENDAICUTSCENE2", "SENDAICUTSCENE3", "SENDAIFINALBATTLE",
+                "TALKEDCOR", "ANOMENGOESTRIAL", "ANOMENCOR", "ANOMENSAERK", "ANOMENFINALFIGHT", "ANOMENKELDORNFIGHT",
+                "TIRISJOB", "TIRISREFUSED", "ZAHRAAJOB", "GROVEPOISONED", "VILLAGESAVED", "TALKEDTOMADULF", "IGENPLOT",
+                "IYCANTHQUEST", "PATSYJOB", "PROMISEDBONDARIGOLD", "ANOMENTRIALONOWN", "ZAHRAAREFUSED", "CERNDGONE",
+                "MADULFLEFT", "TALKEDTOMARLOWE", "MALLADEAD", "PCKILLEDMALLA", "SARADUSHSACKED" })
                 Expect(StoryCatalog.Story("BG2EE").Any(rule => rule.Key == key) &&
                     !StoryCatalog.Story("BGEE").Any(rule => rule.Key == key) &&
                     !StoryCatalog.Story("IWDEE").Any(rule => rule.Key == key),
@@ -227,6 +271,34 @@ namespace ThreeRealms
                 "Aran's faction choice must show Bodhi's flag as a related condition.");
             Expect(Get<string[]>(rules["AERIEROMANCEACTIVE"], "Related").Contains("AERIEMATCH"),
                 "Aerie's eligibility must be shown separately from the active romance flag.");
+            CheckNpcLinks();
+        }
+
+        private static void CheckNpcLinks()
+        {
+            const int party = 0xB4, hero = party + 0x160, heroSize = 0x2D4;
+            byte[] fixture = new byte[hero + heroSize];
+            Encoding.ASCII.GetBytes("GAMEV2.0").CopyTo(fixture, 0);
+            SaveData.PutUInt32(fixture, 0x20, party);
+            SaveData.PutUInt32(fixture, 0x24, 1);
+            SaveData.PutUInt32(fixture, party + 4, hero);
+            SaveData.PutUInt32(fixture, party + 8, heroSize);
+            Encoding.ASCII.GetBytes("CRE V1.0").CopyTo(fixture, hero);
+            SaveData save = SaveData.Parse(fixture);
+            var bg2 = StoryCatalog.Npcs("BG2EE", save, null, null).ToDictionary(entry => entry.Key);
+            foreach (var pair in new[] { new[] { "SPRITE_IS_DEADCOR", "ANOMENCOR" },
+                new[] { "SPRITE_IS_DEADSAERK", "ANOMENSAERK" }, new[] { "SPRITE_IS_DEADKELDORN", "ANOMENKELDORNFIGHT" },
+                new[] { "SPRITE_IS_DEADTRSKIN01", "TIRISJOB" }, new[] { "SPRITE_IS_DEADTREVIL02", "GROVEPOISONED" },
+                new[] { "SPRITE_IS_DEADRIGEN01", "IGENPLOT" }, new[] { "SPRITE_IS_DEADBAZGAU01", "PATSYJOB" } })
+            {
+                StoryRule npc;
+                Expect(bg2.TryGetValue(pair[0], out npc) && npc.Related.Contains(pair[1]) &&
+                    Bg2Story.Rules.Single(rule => rule.Key == pair[1]).Related.Contains(pair[0]),
+                    "BG2 story and NPC death code must link both ways: " + pair[1]);
+            }
+            Expect(!bg2["SPRITE_IS_DEADCOR"].Related.Contains("ANOMENSAERK") &&
+                !bg2["SPRITE_IS_DEADSAERK"].Related.Contains("ANOMENCOR"),
+                "The two Anomen routes must keep their counterpart death codes separate.");
         }
 
         private static void CheckInstalled(string root)
@@ -297,6 +369,15 @@ namespace ThreeRealms
             AssertDeathCheck(references, "SENDAICUTSCENE1", "SPRITE_IS_DEADSENKEN01", "TP6109.BCS");
             AssertDeathCheck(references, "SENDAICUTSCENE2", "SPRITE_IS_DEADSENLICH", "TP6110A.BCS");
             AssertDeathCheck(references, "SENDAIFINALBATTLE", "SPRITE_IS_DEADSENDAI4", "AR6108.BCS");
+            AssertDeathCheck(references, "ANOMENCOR", "SPRITE_IS_DEADCOR", "AR1001.BCS");
+            AssertDeathCheck(references, "ANOMENSAERK", "SPRITE_IS_DEADSAERK", "AR0505.BCS");
+            AssertDeathCheck(references, "ANOMENKELDORNFIGHT", "SPRITE_IS_DEADKELDORN", "ANVSKEL.BCS");
+            AssertDeathCheck(references, "TIRISJOB", "SPRITE_IS_DEADTRSKIN01", "TRSKIN02.DLG");
+            AssertDeathCheck(references, "ZAHRAAJOB", "SPRITE_IS_DEADTRRAK01", "TRGENI01.DLG");
+            AssertDeathCheck(references, "GROVEPOISONED", "SPRITE_IS_DEADTREVIL02", "AR1901.BCS");
+            AssertDeathCheck(references, "IGENPLOT", "SPRITE_IS_DEADRIGEN01", "AR1100.BCS");
+            AssertDeathCheck(references, "PATSYJOB", "SPRITE_IS_DEADBAZGAU01", "BAZPAT01.DLG");
+            AssertDeathCheck(references, "PCKILLEDMALLA", "SPRITE_IS_DEADMALLA01", "MARLOWE.DLG");
             Expect(creatures.CreatureNames("SENDAI4").Contains("仙黛") &&
                 creatures.CreatureNames("SENDAI").Contains("仙黛") &&
                 creatures.CreatureNames("IMOEN2").Contains("爱蒙"), "The named Sendai instances and Imoen death code must resolve.");

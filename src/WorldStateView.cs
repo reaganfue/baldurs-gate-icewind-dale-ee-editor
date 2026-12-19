@@ -452,7 +452,7 @@ namespace ThreeRealms
             revertBatch.AccessibleName=revertBatch.Text=lastBatch==null ? "復原帶入" : lastBatch.UndoText;
             stories.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
             npcs.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
-            legacy.BatchStatus(lastBatch!=null && lastBatch.Inherited,lastBatch!=null && lastBatch.ItemFlags);
+            legacy.BatchStatus(lastBatch);
             grid.Columns[4].Visible = comparison != null;
             scan.Enabled = target != null && catalog != null && !scanning;
             stories.SourceStatus(scan.Enabled,scanning,index);
@@ -719,7 +719,7 @@ namespace ThreeRealms
                     source==null ? null : source.Game.Globals.Find(key),rules.Length!=0,catalog);
             };
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
-            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup))
+            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect))
                 return Inspect(dialog,owner)==DialogResult.OK && before==target && source==comparisonSession &&
                     currentIndex==index ? dialog.SelectedName : null;
         }

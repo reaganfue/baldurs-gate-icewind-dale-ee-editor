@@ -37,6 +37,8 @@ namespace ThreeRealms
         private readonly ComparisonChange[] previews = new ComparisonChange[Names.Length];
         private readonly ToolTip tips = new ToolTip();
         private string gameId, targetPath, sourceProblem, result, importResult;
+        private ComparisonBatch drizztBatch;
+        private readonly Label commitNote = ReferenceUi.Caption("");
         private SaveSession source;
         private SaveData target;
         private bool identified, refreshing;
@@ -105,7 +107,7 @@ namespace ThreeRealms
                 selected[i].CheckedChanged += delegate { SelectionChanged(); };
             }
             AddRow(grid, HeaderHeight + Names.Length * ValueHeight);
-            var applyRow = Fields(0, new[] { 136, 100 }, ReferenceUi.Caption("帶入只更新二代草稿，按「儲存存檔」才寫入。"), apply, undo);
+            var applyRow = Fields(0, new[] { 136, 100 }, commitNote, apply, undo);
             AddRow(applyRow, 26);
 
             drizztChoice.Items.AddRange(new object[] { "選擇重逢條件", "0 · 沒有裝備紀錄", "1 · 有裝備紀錄" });
@@ -136,10 +138,13 @@ namespace ThreeRealms
             return StoryCatalog.Story(game).Where(rule => Names.Contains(rule.Key)).ToDictionary(rule => rule.Key);
         }
 
-        internal void BatchStatus(bool canUndo, bool itemFlags = false)
+        internal void BatchStatus(ComparisonBatch last)
         {
-            undo.Text = undo.AccessibleName = itemFlags ? "復原標記" : "復原繼承";
-            undo.Enabled = canUndo || itemFlags;
+            bool wasDrizzt = drizztBatch != null;
+            if (last != drizztBatch) drizztBatch = null;
+            undo.Enabled = last != null && (last.Inherited || last.ItemFlags || last == drizztBatch);
+            undo.Text = undo.AccessibleName = undo.Enabled ? last.UndoText : "復原繼承";
+            if (One && wasDrizzt) RefreshView();
             if (undo.Enabled || importResult == null) return;
             importResult = null;
             UpdateSourceNote();
@@ -189,7 +194,7 @@ namespace ThreeRealms
             {
                 ResetSource();
                 drizztChoice.SelectedIndex = 0;
-                BatchStatus(false);
+                BatchStatus(null);
             }
             gameId = id;
             target = game;
@@ -225,7 +230,9 @@ namespace ThreeRealms
                 ShowRow(4, two ? 22 : 0);
                 ShowRow(5, one || two ? HeaderHeight + Names.Length * ValueHeight : 0);
                 ShowTransferColumns(two);
-                ShowRow(6, two ? 26 : 0);
+                commitNote.Text = one ? "已調整一代崔斯特紀錄，按「儲存存檔」才寫入。" : "只更新二代草稿，按「儲存存檔」才寫入。";
+                apply.Visible = two;
+                ShowRow(6, two || one && drizztBatch != null ? 26 : 0);
                 ShowRow(7, two ? 28 : 0);
                 ShowRow(8, two ? 36 : 0);
                 ShowRow(9, one || two ? 74 : 0);
@@ -375,11 +382,24 @@ namespace ThreeRealms
         private void ShowDrizztDetails()
         {
             if (!One && !Two) return;
+            var session = TargetSession;
+            var before = target;
+            string game = gameId;
             string firstSlot, firstUnavailable;
             var first = FirstGameForInspection(out firstSlot, out firstUnavailable);
             using (var dialog = new DrizztDialog(first, firstSlot, firstUnavailable,
                 Two ? target : null, Two ? targetField.Text : "未選二代目標", Font))
-                dialog.ShowDialog(this);
+            {
+                if (session != null)
+                    dialog.Commit = batch => session == TargetSession && game == gameId && before == target ?
+                        batch.ApplyRelated(session) : "目前槽已切換，請重新核對崔斯特紀錄。";
+                if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Applied == null ||
+                    session != TargetSession || game != gameId || before != target) return;
+                drizztBatch = dialog.Applied;
+                if (Imported != null) Imported(drizztBatch);
+                drizztChoice.SelectedIndex = 0;
+                NotifyChanged("已更新目前槽的崔斯特紀錄。未選項目和裝備維持原狀。", true);
+            }
         }
 
         private SaveData FirstGameForInspection(out string slot, out string unavailable)

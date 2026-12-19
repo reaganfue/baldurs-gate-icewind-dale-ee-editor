@@ -370,6 +370,22 @@ namespace ThreeRealms
                     Need(list.RowCount==1 && (string)list[4,0].Value=="不符合" && (string)list[5,0].Value=="符合" &&
                         (string)list[6,0].Value=="不符合","Pair verdicts did not use both operands from each snapshot");
                     Need((string)linked.CurrentRow.Cells[1].Value=="SCORE_B","Other operand not selected");
+                    Inspect(dialog,"ShowSection","SectionDialog",section=>{
+                        var grid=Grid(section,"SectionList");
+                        Need(grid.ReadOnly && grid.RowCount==6 && grid.Columns[4].Visible &&
+                            Find<ComboBox>(section,"SectionPicker").Items.Count==1,
+                            "Expected a single dialogue section and six distinct comparisons");
+                        Need(grid.CurrentRow.Cells[1].Value.ToString().Contains("> Score_B") &&
+                            (string)grid.CurrentRow.Cells[2].Value=="不符合" && (string)grid.CurrentRow.Cells[3].Value=="符合" &&
+                            (string)grid.CurrentRow.Cells[4].Value=="不符合","Lost selected condition or mixed snapshots");
+                        var dup=grid.Rows.Cast<DataGridViewRow>().Single(r=>r.Cells[1].Value.ToString().Contains("Dupe"));
+                        grid.CurrentCell=dup.Cells[0];
+                        var details=Find<TextBox>(section,"SectionDetail");
+                        Need(details.Text.Contains("同名") && details.Text.Contains("型別 8") &&
+                            grid.Rows.Cast<DataGridViewRow>().Any(r=>r.Cells[3].Value.ToString().Contains("待刪除")),
+                            "Lost ambiguous operands in the section");
+                        Picture(section,args,"PairSection");
+                    });
                     filter.SelectedItem="與對照判斷不同";
                     Need(list.RowCount==1,"Pair difference missing");
                     filter.SelectedItem="草稿缺值或無法判讀";
@@ -409,6 +425,11 @@ namespace ThreeRealms
                     Button(dialog,"OpenSourceVariable").PerformClick();
                 });
                 Need(Find<TextBox>(form,"GlobalName").Text=="SCORE_A","Pair navigation missed its other key");
+                Inspect(form,"GlobalSources","ReferenceDialog",dialog=>{
+                    Find<ComboBox>(dialog,"ReferenceResult").SelectedItem="草稿改變判斷";
+                    Inspect(dialog,"ShowSection","SectionDialog",section=>Button(section,"OpenSectionRight").PerformClick());
+                });
+                Need(Find<TextBox>(form,"GlobalName").Text=="SCORE_B","Wrong operand after section jump");
                 Inspect(form,"CheckProgress","ProgressDialog",review=>{
                     Find<ComboBox>(review,"ReviewGroup").SelectedItem="判斷改變";
                     Need(Grid(review,"ReviewList").RowCount==2 && Find<Label>(review,"ReviewImpact").Text.Contains("變為符合 1") &&
@@ -425,6 +446,9 @@ namespace ThreeRealms
             saved.Globals.Set(key,0);
             saved.Globals.Set("MINDTESTGOOD",4);
             saved.Globals.Set("MINDTESTBAD",2);
+            saved.Globals.Set("BD_HAVE_SOD",1);
+            saved.Globals.Set("BD_SOD_IMPORT_01",0);
+            saved.Globals.Set("BD_SOD_IMPORT_02",2);
             var path=SlotPath(root,"000000003-二代重逢",saved.Bytes);
             var session=new SaveSession(path);
             session.Game.Globals.Set(key,1);
@@ -501,6 +525,33 @@ namespace ThreeRealms
                     list.CurrentCell=greater.Cells[0];
                     Picture(dialog,args,"MindTest");
                 });
+                session.Game.Globals.Set("BD_SOD_IMPORT_01",1);
+                before=session.Game.Bytes;
+                Find<TextBox>(host,"GlobalSearch").Text="BD_HAVE_SOD";
+                Inspect(host,"GlobalSources","ReferenceDialog",dialog=>{
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="AR0808.BCS";
+                    Find<ComboBox>(dialog,"ReferenceKind").SelectedItem="判斷";
+                    Need(Grid(dialog,"ReferenceList").RowCount==1,"Original condition should still be folded");
+                    Inspect(dialog,"ShowSection","SectionDialog",section=>{
+                        var picker=Find<ComboBox>(section,"SectionPicker");
+                        var grid=Grid(section,"SectionList");
+                        Need(!grid.Columns[4].Visible && grid.RowCount==2 && picker.Items.Count==2 &&
+                            picker.Text.Contains("腳本條件 8") && (string)grid[0,1].Value=="BD_SOD_IMPORT_01" &&
+                            (string)grid[2,1].Value=="不符合" && (string)grid[3,1].Value=="符合",
+                            "Collapsed separate area blocks, extra action, or incorrect first verdict");
+                        grid.CurrentCell=grid[0,1];
+                        Picture(section,args,"AreaSection");
+                        picker.SelectedIndex=1;
+                        Need(grid.RowCount==2 && (string)grid[0,1].Value=="BD_SOD_IMPORT_02" &&
+                            (string)grid[3,1].Value=="不符合" && !Button(section,"OpenSectionRight").Enabled,
+                            "Old section leaked into the hammer block");
+                        grid.CurrentCell=grid[0,1];
+                        Button(section,"OpenSectionVariable").PerformClick();
+                    });
+                });
+                Need(tabs.SelectedIndex==2 && Find<TextBox>(host,"StoryKey").Text=="BD_SOD_IMPORT_02" &&
+                    session.Game.Bytes.SequenceEqual(before) && File.ReadAllBytes(path).SequenceEqual(saved.Bytes),
+                    "Section jump changed a draft or opened the wrong rule");
             }
         }
         [STAThread]

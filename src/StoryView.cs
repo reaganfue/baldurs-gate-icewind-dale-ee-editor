@@ -332,11 +332,7 @@ namespace ThreeRealms
             else if (e.ColumnIndex == 2) e.Value = ValueText(row);
             else if (npc) e.Value = rule.Key.Substring(StoryCatalog.Death.Length);
             else if (row == null || row.ReadOnlyReason != null || !row.Value.HasValue) e.Value = "—";
-            else
-            {
-                var item = rule.Choices.FirstOrDefault(c => c.Value == row.Value.Value);
-                e.Value = item == null ? "未對照" : item.Label;
-            }
+            else e.Value = rule.Label(row.Value) ?? "未對照";
         }
 
         string Blocked(StoryRule rule,GlobalVariable row)
@@ -411,6 +407,9 @@ namespace ThreeRealms
             int? next = pick != null ? (int?)pick.Value : row == null ? null : row.Value;
             string note = npc || rule == null || (row != null && row.ReadOnlyReason != null) ? null :
                 StoryCatalog.Overlap(rule.Key,next,data.Globals);
+            if (apply.Enabled && row!=null &&
+                (ImportItem.Processed(rule.Key,row.Value) || ImportItem.Processed(rule.Key,row.Original)))
+                note = "覆蓋已處理標記可能重複配置物品";
             preview.ForeColor = note == null ? ReferenceUi.Ink : Color.Firebrick;
             string delta = pick == null ? "" : ValueText(row) + " → " + pick.Value + "　";
             preview.Text = rule == null ? "" : delta + (note != null ? note + "，請核對。" :

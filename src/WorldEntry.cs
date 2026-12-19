@@ -8,24 +8,45 @@ namespace ThreeRealms
     // The installation's AR0602 and BDSODIMP scripts check items separately from VARIMPRT.2DA.
     internal sealed class ImportItem
     {
-        internal readonly string Name, Code, Variable;
-        ImportItem(string code, string name, string variable) { Code = code; Name = name; Variable = variable; }
+        internal readonly string Name, Code, Variable, Followup;
+        ImportItem(string code, string name, string variable, string followup = null)
+        {
+            Code = code;
+            Name = name;
+            Variable = variable;
+            Followup = followup;
+        }
+
+        internal string Route
+        {
+            get
+            {
+                return "BDSODIMP 開場檢查 BD_HAVE_SOD = 1、個別標記為 0 且隊伍持有這件物品，符合時將標記設為 1。" +
+                    Followup + " 在前置及標記皆為 1 等條件符合時，將標記設為 2。" +
+                    (Followup=="EDWIN.BCS" ? "艾德溫另有換袍條件。" : "") + "不代表已領取物品。";
+            }
+        }
+        internal static bool Processed(string name,int? value)
+        {
+            return value==2 && Rules.Any(i=>i.Followup!=null &&
+                String.Equals(i.Variable,name,StringComparison.OrdinalIgnoreCase));
+        }
         internal static readonly ImportItem[] Rules = {
             new ImportItem("CHAN06","秘銀鎖子甲 +4","BG1DRIZZTITEM"),
             new ImportItem("SW1H15","冰亡 +3","BG1DRIZZTITEM"),
             new ImportItem("SW1H16","閃光 +3","BG1DRIZZTITEM"),
             new ImportItem("MISC47","黃金泡褲","BG1PANTALOONS"),
-            new ImportItem("BDSW1H06","虛空之劍 +3","BD_SOD_IMPORT_01"),
-            new ImportItem("BDHAMM02","虛空之錘 +3","BD_SOD_IMPORT_02"),
-            new ImportItem("BDROBE05","烈焰紅袍","BD_SOD_IMPORT_03"),
-            new ImportItem("BDBELT02","靈巧之刃腰帶","BD_SOD_IMPORT_04"),
-            new ImportItem("BDAMUL02","射手之眼","BD_SOD_IMPORT_05"),
-            new ImportItem("BDHELM09","杜馬松之盔","BD_SOD_IMPORT_06"),
-            new ImportItem("BDHELM11","詩人之帽","BD_SOD_IMPORT_07"),
-            new ImportItem("BDDART01","嚙咬者 +2","BD_SOD_IMPORT_08"),
-            new ImportItem("BDBRD03","糾結的琴弦","BD_SOD_IMPORT_09"),
-            new ImportItem("BDSHLD01","焰拳盾牌 +2","BD_SOD_IMPORT_10"),
-            new ImportItem("BDSW2H01","龍刃 +3","BD_SOD_IMPORT_11")
+            new ImportItem("BDSW1H06","虛空之劍 +3","BD_SOD_IMPORT_01","AR0808.BCS"),
+            new ImportItem("BDHAMM02","虛空之錘 +3","BD_SOD_IMPORT_02","AR0808.BCS"),
+            new ImportItem("BDROBE05","烈焰紅袍","BD_SOD_IMPORT_03","EDWIN.BCS"),
+            new ImportItem("BDBELT02","靈巧之刃腰帶","BD_SOD_IMPORT_04","AR2200.BCS"),
+            new ImportItem("BDAMUL02","射手之眼","BD_SOD_IMPORT_05","AR2402.BCS"),
+            new ImportItem("BDHELM09","杜馬松之盔","BD_SOD_IMPORT_06","AR0701.BCS"),
+            new ImportItem("BDHELM11","詩人之帽","BD_SOD_IMPORT_07","AR0516.BCS"),
+            new ImportItem("BDDART01","嚙咬者 +2","BD_SOD_IMPORT_08","AR0700.BCS"),
+            new ImportItem("BDBRD03","糾結的琴弦","BD_SOD_IMPORT_09","AR0500.BCS"),
+            new ImportItem("BDSHLD01","焰拳盾牌 +2","BD_SOD_IMPORT_10","AR0400.BCS"),
+            new ImportItem("BDSW2H01","龍刃 +3","BD_SOD_IMPORT_11","AR1202.BCS")
         };
     }
 
