@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace ThreeRealms
+{
+    // One page per exact death code. Never combine similarly named creatures.
+    internal sealed class NpcHistory
+    {
+        internal readonly StoryRule Person;
+        internal readonly NpcPortrait Portrait;
+        internal readonly StoryRule[] Records;
+        internal readonly string Script,Name;
+        internal readonly bool Recorded,Pending,Different;
+
+        internal static NpcHistory[] For(StoryRule[] people,StoryRule[] rules,NpcPortrait[] portraits,
+            GlobalVariables local,GlobalVariables other)
+        {
+            var byKey=rules.ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
+            var byScript=portraits.ToDictionary(p=>p.Script,StringComparer.OrdinalIgnoreCase);
+            return people.Select(person=>{
+                NpcPortrait bio;
+                byScript.TryGetValue(person.Key.Substring(StoryCatalog.Death.Length),out bio);
+                return new NpcHistory(person,bio,byKey,local,other);
+            }).OrderByDescending(p=>p.Portrait!=null).ThenByDescending(p=>p.Records.Length>1)
+                .ThenByDescending(p=>p.Recorded).ThenBy(p=>p.Script,StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        NpcHistory(StoryRule person,NpcPortrait portrait,Dictionary<string,StoryRule> rules,
+            GlobalVariables local,GlobalVariables other)
+        {
+            Person=person;
+            Portrait=portrait;
+            Script=person.Key.Substring(StoryCatalog.Death.Length);
+            Name=portrait==null ? person.Title : portrait.Title;
+            var keys=portrait==null ? person.Related : portrait.Keys.Concat(person.Related);
+            Records=new[]{person}.Concat(keys.Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(rules.ContainsKey).Select(k=>rules[k])).ToArray();
+            foreach(var rule in Records)
+            {
+                var entry=local.Find(rule.Key);
+                Recorded|=entry!=null && entry.Value.HasValue;
+                Pending|=entry!=null && entry.Changed;
+                Different|=other!=null && WorldEntry.Different(entry,other.Find(rule.Key));
+            }
+        }
+
+        internal string Association(StoryRule rule)
+        {
+            if(rule==Person) return "死亡計數　"+Script;
+            bool selected=Portrait!=null && Portrait.Keys.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
+            bool linked=Person.Related.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
+            return (selected ? "人物專題" : "")+(selected && linked ? "、" : "")+
+                (linked ? "劇情頁相關紀錄" : "")+"　·　"+rule.Category;
+        }
+
+        internal int MatchIndex(string text)
+        {
+            if(text.Length==0 || Name.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
+                Person.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
+                Person.Key.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0) return 0;
+            int exact=Array.FindIndex(Records,r=>String.Equals(r.Key,text,StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(r.Title,text,StringComparison.OrdinalIgnoreCase));
+            if(exact>=0) return exact;
+            return Array.FindIndex(Records,r=>r.Key.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
+                r.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0);
+        }
+
+        public override string ToString()
+        {
+            return Name+"　"+Script;
+        }
+    }
+}

@@ -150,6 +150,8 @@ namespace ThreeRealms
                 .Select(key=>new { Script=key.Substring(Death.Length),rule.Key }))
                 .ToLookup(link=>link.Script,link=>link.Key,StringComparer.OrdinalIgnoreCase);
             var scripts = new HashSet<string>(related.Select(g=>g.Key),StringComparer.OrdinalIgnoreCase);
+            var portraits=NpcPortrait.For(game).ToDictionary(p=>p.Script,StringComparer.OrdinalIgnoreCase);
+            scripts.UnionWith(portraits.Keys);
             var entries = data.Globals.Entries;
             if (comparison != null) entries = entries.Concat(comparison.Entries);
             foreach (var row in entries)
@@ -161,19 +163,22 @@ namespace ThreeRealms
             {
                 string id = script.ToUpperInvariant();
                 var names = catalog == null ? new string[0] : catalog.CreatureNames(script);
-                string title = names.Length != 0 ? Traditional(String.Join("／",names)) : id == "DRIZZT" ? "崔斯特" : script;
+                NpcPortrait portrait;
+                portraits.TryGetValue(id,out portrait);
+                string title = names.Length != 0 ? Traditional(String.Join("／",names)) :
+                    id == "DRIZZT" ? "崔斯特" : portrait!=null ? portrait.Title : script;
                 string note = names.Length > 1 ? "多個名稱共用此代號，改動會影響同一筆計數。" :
                     "同代號可能有多個個體。";
-                if (id == "DRIZZT") note = "二代重逢另查裝備標記，請見「跨代繼承」。";
+                if (id == "DRIZZT") note += "二代重逢另查裝備標記，請見「跨代繼承」。";
                 if (game == "BG2EE" && id == "C6DRIZZ2")
                 {
                     title = (names.Length == 0 ? "崔斯特" : title) + "・墓園";
-                    note = "芭荻巢穴的 AR0809.BCS 查的是 C6DRIZZ2，與 DRIZZT 分開記錄。";
+                    note = "原版 C6DRIZZ2.CRE 和 C6DRIZZ3.CRE 共用此計數。芭荻巢穴的 AR0809.BCS 查的是 C6DRIZZ2，與 DRIZZT 分開記錄。";
                 }
                 yield return new StoryRule(Death + id,"NPC 與生死",title,
                     "只調整死亡計數，無法據此確定擊殺者或目前是否存活。設為 0 不會復活角色。" + note,
                     names.Length > 0 ? "圖鑑 CRE 的死亡代號 " + id : related.Contains(id) ?
-                        "相關劇情的死亡代號 " + id : "存檔中的腳本代號 " + id,
+                        "相關劇情的死亡代號 " + id : portrait!=null ? "人物專題的死亡代號 " + id : "存檔中的腳本代號 " + id,
                     String.Join(" ",related[id]),
                     DeathChoices);
             }
