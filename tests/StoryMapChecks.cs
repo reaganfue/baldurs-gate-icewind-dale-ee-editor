@@ -57,6 +57,94 @@ namespace ThreeRealms
             return path;
         }
         const string Counter="DRIZZTGNOLLS", Help="HELPDRIZZT";
+        static void CheckTripOptions(Form form,string script,string root)
+        {
+            var jump=Btn(form,"FlowOtherBook");
+            var map=(QuestFlowDialog)form;
+            var scope=Get<ComboBox>(form,"FlowScope");
+            var book=Get<ComboBox>(form,"FlowBook");
+            var status=Get<Label>(form,"FlowStatus");
+            var query=Box(form,"FlowSearch");
+            Need(jump.Visible && jump.Enabled && jump.BackColor!=jump.Parent.BackColor &&
+                jump.BackColor.GetBrightness()>jump.ForeColor.GetBrightness() &&
+                TextRenderer.MeasureText(jump.Text,form.Font).Width<jump.Width &&
+                TextRenderer.MeasureText(status.Text,form.Font,new Size(status.Width,Int32.MaxValue),
+                    TextFormatFlags.WordBreak).Height<=status.Height,"Unreadable jump or warning at minimum size");
+            book.SelectedIndex=0;
+            var start=map.Selection;
+            jump.PerformClick();
+            Need(book.SelectedIndex==2 && jump.Text=="回原分支","Cannot cross from all books");
+            scope.SelectedIndex=2;
+            Need(jump.Visible && jump.Enabled && jump.Text=="回原分支","Return hidden after changing scope");
+            jump.PerformClick();
+            Need(book.SelectedIndex==0 && scope.SelectedIndex==0 && map.Selection==start,"Return lost original filter");
+            book.SelectedIndex=2;
+            var expansion=map.Selection;
+            Need(jump.Visible && jump.Text.Contains("本篇"),"No main campaign shortcut");
+            jump.PerformClick();
+            Need(book.SelectedIndex==1 && jump.Text=="回原分支","Reverse trip failed");
+            jump.PerformClick();
+            Need(book.SelectedIndex==2 && map.Selection==expansion,"Wrong expansion step on return");
+            jump.PerformClick();
+            query.Text=script;
+            Need(!jump.Visible,"Old return shown after leaving exact NPC query");
+            query.Text="@"+script;
+            Need(jump.Visible && jump.Text!="回原分支","Old bookmark reused after A-B-A search");
+            scope.SelectedIndex=2;
+            Need(!jump.Visible,"No matching draft should not offer cross-book navigation");
+            scope.SelectedIndex=0;
+            book.SelectedIndex=1;
+            Picture(form,root,"Main"+script);
+            Console.WriteLine("PASS cross-book options, scope, exact filter, return, reverse and minimum window "+script);
+        }
+        static void RoundTrip(Form form,string script,string root,bool shortcut)
+        {
+            var map=(QuestFlowDialog)form;
+            var book=Get<ComboBox>(form,"FlowBook");
+            var list=Get<ListBox>(form,"FlowList");
+            var next=Btn(form,"FlowNextHit");
+            var jump=shortcut ? Btn(form,"FlowOtherBook") : null;
+            var origin=map.Selection;
+            var route=list.SelectedItem;
+            string hit=Get<Label>(form,"FlowHits").Text;
+            Need(origin!=null && book.SelectedIndex==1 && next.Enabled,"Missing original route");
+            int steps=0;
+            var times=new double[7];
+            for(int run=-1;run<times.Length;run++)
+            {
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                if(shortcut) jump.PerformClick(); else book.SelectedIndex=2;
+                form.Update();
+                clock.Stop();
+                Need(book.SelectedIndex==2 && ((QuestFlow)list.SelectedItem).Book==QuestBook.Expansion &&
+                    Box(form,"FlowSearch").Text=="@"+script && map.Selection!=null,"No matching expansion for "+script);
+                if(run==-1) Picture(form,root,(shortcut ? "Quick" : "Manual")+script);
+                int actions=2;
+                clock.Start();
+                if(shortcut) jump.PerformClick();
+                else
+                {
+                    book.SelectedIndex=1;
+                    form.Update();
+                    while(map.Selection!=origin && actions<100)
+                    {
+                        next.PerformClick();
+                        form.Update();
+                        actions++;
+                    }
+                }
+                form.Update();
+                clock.Stop();
+                Need(map.Selection==origin && list.SelectedItem==route && book.SelectedIndex==1 &&
+                    Get<Label>(form,"FlowHits").Text==hit && Box(form,"FlowSearch").Text=="@"+script,
+                    "Return lost exact step for "+script);
+                if(run>=0) times[run]=clock.Elapsed.TotalMilliseconds;
+                steps=actions;
+            }
+            Console.WriteLine("TRIP {0} {1} {2} {3}x{4} actions={5} median={6:F2} ms [{7}]",script,
+                shortcut ? "shortcut" : "manual",origin.Title,form.Width,form.Height,steps,times.OrderBy(x=>x).ElementAt(3),
+                String.Join(",",times.Select(t=>t.ToString("F2"))));
+        }
         static void BrowsePerson(Form host,string script,string key,string otherBook,string[] args)
         {
             Exception error=null;
@@ -77,6 +165,12 @@ namespace ThreeRealms
                         int total=list.Items.Count;
                         if(otherBook!=null)
                         {
+                            form.Size=form.MinimumSize;
+                            book.SelectedIndex=1;
+                            Btn(form,"FlowNextHit").PerformClick();
+                            RoundTrip(form,script,args[2],false);
+                            RoundTrip(form,script,args[2],true);
+                            CheckTripOptions(form,script,args[2]);
                             book.SelectedIndex=2;
                             Need(list.Items.Count>0 && list.Items.Count<total &&
                                 list.Items.Cast<QuestFlow>().Any(f=>f.Steps.Any(s=>s.Key==otherBook)),"Missing other book for "+script);
@@ -109,6 +203,64 @@ namespace ThreeRealms
             Need(found,"No quest list for "+script);
             Console.WriteLine("PASS all quests from death row, exact script, filters and clearing for "+script);
         }
+        static void SharedEvent(Form host,string from,string to,string shared,bool reverse)
+        {
+            Exception error=null;
+            int stage=0;
+            string title=null;
+            using(var timer=new Timer {Interval=50})
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                    if(form==null) return;
+                    timer.Stop();
+                    try
+                    {
+                        stage++;
+                        if(stage==1)
+                        {
+                            Get<ComboBox>(form,"FlowBook").SelectedIndex=reverse ? 2 : 1;
+                            Btn(form,"FlowOtherBook").PerformClick();
+                            for(int i=0;i<100 && Box(form,"FlowKey").Text!=shared;i++) Btn(form,"FlowNextHit").PerformClick();
+                            Need(Box(form,"FlowKey").Text==shared && Btn(form,"FlowOtherBook").Text=="回原分支",
+                                "Shared event not found "+shared);
+                            title=Get<Label>(form,"FlowStepTitle").Text;
+                        }
+                        if(stage==1 || stage==3)
+                        {
+                            Need(Box(form,"FlowSearch").Text=="@"+from && Get<Label>(form,"FlowStepTitle").Text==title &&
+                                Btn(form,"FlowOtherBook").Text=="回原分支","Same person lost return");
+                            timer.Start();
+                            Btn(form,"FlowPeople").PerformClick();
+                        }
+                        else if(stage==2 || stage==4)
+                        {
+                            if(stage==4) Box(form,"ProfileSearch").Text=to;
+                            Need(Box(form,"ProfileId").Text==StoryCatalog.Death+(stage==2 ? from : to) &&
+                                Box(form,"ProfileKey").Text==shared,"Changed shared event in profile");
+                            timer.Start();
+                            Btn(form,"ProfileFlow").PerformClick();
+                        }
+                        else
+                        {
+                            Need(Box(form,"FlowKey").Text==shared && Box(form,"FlowSearch").Text!="@"+from &&
+                                Btn(form,"FlowOtherBook").Text!="回原分支","Previous actor's return survived "+from+" -> "+to);
+                            form.Close();
+                        }
+                    }
+                    catch(Exception ex){error=ex;timer.Stop();form.Close();}
+                };
+                Inspect(host,"NpcProfile","NpcProfileDialog",form=>{
+                    Box(form,"ProfileSearch").Text=from;
+                    timer.Start();
+                    Btn(form,"ProfileAllFlows").PerformClick();
+                });
+            }
+            if(error!=null) throw error;
+            Need(stage==5,"Missing shared event handoff");
+            Console.WriteLine("PASS shared event, same actor retained, different actor cleared "+from+" -> "+to+" "+shared);
+        }
+
         static void SwitchPerson(Form host,string from,string to)
         {
             Exception error=null;
@@ -1060,6 +1212,7 @@ namespace ThreeRealms
                 var search=Box(dialog,"FlowSearch");
                 var list=Get<ListBox>(dialog,"FlowList");
                 var total=Get<Label>(dialog,"FlowHits");
+                int across=0;
                 foreach(var p in profiles)
                 {
                     var keys=p.Keys.Concat(stories.Where(r=>r.Related.Contains(StoryCatalog.Death+p.Script))
@@ -1070,11 +1223,28 @@ namespace ThreeRealms
                     Need(hits>0 && list.Items.Cast<QuestFlow>().SequenceEqual(expected) &&
                         total.Text.EndsWith(" / "+hits) && keys.Contains(Box(dialog,"FlowKey").Text),
                         "Missing or unrelated route for "+p.Script);
+                    var current=(QuestFlow)list.SelectedItem;
+                    bool available=current.Book!=QuestBook.Both && expected.Any(f=>f.Book!=QuestBook.Both && f.Book!=current.Book);
+                    var jump=Btn(dialog,"FlowOtherBook");
+                    Need(jump.Visible==available,"Wrong cross-book availability for "+p.Script);
+                    if(available)
+                    {
+                        var start=((QuestFlowDialog)dialog).Selection;
+                        jump.PerformClick();
+                        Need(((QuestFlow)list.SelectedItem).Book!=current.Book && keys.Contains(Box(dialog,"FlowKey").Text),
+                            "Wrong cross-book actor for "+p.Script);
+                        jump.PerformClick();
+                        Need(list.SelectedItem==current && ((QuestFlowDialog)dialog).Selection==start,"Lost origin for "+p.Script);
+                        across++;
+                    }
                 }
+                Console.WriteLine("PASS {0} cross-book availability for {1} profiles, {2} return trips",game,profiles.Length,across);
                 Console.WriteLine("PASS {0} exact route sets and hit counts for {1} profiles",game,profiles.Length);
             });
             pages.SelectedIndex=3;
             Box(host,"NpcSearch").Text=first ? "DRIZZT" : "C6DRIZZ2";
+            if(first) SharedEvent(host,"KHALID","JAHEIRA","BD_SDD223",false);
+            else SharedEvent(host,"VICONIA","KELDORN","VICONIAKELDORNFIGHT",true);
             if(first) BrowsePerson(host,"DORN","DORN_AMBUSH","BD_DORN_JOIN",args);
             else
             {
