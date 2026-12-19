@@ -179,6 +179,206 @@ namespace ThreeRealms
                 Need(dialog.DialogResult==DialogResult.Cancel,"Old diagnosis survived target switch");
             });
             Console.WriteLine("PASS AR0808 8/9 isolated locations, saved/draft/comparison, pending delete, duplicate, filters, pending scan and stale/late open");
+            CheckPlans(host,world,args,folder,session,catalog);
+        }
+
+        static void Plan(Form host,string key,string goal,Action<Form> check)
+        {
+            Get<TabControl>(host,"WorldPages").SelectedIndex=2;
+            Get<TextBox>(host,"StorySearch").Text=key;
+            InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                string previous=Get<Label>(map,"FlowStepTitle").Text;
+                InModal(map,"FlowPlan","BranchPlanDialog",plan=>{
+                    var choices=Get<ComboBox>(plan,"PlanGoal");
+                    if(goal!=null) Select(choices,goal);
+                    check(plan);
+                });
+                if(map.DialogResult==DialogResult.None)
+                    Need(Get<Label>(map,"FlowStepTitle").Text==previous,"Changed branch on cancel");
+            });
+        }
+
+        static void Confirm(Form plan)
+        {
+            var apply=Get<Button>(plan,"PlanApply");
+            Need(!apply.Enabled,"Unconfirmed plan could run");
+            Get<CheckBox>(plan,"PlanConfirm").Checked=true;
+            Need(apply.Enabled,"No applicable proposal: "+Get<Label>(plan,"PlanStatus").Text);
+            apply.PerformClick();
+        }
+
+        static void VerifyPlans(WorldStateView world,SaveSession session,string game)
+        {
+            var index=(WorldReferences)typeof(WorldStateView).GetField("index",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(world);
+            var rules=StoryCatalog.Story(game).ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
+            var clean=SaveData.Parse(session.Game.Bytes);
+            if(game=="BG2EE") clean.Globals.Set("BD_SOD_IMPORT_02",0);
+            var before=(byte[])clean.Bytes.Clone();
+            var goals=QuestFlow.For(game).SelectMany(f=>BranchPlan.For(f,index,clean.Globals,
+                k=>rules.ContainsKey(k) ? rules[k] : null)).Where(p=>p.Available).ToArray();
+            foreach(var goal in goals)
+            {
+                Need(goal.Fields.Length>=2 && goal.Fields.All(c=>c.Rule.Choices.Any(o=>o.Value==c.After) &&
+                    !c.Name.StartsWith("SPRITE_IS_DEAD") && c.Blocked==null),"Unverified field in "+goal.Title);
+                Console.WriteLine("Goal "+goal.Evidence+" "+goal.Title+" "+String.Join(",",goal.Fields.Select(f=>f.Name+"="+f.After)));
+            }
+            if(game=="BGEE")
+            {
+                Need(goals.Count(p=>p.Source=="DRIZZT.DLG")==2 && !goals.Any(p=>p.Key=="DRIZZTGNOLLS" &&
+                    p.Step.Value==13),"Inferred an ambiguous Drizzt outcome");
+                var settlements=goals.Where(p=>p.Key=="BD_RESTORE_GOLD").ToArray();
+                Need(settlements.Length==2 && settlements.All(p=>p.Fields.Length==2 &&
+                    p.Fields.Single(f=>f.Name=="BD_RESTORE_GOLD").After==0 &&
+                    p.Fields.Single(f=>f.Name=="BD_OPHYLIS_HAD_GOLD").After==(p.Step.Value==1 ? 1 : 0)),
+                    "Ophylis should propose the two gates, not the payout");
+                var ambiguous=(System.Collections.Generic.HashSet<string>)typeof(WorldReferences).GetField("ambiguousDialogues",
+                    System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(index);
+                Need(ambiguous.Add("DRIZZT.DLG"),"Unexpected duplicate in stock data");
+                try
+                {
+                    var encounter=QuestFlow.For(game).Single(f=>f.Steps.Any(s=>s.Key=="HELPDRIZZT" && s.Source=="DRIZZT.DLG"));
+                    Need(!BranchPlan.For(encounter,index,clean.Globals,k=>rules.ContainsKey(k)?rules[k]:null)
+                        .Any(p=>p.Available),"Ambiguous dialogue source would be writable");
+                }
+                finally { ambiguous.Remove("DRIZZT.DLG"); }
+            }
+            else
+            {
+                var items=goals.Where(g=>g.Key.StartsWith("BD_SOD_IMPORT_")).ToArray();
+                var expected=Enumerable.Range(1,11).Where(i=>i!=3).Select(i=>"BD_SOD_IMPORT_"+i.ToString("00"));
+                Need(items.Select(i=>i.Key).Distinct().OrderBy(k=>k).SequenceEqual(expected) &&
+                    items.All(i=>i.Fields.Length==2 && i.Fields.All(f=>f.After==1) &&
+                        i.Fields.Any(f=>f.Name==Common) && i.Fields.Any(f=>f.Name==i.Key)),"Inferred unknown item route");
+            }
+            Need(clean.Bytes.SequenceEqual(before),"Merely building a plan edited the slot");
+            Console.WriteLine("PASS "+game+" branch goals: "+goals.Length+" entries, "+
+                goals.Select(g=>g.Source+":"+g.Title).Distinct().Count()+" distinct");
+        }
+
+        static void CheckPlans(Form host,WorldStateView world,string[] args,string folder,SaveSession session,ResourceCatalog catalog)
+        {
+            const string count="DRIZZTGNOLLS", help="HELPDRIZZT";
+            VerifyPlans(world,session,"BG2EE");
+            var data=session.Game;
+            data.Globals.Set(Hammer,0);
+            data.Globals.Set(Sword,0);
+            data.Globals.Set("UNRELATED",42);
+            var before=(byte[])data.Bytes.Clone();
+            Plan(host,Common,"虛空之劍",plan=>{
+                var list=Get<DataGridView>(plan,"PlanRows");
+                Need(list.RowCount==2 && Cell(list,Sword,4)=="1" && Cell(list,Common,4)=="1" &&
+                    Cell(list,Common,3)=="待刪除" && list.ReadOnly,"Missing draft or inferred a reward");
+                var confirm=Get<CheckBox>(plan,"PlanConfirm");
+                confirm.Checked=true;
+                Select(Get<ComboBox>(plan,"PlanGoal"),"虛空之錘");
+                Need(!confirm.Checked && !Get<Button>(plan,"PlanApply").Enabled && Cell(list,Hammer,4)=="1","Stale approval");
+                Confirm(plan);
+                Get<Button>(plan,"PlanApply").PerformClick();
+                Need(plan.DialogResult==DialogResult.OK,"Repeated confirmation lost an already committed batch");
+            });
+            Need(data.Globals.Find(Hammer).Value==1 && data.Globals.Find(Common).Value==1 &&
+                data.Globals.Find(Sword).Value==0 && data.Globals.Find("UNRELATED").Value==42,"Touched wrong flags");
+            Get<Button>(host,"StoryRevertBatch").PerformClick();
+            Need(before.SequenceEqual(data.Bytes),"Undo lost unrelated or pending delete");
+            Plan(host,Common,"虛空之錘",plan=>{
+                Confirm(plan);
+                world.SetComparison(Fixture(folder,"000000031-確認後對照",Slot.ReadGam(args[0])));
+            });
+            Need(data.Globals.Find(Hammer).Value==1 && Get<Button>(host,"StoryRevertBatch").Enabled,
+                "Late comparison change lost the completed batch");
+            Get<Button>(host,"StoryRevertBatch").PerformClick();
+            Need(before.SequenceEqual(data.Bytes),"Late comparison change lost original draft");
+            world.SetComparison(null);
+            data.Globals.Set(Common,1);
+            Plan(host,Common,"虛空之錘",plan=>{
+                data.Globals.Set(Common,0);
+                Confirm(plan);
+                Need(plan.DialogResult!=DialogResult.OK && data.Globals.Find(Hammer).Value==0,"Ignored stale unchanged guard");
+            });
+            data.Globals.Set(Hammer,2);
+            Plan(host,Common,"虛空之錘",plan=>{
+                Need(!Get<CheckBox>(plan,"PlanConfirm").Enabled &&
+                    Get<Label>(plan,"PlanStatus").Text.Contains("已處理"),"Would reset processed item");
+            });
+            Plan(host,"BD_SOD_IMPORT_03","烈焰紅袍",plan=>{
+                Need(!Get<CheckBox>(plan,"PlanConfirm").Enabled,"Unverified Edwin prerequisite");
+            });
+            Plan(host,Common,"虛空之劍",plan=>{
+                Get<CheckBox>(plan,"PlanConfirm").Checked=true;
+                world.SetComparison(Fixture(folder,"000000030-改選對照",Slot.ReadGam(args[0])));
+                Get<Button>(plan,"PlanApply").PerformClick();
+                Need(data.Globals.Find(Sword).Value==0 && plan.DialogResult!=DialogResult.OK,"Applied stale comparison plan");
+            });
+            if(args.Length<5) return;
+            var game=SaveData.Parse(File.ReadAllBytes(args[3]));
+            game.Globals.Set(count,8);
+            game.Globals.Set(help,0);
+            var bg=Fixture(folder,"000000028-分支",game.Bytes);
+            var saved=File.ReadAllBytes(bg);
+            var first=new SaveSession(bg);
+            var resources=ResourceCatalog.Open(args[4],"zh_CN");
+            world.SetContext(GameProfile.All[0],first,resources);
+            var vars=first.Game.Globals;
+            vars.Set("UNRELATED",91);
+            vars.Set(count,10);
+            var draft=(byte[])first.Game.Bytes.Clone();
+            Plan(host,count,"協助後致謝",plan=>{
+                var list=Get<DataGridView>(plan,"PlanRows");
+                Need(Cell(list,count,2)=="8" && Cell(list,count,3)=="10" && Cell(list,count,4)=="12" &&
+                    Cell(list,help,4)=="1" && Cell(list,count,5).Length>0,"Counter goal incorrect");
+                plan.Size=plan.MinimumSize;
+                Application.DoEvents();
+                Need(list.DisplayedRowCount(false)>=2,"Clipped preview");
+                using(var image=new Bitmap(plan.Width,plan.Height))
+                {
+                    plan.DrawToBitmap(image,new Rectangle(Point.Empty,plan.Size));
+                    image.Save(Path.Combine(args[1],"PlanSmall.png"));
+                }
+                Confirm(plan);
+                Get<Button>(plan,"PlanClose").PerformClick();
+                Need(plan.DialogResult==DialogResult.OK,"Late cancel lost the completed batch");
+            });
+            Need(vars.Find(help).Value==1 && vars.Find(count).Value==12 && vars.Find("UNRELATED").Value==91 &&
+                saved.SequenceEqual(File.ReadAllBytes(bg)),"BG1 draft missing or wrote disk");
+            Get<Button>(host,"StoryRevertBatch").PerformClick();
+            Need(draft.SequenceEqual(first.Game.Bytes),"BG1 undo lost original draft");
+            VerifyPlans(world,first,"BGEE");
+            vars.Set("BD_RESTORE_GOLD",2);
+            Plan(host,"BD_RESTORE_GOLD","按原記帳",plan=>{
+                Need(!Get<CheckBox>(plan,"PlanConfirm").Enabled && Get<Label>(plan,"PlanStatus").Text.Contains("結算"),
+                    "Resetting a settled payout could duplicate a reward");
+            });
+            vars.Revert("BD_RESTORE_GOLD");
+            Plan(host,count,"戰後回應已推進",plan=>{
+                Need(!Get<CheckBox>(plan,"PlanConfirm").Enabled && Get<DataGridView>(plan,"PlanRows").RowCount==0,
+                    "The same counter outcome cannot imply a path");
+            });
+            Plan(host,count,"未協助便離場",plan=>{
+                Need(Cell(Get<DataGridView>(plan,"PlanRows"),help,4)=="0","Wrong negative choice");
+                Get<CheckBox>(plan,"PlanConfirm").Checked=true;
+                Get<Button>(plan,"PlanClose").PerformClick();
+                Get<Button>(plan,"PlanApply").PerformClick();
+            });
+            Need(draft.SequenceEqual(first.Game.Bytes),"Late confirmation after cancel");
+            var stamp=File.GetLastWriteTimeUtc(bg);
+            Plan(host,count,"協助後致謝",plan=>{
+                var changed=(byte[])saved.Clone();
+                changed[0x18]^=1;
+                File.WriteAllBytes(bg,changed);
+                File.SetLastWriteTimeUtc(bg,stamp);
+                Confirm(plan);
+                Need(plan.DialogResult!=DialogResult.OK && draft.SequenceEqual(first.Game.Bytes),"Ignored changed target bytes");
+            });
+            File.WriteAllBytes(bg,saved);
+            File.SetLastWriteTimeUtc(bg,stamp);
+            Plan(host,count,"協助後致謝",plan=>{
+                Get<CheckBox>(plan,"PlanConfirm").Checked=true;
+                world.SetContext(GameProfile.All[1],session,catalog);
+                Get<Button>(plan,"PlanApply").PerformClick();
+                Need(plan.DialogResult!=DialogResult.OK && draft.SequenceEqual(first.Game.Bytes),"Stale target confirmation");
+            });
+            Console.WriteLine("PASS branch plan selection, approval reset, guarded batch, processed/uncertain cases, cancellation, slot changes and byte-exact undo");
         }
 
         [STAThread] static int Main(string[] args)

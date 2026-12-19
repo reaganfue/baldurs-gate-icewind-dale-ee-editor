@@ -381,14 +381,15 @@ internal static class WorldBuildChecks
         var save=Get<Button>(editor,"Save");
         Need(!save.Enabled,"Expected a clean slot before opening the quest flow");
         bool diagnose=key=="DRIZZTGNOLLS" || key=="YOSHIMOSUMMONED";
-        if(diagnose)
+        bool preview=key=="DRIZZTGNOLLS" || key=="BD_SOD_IMPORT_11";
+        if(diagnose || preview)
         {
             world.SelectedIndex=0;
             var scan=Get<Button>(editor,"ScanGlobals");
             if(!scan.Text.Contains("重掃"))
             {
                 scan.PerformClick();
-                WaitFor(()=>scan.Enabled && scan.Text.Contains("重掃"),"No reference index for quest branch diagnosis");
+                WaitFor(()=>scan.Enabled && scan.Text.Contains("重掃"),"No reference index for the quest branch");
             }
         }
         world.SelectedIndex=2;
@@ -420,6 +421,33 @@ internal static class WorldBuildChecks
                     Get<Label>(flow,"FlowStepTitle").Text==title && Get<TextBox>(flow,"FlowDetail").Text==detail,
                     "Closing branch diagnosis changed the selected quest node for "+key);
             }
+            if(preview)
+            {
+                string title=Get<Label>(flow,"FlowStepTitle").Text;
+                InspectModal(flow,"FlowPlan",plan=>{
+                    Need(plan.Name=="BranchPlanDialog","Opened the wrong branch preview dialog");
+                    var goals=Get<ComboBox>(plan,"PlanGoal");
+                    var rows=Get<DataGridView>(plan,"PlanRows");
+                    Need(rows.ReadOnly && rows.ColumnCount>=6,"Branch preview is editable or lacks reasons");
+                    if(key=="DRIZZTGNOLLS")
+                    {
+                        goals.SelectedItem=goals.Items.Cast<object>().Single(goal=>goal.ToString().Contains("協助後致謝"));
+                        VerifyPlanRows(rows,"HELPDRIZZT","1","DRIZZTGNOLLS","12");
+                        goals.SelectedItem=goals.Items.Cast<object>().Single(goal=>goal.ToString().Contains("未協助便離場"));
+                        VerifyPlanRows(rows,"HELPDRIZZT","0","DRIZZTGNOLLS","12");
+                    }
+                    else
+                    {
+                        goals.SelectedItem=goals.Items.Cast<object>().Single(goal=>
+                            goal.ToString().Contains("龍刃") && goal.ToString().Contains("配置"));
+                        VerifyPlanRows(rows,"BD_HAVE_SOD","1","BD_SOD_IMPORT_11","1");
+                    }
+                    Need(!save.Enabled,"Previewing a branch created a draft");
+                });
+                Need(flow.Visible && Get<TextBox>(flow,"FlowKey").Text==key &&
+                    Get<Label>(flow,"FlowStepTitle").Text==title && Get<TextBox>(flow,"FlowDetail").Text==detail && !save.Enabled,
+                    "Canceling branch preview changed the selected quest node or draft for "+key);
+            }
             Get<Button>(flow,"OpenFlowRecord").PerformClick();
             Need(flow.DialogResult==DialogResult.OK,"Quest flow did not request the selected story record");
         });
@@ -429,6 +457,19 @@ internal static class WorldBuildChecks
             "Quest flow changed the selection, draft or slot for "+key);
         Console.WriteLine("PASS built quest flow and read-only return for "+key);
         if(diagnose) Console.WriteLine("PASS built quest branch diagnosis and unchanged return node for "+key);
+        if(preview) Console.WriteLine("PASS built quest branch preview and read-only cancel for "+key);
+    }
+
+    static void VerifyPlanRows(DataGridView rows,string first,string firstValue,string second,string secondValue)
+    {
+        Need(rows.RowCount==2,"Branch preview included unrelated changes or omitted a prerequisite");
+        var prerequisites=rows.Rows.Cast<DataGridViewRow>().ToDictionary(row=>(string)row.Tag);
+        Need(prerequisites.ContainsKey(first) && prerequisites.ContainsKey(second),"Wrong variables in branch preview");
+        Need(Convert.ToString(prerequisites[first].Cells[4].Value)==firstValue &&
+            Convert.ToString(prerequisites[second].Cells[4].Value)==secondValue,"Wrong values in branch preview");
+        Need(prerequisites.All(pair=>Convert.ToString(pair.Value.Cells[1].Value)==pair.Key &&
+            !String.IsNullOrWhiteSpace(Convert.ToString(pair.Value.Cells[5].Value))),
+            "Branch preview lost a variable code or its reason");
     }
 
     static DataGridView VerifyDiagnosisDialog(Form diagnosis)

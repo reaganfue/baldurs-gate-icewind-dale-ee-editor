@@ -15,6 +15,8 @@ namespace ThreeRealms
         internal readonly int StateCount;
         internal readonly bool Exact;
         internal readonly bool Derived;
+        internal readonly bool PlainOpening;
+        internal readonly int State;
         internal readonly string Hint = "";
 
         BranchEvidence(ReferenceSection section, bool exact)
@@ -30,6 +32,8 @@ namespace ThreeRealms
         BranchEvidence(DialogueRoute route, bool exact, string formula = null)
         {
             Dialogue = true;
+            State = route.State;
+            PlainOpening = route.HasStateTrigger && route.PlainState && !route.HasReplyTrigger;
             Label = "狀態 " + route.State + "　回應 " + route.Transition +
                 (route.HasReply && route.ReplyText >= 0 ? "　台詞 #" + route.ReplyText : "");
             StateCount = route.StateConditions.Length;
