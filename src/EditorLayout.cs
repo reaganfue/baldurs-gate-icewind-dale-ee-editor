@@ -24,6 +24,7 @@ namespace ThreeRealms
         private void MakeLayout()
         {
             var body=ReferenceUi.Table();
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,68));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,80));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,51));
@@ -41,6 +42,7 @@ namespace ThreeRealms
             AddPage("物品圖鑑",items);
             var design=AddPage("物品設計",items.DesignPage);
             AddPage("屬性加成",bonuses);
+            AddPage("世界狀態與遊戲變數",world);
             items.DesignPageRequested+=delegate { tabs.SelectedTab=design; };
             body.Controls.Add(tabs,0,3);
             var footer=ReferenceUi.Table(2);

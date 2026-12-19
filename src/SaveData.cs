@@ -18,6 +18,7 @@ namespace ThreeRealms
         private readonly List<ActorRecord> records = new List<ActorRecord>();
         private readonly List<Span> regions = new List<Span>();
         public List<Actor> Actors { get; private set; }
+        internal GlobalVariables Globals { get; private set; }
         public uint Gold { get; set; }
         public uint ReputationTenths { get; set; }
 
@@ -54,7 +55,7 @@ namespace ThreeRealms
                 throw new InvalidDataException("存檔中有重複的隊伍位置。");
 
             AddTable(0x28, 0x2C, 20);
-            AddTable(0x38, 0x3C, 84);
+            AddTable(0x38, 0x3C, GlobalVariables.RowSize);
             AddTable(0x50, 0x4C, 12);
             AddTable(0x6C, 0x70, 12);
             AddTable(0x78, 0x7C, 12);
@@ -75,6 +76,10 @@ namespace ThreeRealms
                     throw new InvalidDataException("存檔的資料區段互相重疊。");
                 end = region.End;
             }
+            Globals = new GlobalVariables(original, ReadIndex(0x38), ReadIndex(0x3C));
+            int globalStart = ReadIndex(0x38);
+            if (regions.Any(region => region.Start < globalStart && globalStart < region.End))
+                Globals.InsertError = "全域變數表的位置落在其他資料內，無法安全新增變數。";
         }
 
         private int ReadIndex(int offset)
@@ -133,20 +138,39 @@ namespace ThreeRealms
         {
             get
             {
-                ActorRecord[] party = records.Where(record => record.Actor != null)
-                    .OrderBy(record => record.Start).ToArray();
-                ActorRecord[] resized = party.Where(record => record.Delta != 0).ToArray();
+                var party = records.Where(record => record.Actor != null);
+                var parts = party.Select(record => new Replacement {
+                    Start = record.Start, Size = record.Size, Data = record.Actor.Creature
+                }).ToList();
+                Replacement globals = null;
+                if (Globals.HasChanges)
+                {
+                    int start = ReadIndex(0x38);
+                    if (start == 0) start = original.Length;
+                    if (Globals.InsertError != null) throw new InvalidDataException(Globals.InsertError);
+                    globals = new Replacement { Start = start, Size = ReadIndex(0x3C) * GlobalVariables.RowSize,
+                        Data = Globals.Encode(original) };
+                    parts.Add(globals);
+                }
+                // An empty GLOBAL table may share the first byte of the next section.
+                var ordered = parts.OrderBy(part => part.Start).ThenBy(part => part.Size).ToArray();
+                var resized = ordered.Where(part => part.Delta != 0).ToArray();
                 int length = checked(original.Length + resized.Sum(record => record.Delta));
                 byte[] result = new byte[length];
                 int source = 0, target = 0;
-                foreach (ActorRecord record in party)
+                foreach (Replacement part in ordered)
                 {
-                    int gap = record.Start - source;
+                    int gap = part.Start - source;
                     Buffer.BlockCopy(original, source, result, target, gap);
                     target += gap;
-                    Buffer.BlockCopy(record.Actor.Creature, 0, result, target, record.Actor.Creature.Length);
-                    target += record.Actor.Creature.Length;
-                    source = record.Start + record.Size;
+                    if (part == globals)
+                    {
+                        PutUInt32(result, 0x38, (uint)target);
+                        PutUInt32(result, 0x3C, (uint)(part.Data.Length / GlobalVariables.RowSize));
+                    }
+                    Buffer.BlockCopy(part.Data, 0, result, target, part.Data.Length);
+                    target += part.Data.Length;
+                    source = part.Start + part.Size;
                 }
                 Buffer.BlockCopy(original, source, result, target, original.Length - source);
                 PutUInt32(result, 0x18, Gold);
@@ -158,7 +182,8 @@ namespace ThreeRealms
 
                 // 0x48 in the GAM header is the current world-map link (often -1).
                 // Only the +0x48 within the familiar structure is an absolute offset.
-                foreach (int field in SectionOffsets) FixPointer(result, field, resized);
+                foreach (int field in SectionOffsets)
+                    if (field != 0x38 || globals == null) FixPointer(result, field, resized);
                 int familiar = ReadIndex(0x68);
                 if (familiar != 0) FixPointer(result, familiar + 0x48, resized);
                 foreach (ActorRecord record in records)
@@ -201,20 +226,20 @@ namespace ThreeRealms
             Buffer.BlockCopy(BitConverter.GetBytes(value), 0, data, at, 2);
         }
 
-        private void FixPointer(byte[] result, int field, ActorRecord[] resized)
+        private void FixPointer(byte[] result, int field, Replacement[] resized)
         {
             int pointer = ReadIndex(field);
             if (pointer != 0) PutUInt32(result, Relocate(field, resized), (uint)Relocate(pointer, resized));
         }
 
-        private static int Relocate(int value, ActorRecord[] resized)
+        private static int Relocate(int value, Replacement[] resized)
         {
             int result = value;
-            foreach (ActorRecord record in resized)
+            foreach (Replacement record in resized)
             {
-                if (value <= record.Start) break;
+                if (value < record.Start || (value == record.Start && record.Size != 0)) break;
                 if (value < record.Start + record.Size)
-                    throw new InvalidDataException("存檔的區段指標落在隊伍角色內，無法安全調整資料大小。");
+                    throw new InvalidDataException("存檔的區段指標落在其他資料內，無法安全調整資料大小。");
                 result = checked(result + record.Delta);
             }
             return result;
@@ -229,10 +254,137 @@ namespace ThreeRealms
         {
             internal int Entry, Start, Size;
             internal Actor Actor;
-            internal int Delta { get { return Actor.Creature.Length - Size; } }
+        }
+
+        private sealed class Replacement
+        {
+            internal int Start, Size;
+            internal byte[] Data;
+            internal int Delta { get { return Data.Length - Size; } }
         }
 
         private struct Span { internal int Start, End; }
+    }
+
+    internal sealed class GlobalVariable
+    {
+        internal readonly int Offset;
+        internal string Name { get; private set; }
+        internal int? Original { get; private set; }
+        internal int? Value { get; private set; }
+        internal bool Changed { get { return Original != Value; } }
+        internal string ReadOnlyReason { get; set; }
+
+        internal GlobalVariable(string name, int offset, int? value)
+        {
+            Name = name;
+            Offset = offset;
+            Value = Original = value;
+        }
+
+        internal void SetValue(int? value)
+        {
+            if (ReadOnlyReason != null) throw new InvalidOperationException(ReadOnlyReason);
+            Value = value;
+        }
+    }
+
+    internal sealed class GlobalVariables
+    {
+        internal const int RowSize = 84;
+        private const int NameSize = 32;
+        private const string InvalidName = "變數名稱限 1 至 32 個可列印的 ASCII 字元，頭尾不可有空白。";
+        private readonly List<GlobalVariable> entries = new List<GlobalVariable>();
+        private readonly Dictionary<string, GlobalVariable> byName =
+            new Dictionary<string, GlobalVariable>(StringComparer.OrdinalIgnoreCase);
+
+        internal IEnumerable<GlobalVariable> Entries { get { return entries.AsReadOnly(); } }
+        internal bool HasChanges { get { return entries.Any(row => row.Changed); } }
+        internal string InsertError { get; set; }
+
+        internal GlobalVariables(byte[] data, int offset, int count)
+        {
+            for (int i = 0; i < count; i++, offset += RowSize)
+            {
+                int end = Array.IndexOf(data, (byte)0, offset, NameSize);
+                string name = Encoding.UTF8.GetString(data, offset, end < 0 ? NameSize : end - offset);
+                var row = new GlobalVariable(name, offset, BitConverter.ToInt32(data, offset + 0x28));
+                // EE saves also use zero for integers. Preserve all other type flags verbatim.
+                int type = BitConverter.ToUInt16(data, offset + 0x20);
+                if (!ValidName(name)) row.ReadOnlyReason = InvalidName;
+                else if (type != 0 && type != 1)
+                    row.ReadOnlyReason = "變數型別 " + type + " 無法確認為整數，僅供查閱。";
+                var first = Find(name);
+                if (first != null)
+                    first.ReadOnlyReason = row.ReadOnlyReason = "存檔有同名變數，無法辨認要修改的紀錄。";
+                else byName.Add(name, row);
+                entries.Add(row);
+            }
+        }
+
+        private static bool ValidName(string name)
+        {
+            return !String.IsNullOrEmpty(name) && name.Length <= NameSize && name == name.Trim() &&
+                name.All(c => c >= ' ' && c <= '~');
+        }
+
+        internal static string NameError(string name) { return ValidName(name) ? null : InvalidName; }
+
+        internal GlobalVariable Find(string name)
+        {
+            GlobalVariable row;
+            return name != null && byName.TryGetValue(name, out row) ? row : null;
+        }
+
+        internal void Set(string name, int value)
+        {
+            if (!ValidName(name)) throw new InvalidOperationException(InvalidName);
+            var row = Find(name);
+            if (row == null)
+            {
+                row = new GlobalVariable(name, 0, null);
+                entries.Add(row);
+                byName.Add(name, row);
+            }
+            row.SetValue(value);
+        }
+
+        internal void Remove(string name)
+        {
+            var row = Find(name);
+            if (row == null) throw new InvalidOperationException("找不到要刪除的全域變數。");
+            row.SetValue(null);
+            if (!row.Original.HasValue)
+            {
+                entries.Remove(row);
+                byName.Remove(name);
+            }
+        }
+
+        internal void Revert(string name)
+        {
+            var row = Find(name);
+            if (row == null) throw new InvalidOperationException("找不到要復原的全域變數。");
+            if (row.Original.HasValue) row.SetValue(row.Original);
+            else Remove(name);
+        }
+
+        internal byte[] Encode(byte[] original)
+        {
+            byte[] data = new byte[checked(entries.Count(row => row.Value.HasValue) * RowSize)];
+            int offset = 0;
+            foreach (var row in entries)
+            {
+                if (!row.Value.HasValue) continue;
+                if (row.Original.HasValue)
+                    Buffer.BlockCopy(original, row.Offset, data, offset, RowSize);
+                else Encoding.ASCII.GetBytes(row.Name, 0, row.Name.Length, data, offset);
+                if (row.Changed)
+                    SaveData.PutUInt32(data, offset + 0x28, unchecked((uint)row.Value.Value));
+                offset += RowSize;
+            }
+            return data;
+        }
     }
 
     public sealed partial class Actor

@@ -1,0 +1,215 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Windows.Forms;
+using ThreeRealms;
+
+internal static class InheritanceChecks
+{
+    static void Need(bool condition, string message) { if (!condition) throw new Exception(message); }
+    static void Word(byte[] data, int offset, int value) { Buffer.BlockCopy(BitConverter.GetBytes((ushort)value), 0, data, offset, 2); }
+    static void Int(byte[] data, int offset, int value) { Buffer.BlockCopy(BitConverter.GetBytes(value), 0, data, offset, 4); }
+    static void Text(byte[] data, int offset, string value) { Encoding.ASCII.GetBytes(value).CopyTo(data, offset); }
+
+    static byte[] Fixture(string[] items, int referenced, params object[] globals)
+    {
+        const int party = 0xb4, creature = party + 0x160, slots = 0x2d4, itemTable = slots + 80;
+        int actorSize = itemTable + items.Length * 20, vars = creature + actorSize;
+        byte[] data = new byte[vars + globals.Length / 2 * 84];
+        Text(data, 0, "GAMEV2.0"); Int(data, 0x20, party); Int(data, 0x24, 1);
+        Int(data, party + 4, creature); Int(data, party + 8, actorSize);
+        Int(data, 0x38, vars); Int(data, 0x3c, globals.Length / 2);
+        Text(data, creature, "CRE V1.0"); Int(data, creature + 0x2b8, slots);
+        Int(data, creature + 0x2bc, itemTable); Int(data, creature + 0x2c0, items.Length);
+        for (int i = 0; i < 38; i++) Word(data, creature + slots + i * 2, 65535);
+        for (int i = 0; i < items.Length; i++)
+        {
+            Text(data, creature + itemTable + i * 20, items[i]);
+            if (i < referenced) Word(data, creature + slots + (i == 0 ? 1 : 20 + i) * 2, i);
+        }
+        for (int i = 0; i < globals.Length; i += 2)
+        {
+            Text(data, vars + i / 2 * 84, (string)globals[i]);
+            Int(data, vars + i / 2 * 84 + 0x28, (int)globals[i + 1]);
+        }
+        return data;
+    }
+
+    static object Call(UserControl view, string name, Type[] types, params object[] args)
+    {
+        return view.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic, null, types, null).Invoke(view, args);
+    }
+
+    static T Control<T>(UserControl view, string name) where T : Control
+    {
+        return (T)view.Controls.Find(name, true).Single();
+    }
+
+    static void Context(UserControl view, string game, SaveData save, string path)
+    {
+        Call(view, "SetContext", new[] { typeof(string), typeof(SaveData), typeof(string) }, game, save, path);
+    }
+
+    static int? Read(SaveData save, string name)
+    {
+        byte[] data = save.Bytes;
+        int start = BitConverter.ToInt32(data, 0x38), count = BitConverter.ToInt32(data, 0x3c);
+        for (int i = 0; i < count; i++)
+        {
+            int offset = start + i * 84;
+            if (String.Equals(SaveData.SaveText(data, offset, 32), name, StringComparison.OrdinalIgnoreCase))
+                return BitConverter.ToInt32(data, offset + 0x28);
+        }
+        return null;
+    }
+
+    static void Source(UserControl view, string path)
+    {
+        Call(view, "LoadSource", new[] { typeof(string) }, path);
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        try { Run(args); return 0; }
+        catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+    }
+
+    static void Run(string[] args)
+    {
+        Type type = typeof(SaveData).Assembly.GetType("ThreeRealms.InheritanceView");
+        Need(type != null, "The cross-game inheritance panel must be available.");
+        string temp = Path.Combine(Path.GetTempPath(), "ThreeRealms-Inheritance-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            byte[] sourceBytes = Fixture(new[] { "SW1H15", "MISC47", "SW1H16" }, 2,
+                "NEERA_ROMANCE", -2, "DORN_ROMANCE_2", 0, "BD_HAVE_SOD", 1, "CHECK", 350, "SPRITE_IS_DEADDRIZZT", 1);
+            string source = Path.Combine(temp, "BALDUR.GAM");
+            File.WriteAllBytes(source, sourceBytes);
+            string cloud = Path.Combine(temp, "save_sample.cloud");
+            using (var zip = ZipFile.Open(cloud, ZipArchiveMode.Create))
+            using (var stream = zip.CreateEntry("BALDUR.GAM").Open()) stream.Write(sourceBytes, 0, sourceBytes.Length);
+            byte[] cloudBytes = File.ReadAllBytes(cloud);
+            var target = SaveData.Parse(Fixture(new string[0], 0, "NEERA_ROMANCE", 2, "RASAAD_ROMANCE", 4, "CHECK", 99));
+
+            using (var form = new Form { Width = 880, Height = 430 })
+            using (var view = (UserControl)Activator.CreateInstance(type, true))
+            {
+                form.Controls.Add(view);
+                form.Show();
+                var apply = Control<Button>(view, "ApplyInheritance");
+                var confirm = Control<CheckBox>(view, "ConfirmInheritanceSource");
+                var useNeera = Control<CheckBox>(view, "InheritNEERA_ROMANCE");
+                var useDorn = Control<CheckBox>(view, "InheritDORN_ROMANCE_2");
+                var useRasaad = Control<CheckBox>(view, "InheritRASAAD_ROMANCE");
+                var useSod = Control<CheckBox>(view, "InheritBD_HAVE_SOD");
+
+                var one = SaveData.Parse(sourceBytes);
+                Context(view, "BGEE", one, source);
+                string evidence = Control<Label>(view, "InheritanceItems").Text;
+                Need(evidence.Contains("SW1H15）持有") && evidence.Contains("SW1H16）未發現") &&
+                    evidence.Contains("MISC47）持有") && evidence.Contains("死亡計數　1"),
+                    "Equipped and carried items count, unreferenced item entries do not, and the death count is independent.");
+                Word(one.Actors[0].Creature, 0x2d4 + 2, 65535);
+                Context(view, "BGEE", one, source);
+                Need(Control<Label>(view, "InheritanceItems").Text.Contains("SW1H15）未發現"),
+                    "A refresh of the same target must use the latest inventory.");
+
+                Context(view, "BG2EE", target, Path.Combine(temp, "target", "BALDUR.GAM"));
+                Source(view, source);
+                Need(confirm.Visible && !useNeera.Enabled && !apply.Enabled, "An unidentified file needs explicit source confirmation.");
+                confirm.Checked = true;
+                Need(!useRasaad.Enabled && Control<Label>(view, "SourceRASAAD_ROMANCE").Text == "未記錄", "Missing is distinct from zero.");
+                useNeera.Checked = true; useDorn.Checked = true;
+                Context(view, "BG2EE", target, Path.Combine(temp, "target", "BALDUR.GAM"));
+                Need(useNeera.Checked && useDorn.Checked, "Refreshing the same target preserves the selected fields.");
+                apply.PerformClick();
+                Need(Read(target, "NEERA_ROMANCE") == -2 && Read(target, "DORN_ROMANCE_2") == 0 &&
+                    Read(target, "RASAAD_ROMANCE") == 4 && Read(target, "BD_HAVE_SOD") == null &&
+                    Read(target, "CHECK") == 99 && sourceBytes.SequenceEqual(File.ReadAllBytes(source)),
+                    "Transfer selected signed and zero values, preserve missing, unselected, unrelated and source values.");
+
+                useSod.Checked = true;
+                DateTime stamp = File.GetLastWriteTimeUtc(source);
+                var changed = (byte[])sourceBytes.Clone();
+                changed[0x18] ^= 1;
+                File.WriteAllBytes(source,changed);
+                File.SetLastWriteTimeUtc(source,stamp);
+                apply.PerformClick();
+                Need(Read(target,"BD_HAVE_SOD") == null && !apply.Enabled && Read(target,"NEERA_ROMANCE") == -2,
+                    "An updated source must not apply stale values or remove an existing draft.");
+                File.WriteAllBytes(source,sourceBytes);
+
+                var badTarget = SaveData.Parse(Fixture(new string[0], 0, "NEERA_ROMANCE", 20, "DORN_ROMANCE_2", 8, "DORN_ROMANCE_2", 9));
+                Context(view, "BG2EE", badTarget, Path.Combine(temp, "target2", "BALDUR.GAM"));
+                Need(!useNeera.Checked && !apply.Enabled, "Changing the target clears pending selections.");
+                Source(view, cloud);
+                confirm.Checked = true;
+                useNeera.Checked = true;
+                Need(!useDorn.Enabled && File.ReadAllBytes(cloud).SequenceEqual(cloudBytes), "Duplicate target names cannot be selected and cloud source is read only.");
+                useDorn.Checked = true;
+                apply.PerformClick();
+                Need(Read(badTarget, "NEERA_ROMANCE") == 20 && Read(badTarget, "DORN_ROMANCE_2") == 8,
+                    "A batch with a blocked selection must preserve all pending target rows.");
+                useDorn.Checked = false;
+                apply.PerformClick();
+                Need(Read(badTarget, "NEERA_ROMANCE") == -2 && Read(badTarget, "DORN_ROMANCE_2") == 8, "A blocked row preserves ambiguous target data.");
+
+                string otherDir = Path.Combine(temp, "Baldur's Gate II - Enhanced Edition", "save");
+                Directory.CreateDirectory(otherDir);
+                string other = Path.Combine(otherDir, "BALDUR.GAM");
+                File.WriteAllBytes(other, sourceBytes);
+                Source(view, other);
+                Need(!confirm.Visible && !apply.Enabled, "A known foreign game source must be rejected.");
+                Need(!useSod.Enabled, "A rejected source must be cleared.");
+
+                var manual = Control<ComboBox>(view, "DrizztChoice");
+                var setDrizzt = Control<Button>(view, "SetDrizzt");
+                manual.SelectedIndex = 2;
+                Need(setDrizzt.Enabled && Control<Label>(view, "DrizztPreview").Text.Contains("未記錄 → 1"), "A source is optional for the Drizzt preview.");
+                setDrizzt.PerformClick();
+                Need(Read(badTarget, "BG1DrizztItem") == 1 && Read(badTarget, "BD_HAVE_SOD") == null, "Set only the selected reunion condition.");
+                manual.SelectedIndex = 1;
+                setDrizzt.PerformClick();
+                Need(Read(badTarget, "BG1DrizztItem") == 0, "Setting zero keeps the record and differs from an absent value.");
+                Context(view, "IWDEE", badTarget, null);
+                Need(!setDrizzt.Visible && !apply.Visible, "A different game cannot use either write action.");
+            }
+            Console.WriteLine("Inheritance checks passed.");
+            if (args.Length == 2) CheckCloudSlots(type, args[0], args[1]);
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    // Optional Steam paths are read only. The resulting target bytes stay in memory.
+    static void CheckCloudSlots(Type type, string sourcePath, string targetPath)
+    {
+        byte[] originalSource = File.ReadAllBytes(sourcePath), originalTarget = File.ReadAllBytes(targetPath);
+        var source = new SaveSession(sourcePath);
+        var target = new SaveSession(targetPath);
+        int? expected = Read(source.Game, "NEERA_ROMANCE");
+        Need(expected.HasValue, "The cloud source sample must contain NEERA_ROMANCE.");
+        using (var form = new Form { Width = 880, Height = 430 })
+        using (var view = (UserControl)Activator.CreateInstance(type, true))
+        {
+            form.Controls.Add(view);
+            form.Show();
+            Context(view, "BG2EE", target.Game, targetPath);
+            Source(view, sourcePath);
+            var useNeera = Control<CheckBox>(view, "InheritNEERA_ROMANCE");
+            Need(!Control<CheckBox>(view, "ConfirmInheritanceSource").Visible && useNeera.Enabled,
+                "A recognized Steam one-game profile must be ready without manual source confirmation.");
+            useNeera.Checked = true;
+            Control<Button>(view, "ApplyInheritance").PerformClick();
+            Need(Read(SaveData.Parse(target.Game.Bytes), "NEERA_ROMANCE") == expected &&
+                originalSource.SequenceEqual(File.ReadAllBytes(sourcePath)) &&
+                originalTarget.SequenceEqual(File.ReadAllBytes(targetPath)),
+                "The selected real cloud source value must round-trip in memory, with both original files untouched.");
+        }
+        Console.WriteLine("Read-only cloud slot inheritance checks passed.");
+    }
+}

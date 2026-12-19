@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace ThreeRealms
+{
+    // Optional local installations are only read. The catalog tests do not need any saves.
+    internal static class StoryEvidenceChecks
+    {
+        static void Need(bool ok,string message)
+        {
+            if (!ok) throw new InvalidDataException(message);
+        }
+
+        // A pristine save is a better oracle than replaying the same mutations through the UI.
+        static void RoundTrip(string id,StoryRule[] rules,string path)
+        {
+            byte[] source = Slot.ReadGam(path);
+            var game = SaveData.Parse(source);
+            var baseline = game.Globals.Entries.ToDictionary(g => g.Name,g => g.Value,StringComparer.OrdinalIgnoreCase);
+            int tested = 0, existing = 0;
+            foreach (var rule in rules)
+            {
+                if (baseline.ContainsKey(rule.Key)) existing++;
+                foreach (var option in rule.Choices)
+                {
+                    game.Globals.Set(rule.Key,option.Value);
+                    var saved = SaveData.Parse(game.Bytes);
+                    Need(saved.Globals.Find(rule.Key).Value == option.Value &&
+                        saved.Globals.Entries.Count() == baseline.Count + (baseline.ContainsKey(rule.Key) ? 0 : 1),
+                        rule.Key + " not committed exactly once");
+                    Need(baseline.All(p => String.Equals(p.Key,rule.Key,StringComparison.OrdinalIgnoreCase) ||
+                        saved.Globals.Find(p.Key).Value == p.Value),"Another GLOBAL changed for " + rule.Key);
+                    Need(saved.Gold == game.Gold && saved.Actors.Count == game.Actors.Count &&
+                        saved.Actors.Select((a,i)=>a.Creature.SequenceEqual(game.Actors[i].Creature)).All(ok=>ok),
+                        "Changed party for " + rule.Key);
+                    game.Globals.Revert(rule.Key);
+                    Need(!game.Globals.HasChanges && source.SequenceEqual(game.Bytes),"Undo mismatch " + rule.Key);
+                    tested++;
+                }
+            }
+            Need(source.SequenceEqual(Slot.ReadGam(path)),"Fixture changed");
+            Console.WriteLine("{0}: {1} choice round trips, {2} saved rule keys, {3} total globals",
+                id,tested,existing,baseline.Count);
+        }
+        static void Branches(StoryRule[] rules,int value,params string[] keys)
+        {
+            var variables = new GlobalVariables(new byte[0],0,0);
+            foreach (string other in keys)
+            {
+                variables.Set(other,value);
+                foreach (string name in keys)
+                {
+                    var rule = rules.Single(r=>r.Key==name);
+                    Need(rule.Choices.Any(c=>c.Value==value),"No overlapping choice for "+name);
+                    Need(StoryCatalog.Overlap(name,0,variables)==null,"Warning on zero: "+name);
+                    if (name==other)
+                        Need(StoryCatalog.Overlap(name,value,variables)==null,"Warned against own value: "+name);
+                    else
+                        Need(StoryCatalog.RelatedKeys(rule).Contains(other) &&
+                            StoryCatalog.Overlap(name,value,variables)!=null && variables.Find(name)==null,
+                            "Branch preview missed or changed "+name+" next to "+other);
+                }
+                variables.Revert(other);
+                Need(!variables.HasChanges,"Branch preview changed other values");
+            }
+        }
+        static int Main(string[] args)
+        {
+            try
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    string game = GameProfile.All[i].Id;
+                    var rows = StoryCatalog.Story(game).ToArray();
+                    if (i==0)
+                    {
+                        Branches(rows,1,"BD_BRIDGEFORT_SAVED","BD_BRIDGEFORT_SURRENDERED");
+                        Branches(rows,2,"BD_CORWIN_ROMANCEACTIVE","BD_DORN_ROMANCEACTIVE","BD_GLINT_ROMANCEACTIVE",
+                            "BD_NEERA_ROMANCEACTIVE","BD_RASAAD_ROMANCEACTIVE","BD_SAFANA_ROMANCEACTIVE","BD_VOGHILN_ROMANCEACTIVE");
+                    }
+                    else
+                    {
+                        Branches(rows,1,"WORKINGFORBODHI","WORKINGFORARAN");
+                        Branches(rows,1,"ANOMENISNOTKNIGHT","ANOMENISKNIGHT");
+                        Branches(rows,2,"AERIEROMANCEACTIVE","ANOMENROMANCEACTIVE","JAHEIRAROMANCEACTIVE",
+                            "VICONIAROMANCEACTIVE","HEXXATROMANCEACTIVE","NEERAROMANCEACTIVE","DORNROMANCEACTIVE","RASAADROMANCEACTIVE");
+                    }
+                    var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var index = args.Length > i ? WorldReferences.Load(args[i],"zh_CN") : null;
+                    var unavailable = WorldReferences.Load(null,null);
+                    int checkedSources = 0;
+                    var missing = new List<string>();
+                    foreach (var row in rows)
+                    {
+                        Need(names.Add(row.Key) && GlobalVariables.NameError(row.Key)==null && row.Key==row.Key.ToUpperInvariant(),
+                            "Duplicate or invalid " + row.Key);
+                        Need(WorldEntry.Categories.Contains(row.Category) && row.Choices.Length >= 1 &&
+                            row.Choices.Select(c=>c.Value).Distinct().Count()==row.Choices.Length, "Invalid choices for "+row.Key);
+                        Need(row.Related.All(key => !key.Equals(row.Key,StringComparison.OrdinalIgnoreCase) &&
+                            GlobalVariables.NameError(key)==null), "Invalid link in "+row.Key);
+                        if (row.Key.Contains("DRIZZT"))
+                            Need(StoryCatalog.RelatedKeys(row).Contains("SPRITE_IS_DEADDRIZZT"),
+                                "No current-game death link for "+row.Key);
+                        string[] expected = row.Sources.Split('、').Where(s => s.EndsWith(".DLG") || s.EndsWith(".BCS")).ToArray();
+                        Need(StoryCatalog.MissingSources(row,null)==null,"Claimed source check before scanning");
+                        if (expected.Length!=0)
+                            Need(StoryCatalog.MissingSources(row,unavailable).SequenceEqual(expected),
+                                "Missing sources suppressed for "+row.Key);
+                        if (index == null) continue;
+                        if (expected.Length!=0)
+                            Need(StoryCatalog.MissingSources(row,index).Length==0,"Unable to verify "+row.Key);
+                        var details = index.Details(row.Key);
+                        foreach (var file in expected)
+                        {
+                            checkedSources++;
+                            if (!details.Any(d => d.Source.Equals(file,StringComparison.OrdinalIgnoreCase)))
+                                missing.Add(row.Key + " @ " + file);
+                        }
+                    }
+                    Console.WriteLine("{0}: {1} rules, {2} choices, {3} links, {4} matched references of {5}",
+                        game, rows.Length, rows.Sum(r=>r.Choices.Length),rows.Sum(r=>r.Related.Length),checkedSources-missing.Count,checkedSources);
+                    Need(missing.Count==0, "Missing direct references: "+String.Join(", ",missing));
+                    if (args.Length == 6)
+                    {
+                        if (i==0)
+                        {
+                            RoundTrip(game,rows,args[2]);
+                            RoundTrip(game,rows,args[3]);
+                            RoundTrip("SoD",rows,args[4]);
+                        }
+                        else RoundTrip(game,rows,args[5]);
+                    }
+                }
+                Need(!StoryCatalog.Story("IWDEE").Any(),"Leaked campaign");
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        }
+    }
+}
