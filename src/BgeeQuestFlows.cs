@@ -1,0 +1,128 @@
+namespace ThreeRealms
+{
+    internal static class BgeeQuestFlows
+    {
+        // BGEE 2.7.3.0 with Siege of Dragonspear. The links organize evidence for reading.
+        internal static readonly QuestFlow[] All = {
+            new QuestFlow("崔斯特｜海岸的豺狼人", "交戰、實際協助和戰後交談分開記錄。",
+                new QuestStep(0, "起點", "崔斯特求援", "DRIZZTFIGHT", 1, "DRIZZT.DLG", "答應協助、拒絕或倒向豺狼人都可能設交戰旗標。倒向豺狼人還有獨立的敵對動作。"),
+                new QuestStep(1, "前置", "戰後對話門檻", "DRIZZTGNOLLS", 12, "DRIZZT.DLG", "豺狼人死亡時由 GNOLLDR.BCS 將計數加一。戰後致謝和未協助離場的兩段開場都檢查計數等於 12。"),
+                new QuestStep(2, "分支", "協助後致謝", "HELPDRIZZT", 1, "DRIZZT.DLG", "GNOLLDR.BCS 偵測到玩家攻擊豺狼人時可設協助旗標。戰後崔斯特致謝，並可談兩支強盜傭兵團。"),
+                new QuestStep(2, "分支", "未協助便離場", "HELPDRIZZT", 0, "DRIZZT.DLG", "崔斯特說玩家未參戰。這段對話將計數加一並使他離場。"),
+                new QuestStep(2, "結果", "戰後回應已推進", "DRIZZTGNOLLS", 13, "DRIZZT.DLG", "兩個戰後開場的回應都從 12 加一。計數無法分辨是否曾協助。"),
+                new QuestStep(1, "另查", "饒命後離場", "HELPEDDRIZZT", 3, "DRIZZT.DLG", "另一段對話中，崔斯特提到玩家攻擊過他並聲明饒命，寫入此值後離場。")),
+
+            new QuestFlow("霍根·石刃｜匕首與教派", "賞格紀錄在接案時寫入，最後領賞還須回到霍根的對話。",
+                new QuestStep(0, "起點", "受託取回匕首", "HURGANQUEST", 1, "HURGAN.DLG", "霍根在烏葛斯胡渣委託取回祖父的匕首，同一段對話揭露杜拉格之塔。"),
+                new QuestStep(1, "另查", "杜拉格之塔末段", "DURLAGSCLEARED", 1, "AR0516.BCS", "地區確認死亡騎士死亡後更新塔內日誌。匕首是否已取得仍看隊伍持有情況。"),
+                new QuestStep(1, "進展", "教徒奪取匕首", "CULT1", 1, "CULT3.DLG", "教派對話取走匕首並安排後續遭遇。霍根依此開啟匕首被奪的談話。"),
+                new QuestStep(3, "進展", "霍根要求追查", "HURGANDEMON", 1, "HURGAN.DLG", "霍根解釋封印並要玩家追查教派。回報選項另檢查 Tanar 或 Tanar2 的其中一個死亡紀錄。"),
+                new QuestStep(4, "獎勵", "金幣賞格", "HURGANGOLD", 1, "HURGAN.DLG", "直接接受金幣開價會寫此值。殺死惡魔後選相應的領賞回應才發放 2000 金幣。另一次議價答覆寫的是 HURGOLD。"),
+                new QuestStep(4, "獎勵", "魔法錘賞格", "HURGANHAMM", 1, "HURGAN.DLG", "接受魔法錘的開價會寫此值。結算對話檢查惡魔死亡並選相應的領賞回應，才交付 HAMM04。")),
+
+            new QuestFlow("布雷吉｜謎語、神殿與賞金", "神殿可接回活人或收下遺體，兩種領賞使用同一旗標。",
+                new QuestStep(0, "起點", "回應布雷吉的謎語", "METBRAGE", 1, "BRAGE.DLG", "回答謎題的各選項都可留下交談旗標。神殿對話也能寫入此值。"),
+                new QuestStep(1, "分支", "答對謎底死亡", "BRAGERIDDLE", 1, "BRAGE.DLG", "答死亡使他恢復清醒。那林仍活著時可建議送往海姆神殿，也可選擇當場交戰。"),
+                new QuestStep(2, "進展", "在神殿交接", "BRAGERIDDLE", 2, "BRAGE.DLG", "在神殿接續交談時改寫為 2，再轉交那林談處置。"),
+                new QuestStep(3, "獎勵", "活人送抵神殿", "OUBLEKBOUNTY1", 1, "NALIN.DLG", "那林在活人獲饒的收尾發放 1000 金幣並處理日誌。"),
+                new QuestStep(1, "分支", "答錯引起敵對", "BRAGERIDDLE", 3, "BRAGE.DLG", "答錯的敵對回應同時設此值。答對後選擇攻擊也會敵對，該回應保留答對的值。"),
+                new QuestStep(1, "獎勵", "另查向神殿交遺體", "OUBLEKBOUNTY1", 1, "NALIN.DLG", "那林亦可收下遺體 MISC65 並發放 250 金幣。此旗標無法分辨活人交接或交遺體。")),
+
+            new QuestFlow("農夫布朗｜南森的下落", "尋人、交付遺體和贈金各自有條件。",
+                new QuestStep(0, "起點", "接下尋人委託", "BRUNQUEST", 1, "FARMBR.DLG", "布朗指出農場西面有可追蹤的足跡。再談時詢問是否找到南森。"),
+                new QuestStep(1, "分支", "尚未回報下落", "FOUNDNATHAN", 0, "FARMBR.DLG", "布朗在此前可請玩家繼續找。要回報南森已死，隊伍須持有遺體 MISC67。"),
+                new QuestStep(1, "結果", "回報並交付遺體", "FOUNDNATHAN", 1, "FARMBR.DLG", "答覆設旗標，下一段對話收走 MISC67 並給 500 隊伍經驗。再次交談才會出現贈金選項。"),
+                new QuestStep(3, "另查", "贈金答覆", "FOUNDNATHAN", null, "FARMBR.DLG", "贈金選項還檢查 GaveAnkheg 和至少 100 金幣。只有金幣與同交 RING19 的答覆會給不同經驗。")),
+
+            new QuestFlow("泰龍｜掘地蟲殼護甲", "交付成品和逾期不再收殼會寫相同的值，須查物品與各自的計時條件。",
+                new QuestStep(0, "起點", "持殼前往鐵匠鋪", "MAKEARMOR", 0, "TAEROM.DLG", "泰龍檢查掘地蟲殼 MISC12、是否已訂製，另有商人願意收殼的計時。"),
+                new QuestStep(1, "進展", "付費訂製", "MAKEARMOR", 1, "TAEROM.DLG", "對話收走殼與金幣。4000 金幣需等三天，6000 金幣的加急回應需一天。"),
+                new QuestStep(2, "獎勵", "交付成品", "MAKEARMOR", 2, "TAEROM.DLG", "已訂製且製作計時完成，交談發放 PLAT06 並寫 2。"),
+                new QuestStep(1, "結果", "殼逾期無法出售", "MAKEARMOR", 2, "TAEROM.DLG", "尚未訂製、隊伍持有殼且商人的收殼計時已過時，泰龍拒收腐壞的殼，同樣寫 2。")),
+
+            new QuestFlow("史卡｜七太陽商盟調查", "同一調查階段可以回報不同結果，請同時核對變形怪和商人的狀態。",
+                new QuestStep(0, "起點", "史卡委託查宅邸", "CHECKEDSEVENSUNS", 1, "SCAR.DLG", "史卡接洽委託時同步寫 SCARMISSION，請玩家查七太陽商盟後回報。"),
+                new QuestStep(1, "分支", "推辭宅邸委託", "SCARMISSION", 8, "SCAR.DLG", "可先拒絕。日誌仍會記下日後需要史卡的協助時可去哪裡找他。"),
+                new QuestStep(1, "進展", "遇見商盟商人", "CHECKEDSEVENSUNS", 2, "DOPMER.DLG", "與屋內人物交談的數種回應都可設此值。城區腳本另有寫入處。"),
+                new QuestStep(3, "獎勵", "回報發現變形怪", "SCARMISSION", 2, "SCAR.DLG", "一個回報分支發放 2000 金幣和 2000 隊伍經驗，並可接續清除變形怪。"),
+                new QuestStep(3, "分支", "回報清剿或請援", "SCARMISSION", null, "SCAR.DLG", "後續可承認無法清剿。清剿答覆檢查指定變形怪死亡數超過四，並依傑索生死及其他旗標給不同報酬。")),
+
+            new QuestFlow("披風森林｜撤離與淹沒礦坑", "撤離安排、水淹礦坑和地區腳本的後續分開查閱。",
+                new QuestStep(0, "起點", "交出礦坑鑰匙", "FLOODED", null, "MINEC2.DLG", "持有 MISC83 時可和礦工談打開水閘。此時可先確認是否已安排撤離。"),
+                new QuestStep(1, "分支", "已安排撤離", "FREESLAV", 1, "MINEC2.DLG", "安排撤離的分支另由礦奴領袖受款後寫入。交鑰匙時礦工依這個值選擇日誌。"),
+                new QuestStep(1, "分支", "未安排撤離", "FREESLAV", 0, "MINEC2.DLG", "未完成撤離安排時仍可淹礦。對話檢查的是撤離旗標不等於 1，零是其中一種。"),
+                new QuestStep(1, "進展", "播放淹礦過場", "FLOODED", 1, "MINEC2.DLG", "兩個撤離條件都能啟動淹礦影片並開始地區後續。"),
+                new QuestStep(4, "結果", "礦坑外安排礦工", "FLOODED", 2, "AR1800.BCS", "外部腳本也檢查指定礦工尚未出現且未死亡，建立角色後推至 2。"),
+                new QuestStep(5, "結果", "礦坑內處理入口", "FLOODED", 3, "AR1807.BCS", "礦坑區腳本處理指定入口並安排礦工，將狀態推至 3。")),
+
+            new QuestFlow("龍矛｜遠古石碑與兩位幽靈", "各座石碑的回應、共用計數、詩人的贈禮與幽靈結局各有條件。",
+                new QuestStep(0, "起點", "詩人告訴你哼唱線索", "BD_124_STATUS", 1, "BDPRIN.DLG", "詩人談到十字路口的石碑會回應哼唱。各碑是否已回應須看各自紀錄。"),
+                new QuestStep(1, "分支", "第一座石碑鳴響", "BDMENHI1_RUNE", 1, "BDMENHI1.DLG", "石碑回應並增加共用計數。"),
+                new QuestStep(1, "分支", "第一座喚醒敵人", "BDMENHI1_RUNE", 2, "BDMENHI1.DLG", "這個回應可喚醒敵人。共用計數由 BDMENHI1.BCS 另在戰後處理。"),
+                new QuestStep(1, "分支", "答對第二座的謎題", "BD_MENHIR_RIDDLE_WON", 1, "BDMENHI2.DLG", "答對可寫此旗標。同伴代答也可成功，對應的同伴對話另有依據。"),
+                new QuestStep(1, "分支", "第四座石碑鳴響", "BDMENHI4_RUNE", 1, "BDMENHI4.DLG", "石碑回應並增加共用計數。"),
+                new QuestStep(1, "分支", "第四座喚醒死靈", "BDMENHI4_RUNE", 2, "BDMENHI4.DLG", "嗡聲化為哀嚎並喚出死靈。BDMENHI4.BCS 還須確認死靈死亡才加共用計數。"),
+                new QuestStep(1, "前置", "共用計數達六", "BD_MENHIR_PLOT", 6, "BD1000.BCS", "十字路口腳本可據此安排科洛姆斯出現。亦可持這個條件向詩人報告石碑故事。"),
+                new QuestStep(7, "獎勵", "詩人送出哨子", "BD_MENHIR_PLOT", 7, "BDPRIN.DLG", "向詩人講述故事後的原始對話交出 BDMISC10，將計數寫為 7。"),
+                new QuestStep(7, "結果", "兩位幽靈團聚", "BD_SDD124_DONE", 1, "BDCROMMU.DLG", "卡琳未死時，科洛姆斯的告別回應可安排兩人團聚並給 6000 隊伍經驗。"),
+                new QuestStep(7, "結果", "卡琳被消滅後告別", "BD_SDD124_DONE", 2, "BDCROMMU.DLG", "卡琳已死時是另一段告別處置，也給 6000 隊伍經驗。"),
+                new QuestStep(7, "分支", "科洛姆斯敵對", "BD_SDD124_DONE", 3, "BDCROMMU.DLG", "對話走至敵對時寫 3。"),
+                new QuestStep(11, "結果", "科洛姆斯死亡收尾", "BD_SDD124_DONE", 4, "BDCROMMU.BCS", "科洛姆斯死亡後腳本才會處理本分支的日誌與 6000 隊伍經驗。")),
+
+            new QuestFlow("龍矛｜多西婭與營區病患", "診察、找藥、交藥和病患後續各自記錄。後果指標只供腳本判斷。",
+                new QuestStep(0, "起點", "受託診察病患", "BD_SDD302_UNCOMMON_COLD", 1, "BDDOSIA.DLG", "多西婭請隊伍查看病患，設定任務階段並把後果指標設為 5。"),
+                new QuestStep(1, "前置", "後果指標初值", "BD_SDD302_DEATH_COUNT", 5, "BDDOSIA.DLG", "選擇接下診察時寫 5。後續成功診察、取得藥材等動作可再調低此值。"),
+                new QuestStep(1, "分支", "找到病鼠線索", "BD_SDD302_RAT_HUNT", 1, "BDYESTIM.DLG", "診察約瑟爾的對話可取得病鼠線索，之後才能向多西婭提出相關推論。"),
+                new QuestStep(3, "進展", "變形追查老鼠", "BD_SDD302_RAT_HUNT", 3, "BDSD302F.BCS", "提出病鼠推論後可走變形過場。老鼠的對話可以再給解藥線索。"),
+                new QuestStep(1, "分支", "醫療判斷查樹皮", "BD_SDD302_BLACKTHORN", 1, "BDDOSIA.DLG", "具備醫療知識的答覆可提出黑刺李樹皮，直接進入找藥階段。"),
+                new QuestStep(5, "進展", "採集黑刺李樹皮", "BD_SDD302_BLACKTHORN", 2, "BDSDD302.BCS", "符合條件的角色到達採集點後，腳本交出解藥 BDMISC31 並寫 2。"),
+                new QuestStep(1, "分支", "尋找隱士", "BD_SDD302_RECLUSE", 1, "BDDOSIA.DLG", "另一個找藥途徑是問多西婭關於樹林裡的隱士。"),
+                new QuestStep(7, "進展", "交蜥蜴爪換藥", "BD_SDD302_RECLUSE", 3, "BDONORO.DLG", "隱士可用 BDMISC31 交換石化蜥蜴的爪，原對話同時降低病患後果指標。"),
+                new QuestStep(1, "結果", "向多西婭交藥", "BD_SDD302_UNCOMMON_COLD", 3, "BDDOSIA.DLG", "交藥可給 6000 隊伍經驗，依對話分支發給 BDBLUN04 或藥水。查實際答覆可知道領到哪種。"),
+                new QuestStep(9, "結果", "處理病患後續", "BD_SDD302_INFECTED_DEATHS", 1, "BDDOSIA.BCS", "交藥後玩家離開附近，腳本以後果指標 1 至 5 或 10 走不同的移除分支，再寫此旗標。"),
+                new QuestStep(1, "結果", "未交藥的收尾", "BD_SDD302_UNCOMMON_COLD", 4, "BDDOSIA.DLG", "勸多西婭放棄、拒助等收尾也改變任務進度。部分答覆會同時扣聲望與改寫後果指標。")),
+
+            new QuestFlow("龍矛｜薇達與街頭鬥毆", "增援的承諾與從輕或嚴懲的建議分開記。",
+                new QuestStep(0, "起點", "答應替薇達求援", "BD_ROUSERS", 1, "BDFFVIDA.DLG", "薇達請隊伍向焰拳指揮中心的詹克斯傳話。"),
+                new QuestStep(1, "進展", "詹克斯答應增援", "BD_ROUSERS_REINFORCEMENTS", 1, "BDJENKS.DLG", "原始對話寫承諾。回到薇達處才能使用已請到增援的答覆。"),
+                new QuestStep(2, "分支", "建議從輕", "BD_ROUSERS_LENIENCY", 1, "BDJENKS.DLG", "詹克斯答應拘留一晚，同時承諾增援。薇達會提供對應回報。"),
+                new QuestStep(2, "分支", "建議嚴懲", "BD_ROUSERS_PUNISHMENT", 1, "BDJENKS.DLG", "詹克斯接受嚴懲建議。向薇達選相應的回報可取得 POTN21。"),
+                new QuestStep(2, "結果", "向薇達簡短道別", "BD_ROUSERS", 2, "BDFFVIDA.DLG", "只回報增援後也可道別並得 500 隊伍經驗。其他結案路線也可能寫 2。")),
+
+            new QuestFlow("龍矛｜替羅貝爾找飲料", "兩種回報使用同一進度值，只有立即送來的回報附 30 金幣。",
+                new QuestStep(0, "起點", "替招呼員向廚房傳話", "BD_DRY_CRIER", 1, "BDROBEL.DLG", "羅貝爾請玩家聯絡凱瑟拉。"),
+                new QuestStep(1, "分支", "廚房答應立即送", "BD_GOTDRINK_QUICKLY", 1, "BDKATHEE.DLG", "凱瑟拉答應立即安排後，可回報羅貝爾快要收到飲料。"),
+                new QuestStep(2, "獎勵", "回報立即送達", "BD_DRY_CRIER", 2, "BDROBEL.DLG", "原始感謝對話給 300 隊伍經驗和 30 金幣。"),
+                new QuestStep(1, "分支", "廚房答應稍後送", "BD_GOTDRINK_SLOWLY", 1, "BDKATHEE.DLG", "廚房忙碌時也可答應稍後送，回報選項有別。"),
+                new QuestStep(4, "獎勵", "回報稍後送達", "BD_DRY_CRIER", 2, "BDROBEL.DLG", "原始感謝對話給 300 隊伍經驗。進度 2 同時涵蓋立即和稍後回報。")),
+
+            new QuestFlow("龍矛｜伊琳娜的紅寶石葡萄酒", "葡萄酒交易、敵對與變形的收尾可分辨，單看階段 3 無法還原答覆。",
+                new QuestStep(0, "起點", "伊琳娜談取酒", "BD_SDD119_PLAY", 1, "BDIRINA.DLG", "取得酒的委託與部分魅惑對話都會寫 1。可另查伊琳娜有無提供預付金。"),
+                new QuestStep(1, "另查", "預付五十金幣", "BD_IRINA_50_GOLD", 1, "BDIRINA.DLG", "對話提供裝有 50 金幣的錢袋，讓玩家留在酒桶的位置。"),
+                new QuestStep(1, "分支", "葡萄酒交付收尾", "BD_SDD119_PLAY", 3, "BDIRINA.DLG", "部分交付可得頭盔 BDHELM05 和 500 隊伍經驗，再由道別寫 3。"),
+                new QuestStep(1, "分支", "敵對收尾", "BD_SDD119_PLAY", 3, "BDIRINA.DLG", "伊琳娜察覺自己受魔法影響的斥責可同樣寫 3，並使她敵對。"),
+                new QuestStep(1, "分支", "伊琳娜變成松鼠", "BD_SDD119_PLAY", 2, "BDIRINA.DLG", "一段試飲後的對話會改變她的形態並寫 2。"),
+                new QuestStep(5, "進展", "解除松鼠變形", "BD_SDD119_PLAY", 4, "BDIRINA.BCS", "她看見玩家且法術偏轉的判斷值歸零時，腳本恢復她的形態並接續對話。"),
+                new QuestStep(6, "獎勵", "與復原的伊琳娜對話", "BD_SDD119_PLAY", 5, "BDIRINA.DLG", "幾個回答都可寫 5、結案並給 250 隊伍經驗。")),
+
+            new QuestFlow("龍矛｜龍的託話與達洛斯", "傳話和解除束縛各有紀錄，部分告別會提到地面鑲嵌圖案下的藏物。",
+                new QuestStep(0, "起點", "聽見龍的託話", "BD_DARIOS", 1, "BDHALAT.DLG", "哈拉塔斯拉爾請玩家把重逢的口信告訴達洛斯。"),
+                new QuestStep(1, "分支", "向達洛斯提及龍", "BD_DARIOS", 2, "BDDAEROS.DLG", "回答時明確提及龍的幽靈。達洛斯會談起他的同伴。"),
+                new QuestStep(1, "另查", "地區腳本補寫日誌", "BD_DARIOS", 2, "BD5300.BCS", "地區腳本可以直接設 2 並補記日誌。此值也可能出自傳話對話。"),
+                new QuestStep(1, "結果", "解除達洛斯的束縛", "BD_DAEROS_FREED", 1, "BDDAEROS.DLG", "與達洛斯談解除束縛，最後的兩段離場對話都發放 18000 隊伍經驗。有一條路線還會開啟藏物的鬆動石板。")),
+
+            new QuestFlow("龍矛｜路上遇到問路旅人", "完成值 4 可來自米利娜的道謝或同伴對拒答的抱怨。",
+                new QuestStep(0, "起點", "旅人注意到隊伍", "BD_URE7", 2, "BDURE7A.BCS", "旅人的談話和計時腳本可先留下準備問路的旗標。"),
+                new QuestStep(1, "結果", "指路後受謝", "BD_URE7", 4, "BDURE7B.DLG", "給旅人方向後，米利娜的謝詞直接寫 4。"),
+                new QuestStep(1, "分支", "拒答或遣走", "BD_URE7", 3, "BDURE7A.DLG", "讓旅人離開的幾個回應先寫 3。"),
+                new QuestStep(3, "結果", "拒答後聽見抱怨", "BD_URE7", 4, "BDURE7A.BCS", "腳本在拒答後播放同伴抱怨並寫 4。")),
+
+            new QuestFlow("龍矛｜雷德的搬箱差事", "兩段搬運檢查不同箱子內的穀物數。達標後仍須和雷德交談。",
+                new QuestStep(0, "起點", "接下搬往河岸的差事", "BD_SDD311_MOVING_CRATES", 1, "BDLADLE.DLG", "雷德要隊伍把裝糧的箱子內容搬至河岸。"),
+                new QuestStep(1, "前置", "河岸箱達二十件", "BD_SDD311_MOVING_CRATES", 2, "BD5100.BCS", "地區腳本確認 crate_01 裡的 BDMISC40 超過 19，才登記第一段完成。"),
+                new QuestStep(2, "進展", "雷德吩咐搬回去", "BD_SDD311_MOVING_CRATES", 3, "BDLADLE.DLG", "回報第一段搬完後，雷德要求搬回原處。"),
+                new QuestStep(3, "前置", "原處箱達二十件", "BD_SDD311_MOVING_CRATES", 4, "BD5100.BCS", "這次計算 crate_02 裡的 BDMISC40，超過 19 才登記第二段完成。"),
+                new QuestStep(4, "獎勵", "向雷德領謝禮", "BD_SDD311_MOVING_CRATES", 5, "BDLADLE.DLG", "最後的回報對話發放兩瓶藥水及 12000 隊伍經驗，並結案。"))
+        };
+    }
+}

@@ -19,6 +19,7 @@ namespace ThreeRealms
                 BackColor = ReferenceUi.Paper, ScrollBars = ScrollBars.Vertical };
         readonly Button apply, undo, raw, references, relatedButton, compare, clearComparison;
         readonly Button bring, revertBatch, progress, dialogues;
+        readonly Button flow;
         readonly List<StoryRule> rows = new List<StoryRule>(), shown = new List<StoryRule>();
         SaveData data;
         GlobalVariables comparison;
@@ -30,6 +31,7 @@ namespace ThreeRealms
         internal event Action<string> Changed, Inspect;
         internal event Action<StoryRule> Related;
         internal event Action Sources, Compare, ClearComparison, Bring, UndoBatch, Review, SearchDialogue;
+        internal event Action<string> ShowFlow;
 
         internal StoryView(bool deaths)
         {
@@ -80,6 +82,7 @@ namespace ThreeRealms
             bring = ReferenceUi.Button("帶入差異…",prefix+"Bring");
             progress = ReferenceUi.Button("檢查進度…",prefix+"Progress");
             dialogues = ReferenceUi.Button("搜尋對話…",prefix+"Dialogues");
+            if(!npc) flow=ReferenceUi.Button("任務流程…","StoryFlow",true);
             revertBatch = ReferenceUi.Button("復原帶入",prefix+"RevertBatch");
             state.Items.AddRange(new[] { "全部紀錄", "已記錄", "未記錄", "已修改" });
             if (npc) state.Items.Add("計數大於零");
@@ -95,6 +98,7 @@ namespace ThreeRealms
             raw.Click += delegate { if (Selected != null && Inspect != null) Inspect(Selected.Key); };
             references.Click += delegate { if (Selected != null && Sources != null) Sources(); };
             dialogues.Click += delegate { if (SearchDialogue != null) SearchDialogue(); };
+            if(!npc) flow.Click += delegate { if (ShowFlow!=null) ShowFlow(SelectedKey); };
             relatedButton.Click += delegate { if (Selected != null && Related != null) Related(Selected); };
             compare.Click += delegate { if (Compare != null) Compare(); };
             clearComparison.Click += delegate { if (ClearComparison != null) ClearComparison(); };
@@ -160,12 +164,13 @@ namespace ThreeRealms
             body.Controls.Add(split,0,1);
             summary.AutoEllipsis = true;
             summary.ForeColor = ReferenceUi.Muted;
-            var footer = Columns(0,115,112,115,109);
+            var footer = Columns(0,npc ? 1 : 112,115,112,115,109);
             footer.Controls.Add(summary,0,0);
-            footer.Controls.Add(dialogues,1,0);
-            footer.Controls.Add(progress,2,0);
-            footer.Controls.Add(bring,3,0);
-            footer.Controls.Add(revertBatch,4,0);
+            if(!npc) footer.Controls.Add(flow,1,0);
+            footer.Controls.Add(dialogues,2,0);
+            footer.Controls.Add(progress,3,0);
+            footer.Controls.Add(bring,4,0);
+            footer.Controls.Add(revertBatch,5,0);
             body.Controls.Add(footer,0,2);
             return body;
         }
@@ -186,6 +191,7 @@ namespace ThreeRealms
             string previous = switched ? null : SelectedKey;
             game = id;
             data = save;
+            if(!npc) flow.Enabled = data!=null;
             catalog = resources;
             comparison = other;
             comparisonSlot = other == null ? null : otherSlot;
