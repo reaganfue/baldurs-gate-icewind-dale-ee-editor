@@ -509,10 +509,7 @@ namespace ThreeRealms
                 int ticket = ++scanTicket;
                 scanning = true;
                 index = null;
-                scan.Enabled = refs.Enabled = false;
-                stories.SourceStatus(false,true,index);
-                npcs.SourceStatus(false,true,index);
-                scan.Text = "查詢中…";
+                Rebuild(null);
                 string error = null;
                 try
                 {

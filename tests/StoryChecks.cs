@@ -220,10 +220,20 @@ namespace ThreeRealms
                         "Faction undo affected another choice");
                     find.Text = "BG1DRIZZTITEM";
                     tabs.SelectedIndex = 0;
+                    var rawSearch = Field<TextBox>(form,"GlobalSearch");
+                    var rawList = Field<DataGridView>(form,"GlobalList");
+                    rawSearch.Text = "MINDTESTGOOD";
+                    Need(rawList.RowCount>0 && two.Game.Globals.Find(rawSearch.Text)==null &&
+                        Field<Button>(form,"EditGlobal").Enabled,"Expected an index-only name before rescan");
                     Field<Button>(form,"ScanGlobals").PerformClick();
                     Need(!Field<Button>(form,"ScanGlobals").Enabled &&
                         !Field<TextBox>(form,"StoryInfo").Text.Contains("已找到全部列出來源"),
                         "An obsolete source confirmation survived rescan");
+                    Need(rawList.RowCount==0 && !Field<Button>(form,"EditGlobal").Enabled,
+                        "An index-only variable remained editable while rescanning");
+                    rawSearch.Text = "WORKINGFORARAN";
+                    Need(rawList.RowCount==1 && (string)rawList[3,0].Value=="1",
+                        "Rescan lost the pending faction change");
                     tabs.SelectedIndex = 2;
                     JumpRelated(form,"SPRITE_IS_DEADDRIZZT","未記錄");
                     Need(tabs.SelectedIndex==3 && npcKey.Text=="SPRITE_IS_DEADDRIZZT" &&
