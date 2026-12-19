@@ -108,6 +108,8 @@ internal static class WorldBuildChecks
                         .ToDictionary(path=>Path.GetFileName(path),File.ReadAllBytes);
                     Func<string,bool> intact = file=>otherFiles.All(pair=>
                         File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(file),pair.Key)).SequenceEqual(pair.Value));
+                    world.SelectedIndex = 1;
+                    VerifyInheritanceOverview(editor,slot,false);
                     world.SelectedIndex = 2;
                     VerifyNewAdventures(editor,world,slot,true);
                     VerifyQuestFlow(editor,world,slot,"DORN_AMBUSH","AR5600.BCS");
@@ -792,6 +794,48 @@ internal static class WorldBuildChecks
         }
         if(failure!=null) throw failure;
     }
+
+    static void VerifyInheritanceOverview(Form editor,string slot,bool secondGame)
+    {
+        var files=Directory.GetFiles(Path.GetDirectoryName(slot));
+        var before=files.ToDictionary(path=>path,File.ReadAllBytes);
+        var save=Get<Button>(editor,"Save");
+        var undo=Get<Button>(editor,"InheritanceRevertBatch");
+        bool hadDraft=save.Enabled, couldUndo=undo.Enabled;
+        string[] expected={"NEERA_ROMANCE","DORN_ROMANCE_2","RASAAD_ROMANCE","BD_HAVE_SOD","SPRITE_IS_DEADDRIZZT",
+            "CHAN06","SW1H15","SW1H16","MISC47","BDSW1H06","BDHAMM02","BDROBE05","BDBELT02","BDAMUL02",
+            "BDHELM09","BDHELM11","BDDART01","BDBRD03","BDSHLD01","BDSW2H01"};
+        InspectModal(editor,"ViewInheritanceOverview",overview=>{
+            Need(overview.Name=="InheritanceOverview","Wrong inheritance overview dialog");
+            var rows=Get<DataGridView>(overview,"OverviewRows");
+            var search=Get<TextBox>(overview,"OverviewSearch");
+            Need(rows.ReadOnly && rows.ColumnCount==6 && rows.RowCount==expected.Length &&
+                rows.Rows.Cast<DataGridViewRow>().Select(row=>(string)row.Tag).OrderBy(key=>key)
+                    .SequenceEqual(expected.OrderBy(key=>key)),"Missing or duplicate inheritance rows, or overview is editable");
+            if(secondGame)
+            {
+                Need(rows.Rows.Cast<DataGridViewRow>().All(row=>{
+                    string source=Convert.ToString(row.Cells[1].Value);
+                    return !source.Any(Char.IsDigit) && !source.Contains("持有") && !source.Contains("未記錄");
+                }),"Unselected BG1 source displayed evidence or values");
+            }
+            search.Text="sw1h15";
+            Need(rows.RowCount==1 && (string)rows.Rows[0].Tag=="SW1H15" &&
+                Convert.ToString(rows[0,0].Value).Contains("冰亡"),"Item-code filter missed Ice Death");
+            search.Text="BD_SOD_IMPORT_11";
+            Need(rows.RowCount==1 && (string)rows.Rows[0].Tag=="BDSW2H01" &&
+                Convert.ToString(rows[0,0].Value).Contains("龍刃"),"Variable filter missed the Dragon Blade");
+        });
+        InspectModal(editor,"ViewInheritanceOverview",overview=>{
+            Need(String.IsNullOrEmpty(Get<TextBox>(overview,"OverviewSearch").Text) &&
+                Get<DataGridView>(overview,"OverviewRows").RowCount==expected.Length,"Reopened overview kept the old filter");
+        });
+        Need(save.Enabled==hadDraft && undo.Enabled==couldUndo &&
+            Directory.GetFiles(Path.GetDirectoryName(slot)).OrderBy(path=>path).SequenceEqual(files.OrderBy(path=>path)) &&
+            before.All(pair=>File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value)),
+            "Opening, searching or closing the overview changed the draft, undo state or slot files");
+    }
+
     static void VerifyFlags(string root)
     {
         string settings=Path.Combine(root,"bg2.xml");
@@ -822,6 +866,7 @@ internal static class WorldBuildChecks
             Get<TabControl>(editor,"WorldPages").SelectedIndex=1;
             var save=Get<Button>(editor,"Save");
             Need(!save.Enabled,"Unexpected existing draft");
+            if(pass==0) VerifyInheritanceOverview(editor,slot,true);
             if(pass==1)
             {
                 var world=Get<TabControl>(editor,"WorldPages");

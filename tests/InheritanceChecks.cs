@@ -181,11 +181,144 @@ internal static class InheritanceChecks
                 CheckTransferPreview(view, source, temp);
                 CheckDrizztDetails(view, temp);
                 CheckItemDetails(view, temp);
+                CheckOverview(view, temp, args.Length > 2 ? args[2] : null);
             }
             Console.WriteLine("Inheritance checks passed.");
-            if (args.Length == 2) CheckCloudSlots(type, args[0], args[1]);
+            if (args.Length >= 2) CheckCloudSlots(type, args[0], args[1]);
         }
         finally { Directory.Delete(temp, true); }
+    }
+
+    static void CheckOverview(UserControl view, string root, string images)
+    {
+        Need(view.Controls.Find("ViewInheritanceOverview", true).Length == 1, "Missing cross-game overview entry");
+        var folder = Directory.CreateDirectory(Path.Combine(root, "overview")).FullName;
+        var path = Path.Combine(folder, "BALDUR.GAM");
+        var first = Fixture(new[] { "SW1H15" }, 1, "NEERA_ROMANCE", 3, "DORN_ROMANCE_2", 0, "BD_HAVE_SOD", 1);
+        var death = Fixture(new string[0], 0, "SPRITE_IS_DEADDRIZZT", 1);
+        File.WriteAllBytes(path, first);
+        string dest = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "target")).FullName, "BALDUR.GAM");
+        var saved = Fixture(new string[0], 0, "NEERA_ROMANCE", 1, "DORN_ROMANCE_2", 4, "BG1DRIZZTITEM", 0,
+            "BD_SOD_IMPORT_01", 2, "BD_HAVE_SOD", 0);
+        File.WriteAllBytes(dest, saved);
+        var session = new SaveSession(dest);
+        ((InheritanceView)view).TargetSession = session;
+        var target = session.Game;
+        target.Globals.Remove("NEERA_ROMANCE");
+        target.Globals.Set("DORN_ROMANCE_2", 2);
+        target.Globals.Set("BG1DRIZZTITEM", 1);
+        var draft = (byte[])target.Bytes.Clone();
+        Context(view,"BG2EE",target,dest);
+        Action<Action<Form,DataGridView>> inspect = check =>
+            InspectDialog(view, "ViewInheritanceOverview", "InheritanceOverview", "OverviewRows", check);
+        Func<DataGridView,string,int,string> val = (g,k,c) =>
+            (string)g.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Tag == k).Cells[c].Value;
+        inspect((f,g) => Need(g.ReadOnly && g.RowCount == 20 && val(g,"SW1H15",1) == "未選一代來源" &&
+            val(g,"NEERA_ROMANCE",4) == "待刪除", "Missing source should keep target drafts"));
+        Source(view,path);
+        inspect((f,g) => Need(val(g,"SW1H15",1) == "未能核對" && val(g,"NEERA_ROMANCE",1) == "未能核對",
+            "Unconfirmed source was disclosed"));
+        Control<CheckBox>(view,"ConfirmInheritanceSource").Checked = true;
+        Control<CheckBox>(view,"InheritNEERA_ROMANCE").Checked = true;
+        Control<CheckBox>(view,"InheritBD_HAVE_SOD").Checked = true;
+        Control<ComboBox>(view,"DrizztChoice").SelectedIndex = 1;
+        inspect((f,g) => {
+            f.Size = f.MinimumSize;
+            Application.DoEvents();
+            Need(val(g,"NEERA_ROMANCE",1) == "3" && val(g,"NEERA_ROMANCE",2) == "1" &&
+                val(g,"NEERA_ROMANCE",3) == "待刪除" && val(g,"NEERA_ROMANCE",4) == "3" &&
+                val(g,"DORN_ROMANCE_2",1) == "0" && val(g,"DORN_ROMANCE_2",4) == "2" &&
+                val(g,"RASAAD_ROMANCE",5).Contains("沒有紀錄"), "Original/draft/checked or missing source mixed up");
+            Need(val(g,"SW1H15",1).StartsWith("持有") && val(g,"SW1H16",1) == "未發現" &&
+                val(g,"SPRITE_IS_DEADDRIZZT",1) == "未記錄" && val(g,"BDSW1H06",5).Contains("標為已處理"),
+                "Possession, death and processed items are different facts");
+            var filter = Control<ComboBox>(f,"OverviewScope");
+            filter.SelectedItem = "將變更";
+            Need(g.RowCount == 2 && val(g,"BD_HAVE_SOD",4) == "1","Wrong change count");
+            filter.SelectedIndex = 0;
+            var search = Control<TextBox>(f,"OverviewSearch");
+            search.Text = "bg1drizztitem";
+            Need(g.RowCount == 3 && new[]{"SW1H15","SW1H16","CHAN06"}.All(k => val(g,k,2) == "0" &&
+                val(g,k,3) == "1" && val(g,k,4) == "1"),"Separate manual override leaked into prediction");
+            Need(Control<TextBox>(f,"OverviewDetail").Text.Contains("另行") && g.DisplayedRowCount(false) >= 3,
+                "Missing separate action or clipped grid");
+            if (images != null) using (var shot = new System.Drawing.Bitmap(f.Width,f.Height))
+            {
+                f.DrawToBitmap(shot,new System.Drawing.Rectangle(System.Drawing.Point.Empty, f.Size));
+                shot.Save(Path.Combine(images,"OverviewSmall.png"));
+            }
+            search.Text = "no_such_item";
+            Need(g.RowCount == 0 && !Control<Button>(f,"OverviewOpen").Enabled,"Empty search retained an action");
+        });
+        using (var jump = new Timer { Interval = 25 })
+        {
+            string found = null;
+            jump.Tick += delegate {
+                var window = Application.OpenForms.Cast<Form>().FirstOrDefault(w => w.Modal && w.Visible);
+                if (window == null) return;
+                if (window.Name == "InheritanceOverview")
+                {
+                    Control<TextBox>(window,"OverviewSearch").Text = "BD_SOD_IMPORT_11";
+                    Control<Button>(window,"OverviewOpen").PerformClick();
+                    return;
+                }
+                jump.Stop();
+                if (window.Name == "ImportItems")
+                    found = (string)Control<DataGridView>(window,"ImportItemsList").CurrentRow.Cells[1].Value;
+                window.Close();
+            };
+            jump.Start();
+            Control<Button>(view,"ViewInheritanceOverview").PerformClick();
+            Need(found == "BDSW2H01", "Overview must open details at the selected item");
+        }
+        Need(target.Bytes.SequenceEqual(draft) && File.ReadAllBytes(dest).SequenceEqual(saved) &&
+            File.ReadAllBytes(path).SequenceEqual(first) && Control<CheckBox>(view,"InheritNEERA_ROMANCE").Checked,
+            "Overview changed draft, selection or a file");
+        var time = File.GetLastWriteTimeUtc(path);
+        var stamp = File.GetLastWriteTimeUtc(dest);
+        var overwritten = (byte[])saved.Clone();
+        overwritten[0x18] ^= 1;
+        File.WriteAllBytes(dest,overwritten);
+        File.SetLastWriteTimeUtc(dest,stamp);
+        inspect((f,g) => {
+            Need(val(g,"NEERA_ROMANCE",4) == "待刪除" && val(g,"BD_HAVE_SOD",4) == "0" &&
+                val(g,"NEERA_ROMANCE",5).Contains("目標已變更"),"Changed target still forecasts a write");
+            Control<ComboBox>(f,"OverviewScope").SelectedItem = "將變更";
+            Need(g.RowCount == 0,"Stale batch counted as changes");
+        });
+        File.WriteAllBytes(dest,saved);
+        File.SetLastWriteTimeUtc(dest,stamp);
+        inspect((f,g) => {
+            Control<TextBox>(f,"OverviewSearch").Text = "NEERA_ROMANCE";
+            Control<Button>(f,"OverviewClose").PerformClick();
+            Control<Button>(f,"OverviewOpen").PerformClick();
+            Need(f.DialogResult == DialogResult.Cancel,"Late open defeated close");
+        });
+        File.WriteAllBytes(path,death);
+        File.SetLastWriteTimeUtc(path,time);
+        inspect((f,g) => Need(val(g,"SW1H15",1) == "未能核對" && val(g,"NEERA_ROMANCE",4) == "待刪除",
+            "Stale source still used in overview"));
+        Source(view,path);
+        Control<CheckBox>(view,"ConfirmInheritanceSource").Checked = true;
+        inspect((f,g) => Need(val(g,"SW1H15",1) == "未發現" && val(g,"SPRITE_IS_DEADDRIZZT",1) == "1",
+            "Source switch did not separate death from equipment"));
+        Context(view,"BGEE",SaveData.Parse(first),path);
+        inspect((f,g) => Need(val(g,"SW1H15",1).StartsWith("持有") && val(g,"NEERA_ROMANCE",4) == "未選二代目標",
+            "First-only slot invented a target"));
+        var duplicate = SaveData.Parse(Fixture(new string[0],0,"DORN_ROMANCE_2",1,"DORN_ROMANCE_2",2));
+        Context(view,"BG2EE",duplicate,dest);
+        File.WriteAllBytes(path,first);
+        Source(view,path);
+        Control<CheckBox>(view,"ConfirmInheritanceSource").Checked = true;
+        inspect((f,g) => {
+            Need(val(g,"DORN_ROMANCE_2",2) == "無法判讀" && val(g,"DORN_ROMANCE_2",4) == "無法判讀",
+                "Duplicate target was treated as editable");
+            Context(view,"IWDEE",target,dest);
+            Control<Button>(f,"OverviewOpen").PerformClick();
+            Need(f.DialogResult == DialogResult.Cancel,"Obsolete overview survived a target switch");
+        });
+        Need(!Control<Button>(view,"ViewInheritanceOverview").Enabled,"Wrong game");
+        Console.WriteLine("PASS overview, drafts, both slots, missing/unconfirmed/stale source, filters and cancellation");
     }
 
     static void CheckItemDetails(UserControl view, string root)
