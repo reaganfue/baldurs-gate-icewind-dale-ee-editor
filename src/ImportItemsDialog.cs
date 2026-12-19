@@ -148,7 +148,13 @@ namespace ThreeRealms
             layout.SetColumnSpan(control, 2);
         }
 
-        private static string Saved(GlobalVariable variable)
+        internal void SelectItem(string code)
+        {
+            foreach (DataGridViewRow row in table.Rows)
+                if (((ImportItem)row.Tag).Code == code) { table.CurrentCell = row.Cells[0]; return; }
+        }
+
+        internal static string Saved(GlobalVariable variable)
         {
             if (variable == null) return "未記錄";
             return variable.ReadOnlyReason == null ? WorldEntry.Format(variable.Original) : "無法判讀";
@@ -160,7 +166,7 @@ namespace ThreeRealms
             return variable.Value.HasValue ? WorldEntry.Format(variable.Value) : "待刪除";
         }
 
-        private sealed class Holdings
+        internal sealed class Holdings
         {
             private readonly Dictionary<string, List<int>> holders;
             private readonly string unavailable;
