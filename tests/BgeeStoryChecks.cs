@@ -681,12 +681,150 @@ namespace ThreeRealms
             };
             CheckReverseLinks(rules, roundEleven.Keys, roundElevenDeathSources);
 
+            var roundTwelve = new Dictionary<string, int[]> {
+                { "AVARICE", new[] { 0, 1, 2 } },
+                { "FEAR", new[] { 0, 1, 2 } },
+                { "PRIDE", new[] { 0, 1, 2 } },
+                { "AWAKE", new[] { 0, 1 } },
+                { "HONOR", new[] { 0, 1 } },
+                { "IKE", new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 } },
+                { "BD_SPOKE_TO_IKE", new[] { 0, 1 } },
+                { "HURGANGOLD", new[] { 0, 1 } },
+                { "HURGANHAMM", new[] { 0, 1 } },
+                { "BRIELBARAMOVE", new[] { 0, 1, 2 } },
+                { "HELPBRIELBARA", new[] { 0, 1 } },
+                { "BD_BRIEL_CORAN", new[] { 0, 1 } },
+                { "VISITNASHKELL", new[] { 0, 1, 2, 3, 4 } },
+                { "SORREM_SEVEN_SUNS", new[] { 0, 3, 4, 5, 6, 7, 8 } },
+                { "APPLICANTS_CHARGE", new[] { 0, 1, 2 } },
+                { "APPLICANTS_ESCAPE", new[] { 0, 1 } },
+                { "DELAINYTALK", new[] { 0, 1 } },
+                { "WILLHELPESCAPE", new[] { 0, 1 } },
+                { "NOTHELP", new[] { 0, 1 } },
+                { "GOTTAGETFLOWERS", new[] { 0, 1 } },
+                { "DURL", new[] { 0, 1 } },
+                { "SWEETY", new[] { 0, 1 } },
+                { "BIGJERK", new[] { 0, 1 } },
+                { "DEALWITHBITCH", new[] { 0, 1 } },
+                { "FREEDTHEBITCH", new[] { 0, 1 } },
+                { "SCREWEDRIGGILO", new[] { 0, 1 } },
+                { "STARTEDPHEIRKASQUEST", new[] { 0, 1 } },
+                { "HELPDREPPIN", new[] { 0, 1 } },
+                { "TALKEDTODREPPIN", new[] { 0, 1 } },
+                { "HELPHENTOLD", new[] { 0, 1 } },
+                { "TALKEDTOREVENANT", new[] { 0, 1, 2 } },
+                { "DRAUNQUEST", new[] { 0, 1 } },
+                { "DRATALK", new[] { 0, 1 } },
+                { "DELTHYRMOVE", new[] { 0, 1, 2 } },
+                { "RESCUEDELTAN", new[] { 0, 1 } },
+                { "SENIYADXP", new[] { 0, 1 } },
+                { "DEFUSEDDRUIDS", new[] { 0, 1 } },
+                { "BD_PCFORCHIEF", new[] { 0, 1 } },
+                { "BD_NEWOGRECHIEF", new[] { 0, 1 } },
+                { "BD_CHARNAME_REVEALED", new[] { 0, 1 } },
+                { "BD_SDD302_RECLUSE", new[] { 0, 1, 2, 3 } },
+                { "BD_PATIENT_XERRA", new[] { 0, 1, 2 } },
+                { "BD_PATIENT_YESTIMELL", new[] { 0, 1, 2 } },
+                { "BD_PATIENT_ZIDRAND", new[] { 0, 1, 2 } },
+                { "BD_SDD302_DEATH_COUNT", new[] { 0, 1, 2, 3, 4, 5, 10 } },
+                { "BD_SDD302_INFECTED_DEATHS", new[] { 0, 1 } },
+                { "BD_ROUSERS", new[] { 0, 1, 2 } },
+                { "BD_ROUSERS_REINFORCEMENTS", new[] { 0, 1 } },
+                { "BD_ROUSERS_LENIENCY", new[] { 0, 1 } },
+                { "BD_ROUSERS_PUNISHMENT", new[] { 0, 1 } },
+                { "BD_MENHIR_PLOT", new[] { 0, 1, 2, 3, 4, 5, 6, 7 } },
+                { "BDMENHI1_RUNE", new[] { 0, 1, 2 } },
+                { "BDMENHI2_RUNE", new[] { 0, 1 } },
+                { "BDMENHI3_RUNE", new[] { 0, 1 } },
+                { "BDMENHI4_RUNE", new[] { 0, 1, 2 } },
+                { "BDMENHI5_RUNE", new[] { 0, 1 } },
+                { "BDMENHI6_RUNE", new[] { 0, 1 } },
+                { "BD_124_STATUS", new[] { 0, 1 } },
+                { "BD_DRY_CRIER", new[] { 0, 1, 2 } },
+                { "BD_GOTDRINK_QUICKLY", new[] { 0, 1 } },
+                { "BD_GOTDRINK_SLOWLY", new[] { 0, 1 } },
+                { "BD_URE7", new[] { 0, 2, 3, 4 } },
+                { "BD_URE10", new[] { 0, 1, 2, 3 } },
+                { "BD_SDD225_STASH", new[] { 0, 1, 2 } },
+                { "BD_FOEHAMMER_BLESSING", new[] { 0, 1, 2 } },
+                { "BD_SDD119_PLAY", new[] { 0, 1, 2, 3, 4, 5 } },
+                { "BD_IRINA_50_GOLD", new[] { 0, 1 } },
+                { "BD_MET_OPHYLLIS", new[] { 0, 1 } },
+                { "BD_OPHYLLIS_KEGS", new[] { 0, 1 } },
+                { "BD_DARIOS", new[] { 0, 1, 2 } },
+                { "BD_DAEROS_FREED", new[] { 0, 1 } },
+                { "BD_PC_HEARD_OF_BELBEN", new[] { 0, 1 } },
+                { "BD_BELBEN_ABUSES_OGRES", new[] { 0, 1 } },
+                { "BD_SDD311_MOVING_CRATES", new[] { 0, 1, 2, 3, 4, 5 } },
+                { "BD_SDD307_REWARD", new[] { 0, 1 } },
+            };
+            string[] missingRoundTwelve = roundTwelve.Keys.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingRoundTwelve.Length != 0)
+            {
+                Console.Error.WriteLine("Missing round twelve BGEE and SoD conditions ({0}): {1}",
+                    missingRoundTwelve.Length, String.Join(", ", missingRoundTwelve));
+                return 1;
+            }
+            foreach (var entry in roundTwelve) ExpectStages(rules, entry.Key, entry.Value);
+            Expect(roundTwelve.Keys.All(key => firstGame.Contains(key) && !secondGame.Contains(key) && !icewindDale.Contains(key)),
+                "A round twelve story condition is missing from BGEE or leaked into another game.");
+            Expect(rules["IKE"].Describe(8).Contains("接受或拒絕") && rules["IKE"].Describe(9).Contains("購買") &&
+                rules["AVARICE"].Describe(2).Contains("解謎") && rules["FEAR"].Related.Contains("AWAKE"),
+                "A tour offer or riddle condition was conflated with a purchase or defeat.");
+            Expect(rules["BD_SDD302_DEATH_COUNT"].Describe(6).Contains("未對照") &&
+                rules["BD_SDD302_DEATH_COUNT"].Describe(null) == "未記錄" &&
+                rules["BD_SDD302_DEATH_COUNT"].Describe(10).Contains("特殊") &&
+                rules["BD_SDD302_INFECTED_DEATHS"].Describe(1).Contains("已處理"),
+                "An unverified patient count or the separate aftermath flag was mislabeled.");
+            Expect(rules["BD_MENHIR_PLOT"].Describe(6).Contains("六座") &&
+                rules["BD_MENHIR_PLOT"].Describe(7).Contains("交付") &&
+                rules["BDMENHI2_RUNE"].Describe(2).Contains("未對照"),
+                "The menhir count, reward and individual rune options were conflated.");
+            var roundTwelveDeathSources = new Dictionary<string, string> {
+                { "IKE:DEATHK", "AR0502.BCS" },
+                { "IKE:TOURIST1", "IKE2.DLG" },
+                { "BD_SPOKE_TO_IKE:IKE", "FTOWUB.DLG" },
+                { "BD_SPOKE_TO_IKE:DEATHK", "MTOWUB.DLG" },
+                { "HURGANGOLD:TANAR", "HURGAN.DLG" },
+                { "HURGANGOLD:TANAR2", "HURGAN.DLG" },
+                { "HURGANHAMM:TANAR", "HURGAN.DLG" },
+                { "HURGANHAMM:TANAR2", "HURGAN.DLG" },
+                { "BRIELBARAMOVE:BRIELBARA", "AR0103.BCS" },
+                { "VISITNASHKELL:MONTARON", "XZARJ.DLG" },
+                { "SORREM_SEVEN_SUNS:RSSORREM", "AR1102.BCS" },
+                { "APPLICANTS_CHARGE:RSDAPP", "OH3000.BCS" },
+                { "APPLICANTS_CHARGE:RSDAPP01", "OH3000.BCS" },
+                { "APPLICANTS_CHARGE:RSDAPP02", "OH3000.BCS" },
+                { "APPLICANTS_CHARGE:RSDAPP03", "OH3000.BCS" },
+                { "APPLICANTS_CHARGE:RSDAPP04", "OH3000.BCS" },
+                { "DEALWITHBITCH:RIGGILO", "KIRINHAL.DLG" },
+                { "DELTHYRMOVE:DELTHYR", "AR0119.BCS" },
+                { "SENIYADXP:ALDETH", "SENIYA.DLG" },
+                { "SENIYADXP:HUNTER1", "SENIYA.DLG" },
+                { "SENIYADXP:HUNTER2", "SENIYA.DLG" },
+                { "BD_PCFORCHIEF:BDARBING", "BDMURS.DLG" },
+                { "BD_PCFORCHIEF:BDCHESKI", "BDMURS.DLG" },
+                { "BD_NEWOGRECHIEF:BDARBING", "BDCHESKI.BCS" },
+                { "BD_NEWOGRECHIEF:BDCHESKI", "BDARBING.BCS" },
+                { "BD_CHARNAME_REVEALED:BDOLONEI", "BDBARGHE.DLG" },
+                { "BD_PATIENT_YESTIMELL:BDYESTIM", "BD3000.BCS" },
+                { "BD_SDD302_DEATH_COUNT:BDZIDRAN", "BD3000.BCS" },
+                { "BD_ROUSERS:BDTANORM", "BDFFVIDA.BCS" },
+                { "BD_MENHIR_PLOT:BDWRAI01", "BDMENHI4.BCS" },
+                { "BD_FOEHAMMER_BLESSING:BDSENTRY", "BD4000.BCS" },
+                { "BD_OPHYLLIS_KEGS:BDBERAHL", "BD0107.BCS" },
+                { "BD_OPHYLLIS_KEGS:BDOZIL", "BD0107.BCS" },
+                { "BD_OPHYLLIS_KEGS:BDOPHYLL", "BD0107.BCS" },
+            };
+            CheckReverseLinks(rules, roundTwelve.Keys, roundTwelveDeathSources);
+
             if (args.Length != 0)
             {
                 try
                 {
                     CheckInstalled(args[1], rules, roundEight.Keys, roundNine.Keys, roundNineDeathSources,
-                        roundTen.Keys, roundTenDeathSources, roundEleven.Keys, roundElevenDeathSources);
+                        roundTen.Keys, roundTenDeathSources, roundEleven.Keys, roundElevenDeathSources,
+                        roundTwelve.Keys, roundTwelveDeathSources);
                 }
                 catch (Exception error)
                 {
@@ -724,7 +862,8 @@ namespace ThreeRealms
         private static void CheckInstalled(string root, IDictionary<string, StoryRule> rules, IEnumerable<string> roundEight,
             IEnumerable<string> roundNine, IDictionary<string, string> roundNineDeathSources,
             IEnumerable<string> roundTen, IDictionary<string, string> roundTenDeathSources,
-            IEnumerable<string> roundEleven, IDictionary<string, string> roundElevenDeathSources)
+            IEnumerable<string> roundEleven, IDictionary<string, string> roundElevenDeathSources,
+            IEnumerable<string> roundTwelve, IDictionary<string, string> roundTwelveDeathSources)
         {
             var index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Readable && !index.Incomplete, index.Warning);
@@ -780,6 +919,8 @@ namespace ThreeRealms
             CheckDeathSources(rules, index, catalog, roundNine, roundNineDeathSources);
             CheckDeathSources(rules, index, catalog, roundTen, roundTenDeathSources);
             CheckDeathSources(rules, index, catalog, roundEleven, roundElevenDeathSources);
+            CheckDeathSources(rules, index, catalog, roundTwelve, roundTwelveDeathSources);
+            CheckSameName(catalog, rules["APPLICANTS_CHARGE"], "RSDAPP01", "RSDEAD01");
             CheckSameName(catalog, rules["TALKEDTOTENYA"], "TENYA", "TENYA2");
             CheckSameName(catalog, rules["BD_DOD_DARAN_REUNITED"], "BDDEEP", "BDDEEP2");
             CheckSameName(catalog, rules["BD_PC_MET_STRUNK"], "BDPWATER", "BDNEREID");

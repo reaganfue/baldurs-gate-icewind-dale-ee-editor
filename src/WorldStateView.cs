@@ -74,6 +74,7 @@ namespace ThreeRealms
                 view.Changed += AfterChange;
                 view.Inspect += ShowRaw;
                 view.Sources += delegate { LoadIndex(true); };
+                view.SearchDialogue += SearchDialogue;
                 view.Related += ShowRelated;
                 view.Review += ShowProgress;
                 view.Compare += Compare;
@@ -704,12 +705,25 @@ namespace ThreeRealms
             GoToRecord(ShowReferences(this,selected));
         }
 
-        string ShowReferences(IWin32Window owner,string selected)
+        async void SearchDialogue()
+        {
+            var page=pages.SelectedTab;
+            var before=target;
+            var source=comparisonSession;
+            var resources=catalog;
+            if (scanning || resources==null || before==null) return;
+            Func<bool> active=()=>!IsDisposed && Visible && InspectionInvalidated==null && target==before &&
+                pages.SelectedTab==page && source==comparisonSession && catalog==resources;
+            if(index==null && !await ScanIndex(this,active)) return;
+            if(active()) GoToRecord(ShowReferences(this,null,true));
+        }
+
+        string ShowReferences(IWin32Window owner,string selected,bool searchDialogue=false)
         {
             var before=target;
             var source=comparisonSession;
             var currentIndex=index;
-            if (before==null || currentIndex==null || String.IsNullOrWhiteSpace(selected)) return null;
+            if (before==null || currentIndex==null || (!searchDialogue && String.IsNullOrWhiteSpace(selected))) return null;
             var byName=ReferenceResult.Index(rows);
             Func<string,WorldEntry> lookup=key=>{
                 WorldEntry entry;
@@ -734,7 +748,21 @@ namespace ThreeRealms
                     return plan.SelectedName;
                 }
             };
-            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog))
+            if(searchDialogue)
+            {
+                using(var searchDialog=new DialogueSearchDialog(Font,currentIndex,catalog,slot))
+                {
+                    searchDialog.Open=route=>{
+                        if(!current()) return null;
+                        var branches=currentIndex.DialogueState(route.Source,route.State);
+                        if(!branches.Contains(route)) return null;
+                        using(var view=new DialogueDialog(Font,branches,null,lookup,slot,otherSlot,FindRule,edit,catalog,currentIndex,before.Game.Globals,route))
+                            return Inspect(view,searchDialog)==DialogResult.OK && current() ? view.SelectedName : null;
+                    };
+                    return Inspect(searchDialog,owner)==DialogResult.OK && current() ? searchDialog.SelectedName : null;
+                }
+            }
+            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog,before.Game.Globals))
                 return Inspect(dialog,owner)==DialogResult.OK && current() ? dialog.SelectedName : null;
         }
     }

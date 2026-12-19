@@ -107,10 +107,10 @@ namespace ThreeRealms
             }
         }
 
-        private static void Archives(string root)
+        private static void Archives(string root, byte[] archivedDialogue = null)
         {
             byte[] script = Script("GLOBALOldCopy");
-            byte[] dialog = Dialogue("Global(\"CaseKey\",\"GLOBAL\",1)\n" +
+            byte[] dialog = archivedDialogue ?? Dialogue("Global(\"CaseKey\",\"GLOBAL\",1)\n" +
                 "Global(\"LocalKey\",\"LOCALS\",1)\n// Global(\"CommentKey\",\"GLOBAL\",1)\n" +
                 "DisplayStringHead(Myself,\"Global(\\\"QuotedKey\\\",\\\"GLOBAL\\\",1)\")\n" +
                 "SetGlobalTimer(\"TimerKey\", \"global\", 30)\n" +
@@ -288,6 +288,7 @@ namespace ThreeRealms
                 new[] { "", shared }, new[] { shared, "Global(\"shared\",\"GLOBAL\",0)\nGlobal(\"Sibling\",\"GLOBAL\",2)" },
                 new[] { "Global(\"ActionGlobal\",\"GLOBAL\",0)", shared }));
             WriteDialogueRouteSamples(loose);
+            WriteDialogueNavigationSamples(loose);
             string trigger = Trigger("GLOBALAnchor");
             string first = trigger + Trigger("Npc", 0x4051) + Trigger("GLOBALTimer", 0x4040);
             string last = trigger + Trigger("BCSLeft", 0x4099, second: "BCSRight");
@@ -382,6 +383,7 @@ namespace ThreeRealms
             CheckSections(index);
             CheckSectionActions(index);
             CheckDialogueRoutes(index);
+            CheckDialogueNavigation(index);
 
             Expect(index.KeysForSource("cOnDiTiOnS.dLg").SequenceEqual(new[] {
                 "BadOperand", "Eq", "Greater", "Less", "MissingOperand", "NotEq", "NotGreater", "Symbolic"
@@ -424,6 +426,7 @@ namespace ThreeRealms
 
             index = WorldReferences.Load(Path.Combine(root, "missing"), "zh_CN");
             Expect(!index.Readable && index.Incomplete && index.Warning.Length > 0, "Missing installation looked like an empty scan.");
+            CheckAmbiguousDialogueNavigation(Path.Combine(root, "ambiguity"));
 
             string escaped = Path.Combine(root, "escape");
             Archives(escaped);
@@ -527,9 +530,89 @@ namespace ThreeRealms
                 "Dialogue condition and action tables do not identify script responses.");
         }
 
-        private static int[] Transition(int flags, int reply, int trigger, int action, int state)
+        private static int[] Transition(int flags, int reply, int trigger, int action, int state, string next = "NEXTDG")
         {
-            return new[] { flags, reply, 99, trigger, action, 0x5458454e, 0x00004744, state }; // NEXTDG
+            byte[] name = Encoding.ASCII.GetBytes(next.PadRight(8, '\0'));
+            return new[] { flags, reply, 99, trigger, action, BitConverter.ToInt32(name, 0), BitConverter.ToInt32(name, 4), state };
+        }
+
+        private static void WriteDialogueNavigationSamples(string loose)
+        {
+            File.WriteAllBytes(Path.Combine(loose, "GraphA.DLG"), DialogueTables(
+                new[] { new[] { 400, 0, 3, -1 }, new[] { 401, -1, 0, 0 }, new[] { 402, 20, 1, -1 }, new[] { 403, 3, 2, -1 } },
+                new[] { Transition(3, 600, 0, 0, 0, "graphb"), Transition(3, 600, 1, 0, 0, "GRAPHB"),
+                    Transition(9, 602, 0, 0, 0, "GRAPHB"), Transition(0, 0, 0, 0, 0, "MISSING"),
+                    Transition(0, 0, 0, 0, 900, "GRAPHB") },
+                new[] { "Global(\"StateWithoutReply\",\"GLOBAL\",1)" },
+                new[] { "Global(\"LocalToggle\",\"LOCALS\",1)", "!Global(\"LocalToggle\",\"LOCALS\",1)" }, new string[0]));
+            File.WriteAllBytes(Path.Combine(loose, "GraphB.DLG"), DialogueTables(
+                new[] { new[] { 700, 0, 2, -1 }, new[] { 701, 2, 0, -1 } },
+                new[] { Transition(0, 0, 0, 0, 0, "GRAPHA"), Transition(0, 0, 0, 0, 1, "GRAPHA") },
+                new string[0], new string[0], new string[0]));
+        }
+
+        private static void CheckDialogueNavigation(WorldReferences index)
+        {
+            var sameReply = index.DialogueState("grapha.dlg", 0);
+            Expect(sameReply.Select(route => route.Transition).SequenceEqual(new[] { 0, 1, 2 }),
+                "DLG state navigation lost replies without recognized GLOBAL references.");
+            Expect(sameReply[0].ReplyText == 600 && sameReply[1].ReplyText == 600 && sameReply[0].HasReplyTrigger &&
+                sameReply[1].HasReplyTrigger && sameReply.All(route => route.ReplyConditions.Length == 0) && sameReply[2].Ends,
+                "Non-GLOBAL replies with the same text were merged or treated as unconditional.");
+            var incoming = index.DialogueParents("GRAPHB.DLG", 0);
+            Expect(incoming.SequenceEqual(sameReply.Take(2)), "Both direct cross-file parents were not retained.");
+            var other = index.DialogueState("GraphB.DLG", 0);
+            Expect(index.DialogueParents("GraphA.DLG", 0).SequenceEqual(other.Take(1)),
+                "Cycle parents must contain only the direct edge.");
+            var line = index.DialogueState("GraphA.DLG", 1).Single();
+            var instruction = index.Details("StateWithoutReply").Single();
+            Expect(line.Transition == -1 && line.ActorText == 401 && !line.HasReply && line.ReplyText == -1 &&
+                line.NextState == -1 && line.NextDialog == "" && line.StateConditions.Single().Instruction == instruction &&
+                index.DialogueRoutes(instruction).Length == 0 &&
+                index.DialogueParents("GraphA.DLG", 1).SequenceEqual(other.Skip(1)),
+                "A valid zero-response line must keep its condition and direct parent without inventing a reply.");
+            var dangling = index.DialogueState("GraphA.DLG", 3);
+            Expect(dangling.Length == 2 && dangling[0].NextDialog == "MISSING" && dangling[1].NextState == 900 &&
+                index.DialogueState("GraphA.DLG", 2).Length == 0 && index.DialogueParents("MISSING.DLG", 0).Length == 0 &&
+                index.DialogueParents("GraphB.DLG", 900).Length == 0 && index.DialogueState("GraphB", 0).Length == 0,
+                "Broken spans or missing destinations were accidentally resolved.");
+            var all = index.AllDialogueRoutes().ToArray();
+            var order = all.OrderBy(route => route.Source, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(route => route.State).ThenBy(route => route.Transition);
+            Expect(all.SequenceEqual(order) && all.Contains(line) && all.Contains(sameReply[0]) &&
+                all.Contains(index.DialogueRoutes(index.Details("OnlyWrite").Single()).Single()),
+                "All routes must have stable ordering and retain object identity across access methods.");
+        }
+
+        private static void CheckAmbiguousDialogueNavigation(string root)
+        {
+            var archived = DialogueTables(new[] { new[] { 120, 0, 1, 0 } },
+                new[] { Transition(0, 0, 0, 0, 0, "Target") },
+                new[] { "Global(\"AmbiguousGate\",\"GLOBAL\",1)" }, new string[0], new string[0]);
+            Archives(root, archived);
+            using (var writer = new BinaryWriter(File.OpenWrite(Path.Combine(root, "chitin.key"))))
+            {
+                // Claim an additional speech.DLG resource at a locator that has only a BCS entry.
+                writer.BaseStream.Position = 36;
+                writer.Write(Encoding.ASCII.GetBytes("speech\0\0"));
+                writer.Write((ushort)1011);
+            }
+            string loose = Path.Combine(root, "override");
+            Directory.CreateDirectory(loose);
+            byte[] target = DialogueTables(new[] { new[] { 123, 0, 1, -1 } },
+                new[] { Transition(0, 0, 0, 0, 0, "SPEECH") }, new string[0], new string[0], new string[0]);
+            File.WriteAllBytes(Path.Combine(loose, "Target.DLG"), target);
+            WorldReferences index = WorldReferences.Load(root, "zh_CN");
+            var existing = index.Details("AmbiguousGate").Single();
+            Expect(index.DialogueRoutes(existing).Single().ActorText == 120 && index.DialogueState("SPEECH.DLG", 0).Length == 0 &&
+                index.DialogueParents("Speech.DLG", 0).Length == 0 && index.DialogueParents("Target.DLG", 0).Length == 0 &&
+                index.AllDialogueRoutes().Single().Source == "Target.DLG", "An ambiguous archive name was imported as a navigable resource.");
+            File.WriteAllBytes(Path.Combine(loose, "Speech.DLG"), archived);
+            index = WorldReferences.Load(root, "zh_CN");
+            Expect(index.DialogueState("SPEECH.DLG", 0).Single().ActorText == 120 &&
+                index.DialogueParents("Speech.DLG", 0).Single().Source == "Target.DLG" &&
+                index.DialogueParents("Target.DLG", 0).Single().Source.Equals("Speech.DLG", StringComparison.OrdinalIgnoreCase),
+                "A loose override should resolve both sides of an archive-name ambiguity using normal precedence.");
         }
 
         private static void WriteDialogueRouteSamples(string loose)
@@ -645,6 +728,20 @@ namespace ThreeRealms
             var silent = index.DialogueRoutes(gate).Single(branch => branch.State == 5 && branch.Transition == 8);
             Expect(!silent.HasReply && silent.ReplyText == -1 && silent.ActorText == 2449 && silent.Ends &&
                 branches.Contains(silent), "DRIZZT.DLG lost its silent S5 R8 path.");
+            var first = branches.Single(branch => branch.State == 6 && branch.Transition == 9);
+            var followed = index.DialogueState(first.NextDialog + ".DLG", first.NextState);
+            Expect(followed.Select(route => route.Transition).SequenceEqual(new[] { 12, 13, 14, 15 }) &&
+                followed.Select(route => route.ReplyText).SequenceEqual(new[] { 2462, 2462, 2463, 2464 }) &&
+                followed.All(route => route.Source == "DRIZZT.DLG" && route.ActorText == 2451 && route.Actions.Length == 0) &&
+                followed.Skip(2).All(route => !route.HasReplyTrigger && route.ReplyConditions.Length == 0),
+                "DRIZZT.DLG S7 did not include its pure dialogue replies after S6 R9.");
+            var older = followed[0].ReplyConditions.Single().Instruction;
+            var earlier = followed[1].ReplyConditions.Single().Instruction;
+            Expect(older.Evaluate(4) == true && older.Evaluate(3) == false && earlier.Evaluate(4) == false &&
+                earlier.Evaluate(3) == true, "The same reply text incorrectly shared a chapter condition.");
+            var parents = index.DialogueParents("drizzt.dlg", 10).Where(route => route.Source == "DRIZZT.DLG").ToArray();
+            Expect(parents.Select(route => route.Transition).SequenceEqual(new[] { 12, 13, 16, 17, 20, 21 }) &&
+                parents.Contains(followed[0]) && parents.Contains(followed[1]), "DRIZZT.DLG S10 lost one or more direct parents.");
         }
 
         private static void CheckBg2DialogueRoutes(WorldReferences index)
@@ -658,6 +755,19 @@ namespace ThreeRealms
             Expect(branches.Select(branch => branch.NextDialog).SequenceEqual(new[] { "", "JANJ", "JAHEIRAJ", "KELDORJ", "VICONIJ" }) &&
                 branches.Select(branch => branch.NextState).SequenceEqual(new[] { -1, 166, 475, 206, 150 }),
                 "C6DRIZZ1.DLG S37 R86–90 did not preserve their distinct destinations.");
+            var drizzt = index.DialogueState("C6DRIZZ1.DLG", 39).Single();
+            var bruenor = index.DialogueState(drizzt.NextDialog + ".DLG", drizzt.NextState).Single();
+            var wulfgar = index.DialogueState(bruenor.NextDialog + ".DLG", bruenor.NextState).Single();
+            Expect(drizzt.ActorText == 53422 && drizzt.Transition == 92 && bruenor.Source == "C6BRUEN1.DLG" &&
+                bruenor.State == 5 && bruenor.ActorText == 53423 && bruenor.Transition == 12 &&
+                wulfgar.Source == "C6WULF1.DLG" && wulfgar.State == 2 && wulfgar.ActorText == 53424 && wulfgar.Transition == 2 &&
+                index.DialogueParents(bruenor.Source, bruenor.State).Contains(drizzt) &&
+                index.DialogueParents(wulfgar.Source, wulfgar.State).Contains(bruenor), "The three-actor dialogue lost a cross-file link.");
+            var jan = index.DialogueState("JANJ.DLG", 166);
+            Expect(jan.Select(route => route.Transition).SequenceEqual(new[] { 231, 232, 233, 234 }) &&
+                jan.All(route => route.ActorText == 55993 && route.HasReplyTrigger && route.ReplyConditions.Length == 0) &&
+                index.DialogueParents("JANJ.DLG", 166).Contains(branches[1]),
+                "Missing Jan continuation or its non-GLOBAL party checks.");
         }
 
         private static void CheckInstalledSections(WorldReferences index)

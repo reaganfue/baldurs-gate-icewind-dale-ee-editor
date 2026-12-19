@@ -18,7 +18,7 @@ namespace ThreeRealms
             info = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None,
                 BackColor = ReferenceUi.Paper, ScrollBars = ScrollBars.Vertical };
         readonly Button apply, undo, raw, references, relatedButton, compare, clearComparison;
-        readonly Button bring, revertBatch, progress;
+        readonly Button bring, revertBatch, progress, dialogues;
         readonly List<StoryRule> rows = new List<StoryRule>(), shown = new List<StoryRule>();
         SaveData data;
         GlobalVariables comparison;
@@ -29,7 +29,7 @@ namespace ThreeRealms
         bool busy, canRead;
         internal event Action<string> Changed, Inspect;
         internal event Action<StoryRule> Related;
-        internal event Action Sources, Compare, ClearComparison, Bring, UndoBatch, Review;
+        internal event Action Sources, Compare, ClearComparison, Bring, UndoBatch, Review, SearchDialogue;
 
         internal StoryView(bool deaths)
         {
@@ -79,6 +79,7 @@ namespace ThreeRealms
             clearComparison = ReferenceUi.Button("結束比較",prefix+"ClearCompare");
             bring = ReferenceUi.Button("帶入差異…",prefix+"Bring");
             progress = ReferenceUi.Button("檢查進度…",prefix+"Progress");
+            dialogues = ReferenceUi.Button("搜尋對話…",prefix+"Dialogues");
             revertBatch = ReferenceUi.Button("復原帶入",prefix+"RevertBatch");
             state.Items.AddRange(new[] { "全部紀錄", "已記錄", "未記錄", "已修改" });
             if (npc) state.Items.Add("計數大於零");
@@ -93,6 +94,7 @@ namespace ThreeRealms
             undo.Click += delegate { UpdateDraft(true); };
             raw.Click += delegate { if (Selected != null && Inspect != null) Inspect(Selected.Key); };
             references.Click += delegate { if (Selected != null && Sources != null) Sources(); };
+            dialogues.Click += delegate { if (SearchDialogue != null) SearchDialogue(); };
             relatedButton.Click += delegate { if (Selected != null && Related != null) Related(Selected); };
             compare.Click += delegate { if (Compare != null) Compare(); };
             clearComparison.Click += delegate { if (ClearComparison != null) ClearComparison(); };
@@ -158,11 +160,12 @@ namespace ThreeRealms
             body.Controls.Add(split,0,1);
             summary.AutoEllipsis = true;
             summary.ForeColor = ReferenceUi.Muted;
-            var footer = Columns(0,112,115,109);
+            var footer = Columns(0,115,112,115,109);
             footer.Controls.Add(summary,0,0);
-            footer.Controls.Add(progress,1,0);
-            footer.Controls.Add(bring,2,0);
-            footer.Controls.Add(revertBatch,3,0);
+            footer.Controls.Add(dialogues,1,0);
+            footer.Controls.Add(progress,2,0);
+            footer.Controls.Add(bring,3,0);
+            footer.Controls.Add(revertBatch,4,0);
             body.Controls.Add(footer,0,2);
             return body;
         }
@@ -253,6 +256,8 @@ namespace ThreeRealms
         internal void SourceStatus(bool available,bool scanning,WorldReferences referencesIndex)
         {
             canRead = available && !scanning;
+            dialogues.Enabled = canRead && data!=null;
+            dialogues.Text = scanning ? "查詢中…" : "搜尋對話…";
             references.Text = scanning ? "查詢中…" : "查看引用";
             references.Enabled = canRead && Selected != null;
             if (index != referencesIndex)

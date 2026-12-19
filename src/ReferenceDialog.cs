@@ -33,7 +33,8 @@ namespace ThreeRealms
 
         internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
             Func<string,WorldEntry> lookup,Func<Form,IWin32Window,DialogResult> inspect,
-            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit,ResourceCatalog catalog)
+            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit,ResourceCatalog catalog,
+            GlobalVariables variables)
         {
             this.index=index;
             this.field=field;
@@ -156,7 +157,7 @@ namespace ThreeRealms
             showDialogue.Click+=delegate {
                 var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
                 if (current==null || routes.Length==0) return;
-                using (var dialog=new DialogueDialog(Font,routes,current.Instruction,lookup,slot,comparison,findRule,edit,catalog))
+                using (var dialog=new DialogueDialog(Font,routes,current.Instruction,lookup,slot,comparison,findRule,edit,catalog,index,variables))
                 {
                     if (inspect(dialog,this)!=DialogResult.OK || DialogResult==DialogResult.Cancel) return;
                     SelectedName=dialog.SelectedName;
