@@ -164,10 +164,11 @@ namespace ThreeRealms
             return body;
         }
 
-        internal void BatchStatus(bool canBring,bool canUndo)
+        internal void BatchStatus(bool canBring,bool canUndo,string undoText)
         {
             bring.Enabled=canBring;
             revertBatch.Enabled=canUndo;
+            revertBatch.AccessibleName=revertBatch.Text=undoText;
         }
 
         internal void SetContext(string id,SaveData save,ResourceCatalog resources,StoryRule[] story,
@@ -232,7 +233,11 @@ namespace ThreeRealms
             }
             Filter(SelectedKey);
         }
-        internal bool HasRule(string name) { return rows.Any(r=>String.Equals(r.Key,name,StringComparison.OrdinalIgnoreCase)); }
+        internal StoryRule FindRule(string name)
+        {
+            return rows.FirstOrDefault(r=>String.Equals(r.Key,name,StringComparison.OrdinalIgnoreCase));
+        }
+        internal bool HasRule(string name) { return FindRule(name)!=null; }
         internal void OpenRule(string name)
         {
             busy = true;
@@ -302,7 +307,7 @@ namespace ThreeRealms
                     (comparison != null ? "唯讀對照　" + comparisonSlot + "　｜　淡藍色標示不同或無法判讀的紀錄。" :
                     npc ? catalog == null ? "載入圖鑑後可查更多人物。修改計數不會復活角色。" :
                         "未記錄無法判定生死。共用代號的生物會共用計數。" :
-                        "原版腳本條件，模組可能改寫。只改一筆變數，不連動日誌、任務或獎勵。");
+                        "「套用草稿」調整單筆。「相關紀錄…」可一起調整多筆。模組可能改寫條件。");
             }
             finally { busy = false; }
             Details();

@@ -14,11 +14,13 @@ namespace ThreeRealms
         internal const string DrizztDeath = "SPRITE_IS_DEADDRIZZT";
         private static readonly string[] Names = WorldEntry.LegacyNames;
         private static readonly string[] Descriptions = { "涅拉的感情進度", "多恩的熟識紀錄", "拉薩德的感情進度", "《龍矛圍城》繼承標記" };
+        private static readonly Dictionary<string, StoryRule> SourceRules = LegacyRules("BGEE"), TargetRules = LegacyRules("BG2EE");
+        private const int HeaderHeight = 24, ValueHeight = 50;
         private readonly Button itemRules = ReferenceUi.Button("查看物品條件…","ViewImportItems");
         private readonly Button drizztDetails = ReferenceUi.Button("查看崔斯特紀錄…", "ViewDrizztDetails");
 
         private readonly TableLayoutPanel body = ReferenceUi.Table(), grid = ReferenceUi.Table(5);
-        private readonly Label goal = ReferenceUi.Caption(""), sourceNote = ReferenceUi.Caption(""),
+        private readonly Label goal = ReferenceUi.Caption(""), sourceNote = ReferenceUi.Caption(""), currentHeading = ReferenceUi.Caption(""),
             evidence = ReferenceUi.Caption(""), drizztPreview = ReferenceUi.Caption(""), drizztHelp = ReferenceUi.Caption("");
         private readonly TextBox targetField = PathField("目前目標槽"), sourceField = PathField("一代來源存檔（唯讀）");
         private readonly CheckBox confirm = new CheckBox { Name = "ConfirmInheritanceSource", Dock = DockStyle.Fill,
@@ -28,18 +30,23 @@ namespace ThreeRealms
         private readonly Button browse = ReferenceUi.Button("選擇一代來源…", "BrowseInheritance"),
             clear = ReferenceUi.Button("清除來源", "ClearInheritance"),
             apply = ReferenceUi.Button("帶入勾選項目", "ApplyInheritance", true),
+            undo = ReferenceUi.Button("復原繼承", "InheritanceRevertBatch"),
             setDrizzt = ReferenceUi.Button("套用重逢條件", "SetDrizzt", true);
         private readonly CheckBox[] selected = new CheckBox[Names.Length];
         private readonly Label[] from = new Label[Names.Length], current = new Label[Names.Length], after = new Label[Names.Length];
+        private readonly ComparisonChange[] previews = new ComparisonChange[Names.Length];
         private readonly ToolTip tips = new ToolTip();
-        private string gameId, targetPath, sourceProblem, result;
+        private string gameId, targetPath, sourceProblem, result, importResult;
         private SaveSession source;
         private SaveData target;
         private bool identified, refreshing;
 
         internal event EventHandler Changed;
         internal event Action<string> InspectVariable;
+        internal event Action<ComparisonBatch> Imported;
+        internal event Action UndoBatch;
         internal Preferences Preferences { get; set; }
+        internal SaveSession TargetSession { get; set; }
 
         internal InheritanceView()
         {
@@ -51,6 +58,7 @@ namespace ThreeRealms
             body.Dock = DockStyle.Top;
             body.Padding = new Padding(12, 7, 12, 0);
             evidence.Name = "InheritanceItems";
+            sourceNote.Name = "InheritanceStatus";
             drizztPreview.Name = "DrizztPreview";
             foreach (var label in new[] { sourceNote, evidence, drizztHelp }) label.ForeColor = ReferenceUi.Muted;
 
@@ -65,14 +73,14 @@ namespace ThreeRealms
 
             grid.Margin = new Padding(3, 0, 3, 0);
             grid.BackColor = ReferenceUi.Paper;
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16));
-            for (int i = 0; i < Names.Length + 1; i++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 21));
-            var headings = new[] { "帶入", "原版繼承欄位", "來源值", "目前值", "預計值" };
-            for (int i = 0; i < headings.Length; i++) grid.Controls.Add(ReferenceUi.Caption(headings[i]), i, 0);
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
+            for (int i = 0; i < 3; i++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, HeaderHeight));
+            for (int i = 0; i < Names.Length; i++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, ValueHeight));
+            var headings = new[] { ReferenceUi.Caption("帶入"), ReferenceUi.Caption("原版繼承欄位"),
+                ReferenceUi.Caption("一代來源（唯讀）"), currentHeading, ReferenceUi.Caption("二代帶入後") };
+            for (int i = 0; i < headings.Length; i++) grid.Controls.Add(headings[i], i, 0);
             for (int i = 0; i < Names.Length; i++)
             {
                 selected[i] = new CheckBox { Name = "Inherit" + Names[i], AccessibleName = "帶入" + Descriptions[i],
@@ -80,9 +88,11 @@ namespace ThreeRealms
                 from[i] = ReferenceUi.Caption("");
                 from[i].Name = "Source" + Names[i];
                 current[i] = ReferenceUi.Caption("");
+                current[i].Name = "Current" + Names[i];
                 after[i] = ReferenceUi.Caption("");
+                after[i].Name = "Preview" + Names[i];
                 string key = Names[i];
-                var description = new LinkLabel { Text = Descriptions[i] + "  ·  " + key, Dock = DockStyle.Fill,
+                var description = new LinkLabel { Text = Descriptions[i] + Environment.NewLine + key, Dock = DockStyle.Fill,
                     TextAlign = ContentAlignment.MiddleLeft, LinkColor = ReferenceUi.Plum, AutoEllipsis = true };
                 description.LinkClicked += delegate { if (InspectVariable != null) InspectVariable(key); };
                 tips.SetToolTip(description, i == Names.Length - 1 ?
@@ -94,8 +104,8 @@ namespace ThreeRealms
                 grid.Controls.Add(after[i], 4, i + 1);
                 selected[i].CheckedChanged += delegate { SelectionChanged(); };
             }
-            AddRow(grid, 105);
-            var applyRow = Fields(0, new[] { 136 }, ReferenceUi.Caption("勾選後可預覽。帶入只更新目前草稿，按「儲存存檔」才寫入。"), apply);
+            AddRow(grid, HeaderHeight + Names.Length * ValueHeight);
+            var applyRow = Fields(0, new[] { 136, 100 }, ReferenceUi.Caption("帶入只更新二代草稿，按「儲存存檔」才寫入。"), apply, undo);
             AddRow(applyRow, 26);
 
             drizztChoice.Items.AddRange(new object[] { "選擇重逢條件", "0 · 沒有裝備紀錄", "1 · 有裝備紀錄" });
@@ -109,9 +119,29 @@ namespace ThreeRealms
             clear.Click += delegate { ResetSource(); RefreshView(); };
             confirm.CheckedChanged += delegate { SelectionChanged(); };
             apply.Click += delegate { ApplyVariables(); };
+            undo.Enabled = false;
+            undo.Click += delegate {
+                if (UndoBatch == null) return;
+                UndoBatch();
+                importResult = null;
+                RefreshView();
+            };
             drizztChoice.SelectedIndexChanged += delegate { SelectionChanged(); };
             setDrizzt.Click += delegate { ApplyDrizzt(); };
             RefreshView();
+        }
+
+        private static Dictionary<string, StoryRule> LegacyRules(string game)
+        {
+            return StoryCatalog.Story(game).Where(rule => Names.Contains(rule.Key)).ToDictionary(rule => rule.Key);
+        }
+
+        internal void BatchStatus(bool canUndo)
+        {
+            undo.Enabled = canUndo;
+            if (canUndo || importResult == null) return;
+            importResult = null;
+            UpdateSourceNote();
         }
 
         private static TextBox PathField(string accessibleName)
@@ -158,6 +188,7 @@ namespace ThreeRealms
             {
                 ResetSource();
                 drizztChoice.SelectedIndex = 0;
+                BatchStatus(false);
             }
             gameId = id;
             target = game;
@@ -182,6 +213,7 @@ namespace ThreeRealms
                     target == null ? "請先選擇《柏德之門 1／2：加強版》的存檔槽。" : "跨代繼承適用於《柏德之門 1／2：加強版》。";
                 targetField.Text = !one && !two ? "" : String.IsNullOrEmpty(targetPath) ?
                     (one ? "上方選取的一代存檔槽" : "上方選取的二代存檔槽") : targetPath;
+                currentHeading.Text = two ? "二代目前值" : "一代目前值";
                 sourceField.Text = source == null ? "" : source.Target;
                 tips.SetToolTip(targetField, targetField.Text);
                 tips.SetToolTip(sourceField, sourceField.Text);
@@ -190,7 +222,7 @@ namespace ThreeRealms
                 ShowRow(2, two ? 26 : 0);
                 ShowRow(3, two && source != null && !identified ? 22 : 0);
                 ShowRow(4, two ? 22 : 0);
-                ShowRow(5, one || two ? 105 : 0);
+                ShowRow(5, one || two ? HeaderHeight + Names.Length * ValueHeight : 0);
                 ShowTransferColumns(two);
                 ShowRow(6, two ? 26 : 0);
                 ShowRow(7, two ? 28 : 0);
@@ -212,11 +244,11 @@ namespace ThreeRealms
 
         private void ShowTransferColumns(bool visible)
         {
-            grid.ColumnStyles[0].Width = visible ? 56 : 0;
+            grid.ColumnStyles[0].Width = visible ? 42 : 0;
             foreach (int column in new[] { 2, 4 })
             {
                 grid.ColumnStyles[column].SizeType = visible ? SizeType.Percent : SizeType.Absolute;
-                grid.ColumnStyles[column].Width = visible ? 16 : 0;
+                grid.ColumnStyles[column].Width = visible ? 26 : 0;
             }
             foreach (int column in new[] { 0, 2, 4 })
                 for (int row = 0; row <= Names.Length; row++)
@@ -226,35 +258,46 @@ namespace ThreeRealms
         private void SelectionChanged()
         {
             if (refreshing) return;
-            result = null;
+            result = importResult = null;
             UpdateSelection();
+        }
+
+        private void UpdateSourceNote()
+        {
+            var sourceStatus = source == null ? "選擇一代來源，或點選下方欄位名稱手動調整目前值。"
+                : !SourceReady ? "這個路徑無法辨識遊戲，請核對上方來源。"
+                : "一代來源已就緒（唯讀）。來源缺值的欄位會保留二代現值。";
+            sourceNote.Text = (Two ? target.Globals.InsertError : null) ?? sourceProblem ?? result ?? importResult ?? sourceStatus;
         }
 
         private void UpdateSelection()
         {
             if (refreshing) return;
             bool two = Two;
-            var sourceStatus = source == null ? "選擇一代來源，或點選下方欄位名稱手動調整目前值。"
-                : !SourceReady ? "這個路徑無法辨識遊戲，請核對上方來源。"
-                : "一代來源已就緒（唯讀）。來源缺值的欄位會保留二代現值。";
-            sourceNote.Text = (two ? target.Globals.InsertError : null) ?? sourceProblem ?? result ?? sourceStatus;
+            UpdateSourceNote();
             bool changed = false;
+            var currentRules = two ? TargetRules : SourceRules;
             for (int i = 0; i < Names.Length; i++)
             {
-                var input = source == null ? null : source.Game.Globals.Find(Names[i]);
-                var output = target == null ? null : target.Globals.Find(Names[i]);
-                string blocked = WriteBlock(input, output);
-                selected[i].Enabled = two && SourceReady && blocked == null;
-                from[i].Text = two && source != null ? ValueText(input) : "—";
-                if (input != null && !String.IsNullOrEmpty(input.ReadOnlyReason)) from[i].Text += "（唯讀）";
-                current[i].Text = ValueText(output);
-                if (output != null && !String.IsNullOrEmpty(output.ReadOnlyReason)) current[i].Text += "（唯讀）";
-                bool preview = selected[i].Checked && selected[i].Enabled;
-                after[i].Text = preview ? ValueText(input) : "—";
-                tips.SetToolTip(selected[i], blocked);
-                tips.SetToolTip(from[i], input == null ? null : input.ReadOnlyReason);
-                tips.SetToolTip(current[i], output == null ? null : output.ReadOnlyReason);
-                changed |= preview && input.Value != (output == null ? null : output.Value);
+                string name = Names[i];
+                var input = source == null ? null : source.Game.Globals.Find(name);
+                var output = target == null ? null : target.Globals.Find(name);
+                var change = two && SourceReady ? new ComparisonChange(new WorldEntry(name, output, input, true, null), null, target.Globals) : null;
+                previews[i] = change;
+                selected[i].Enabled = change != null && change.Blocked == null;
+                from[i].Text = source == null ? "—" : SourceReady ? Describe(name, input, SourceRules) : ValueText(input);
+                current[i].Text = Describe(name, output, currentRules);
+                after[i].Text = "—";
+                if (selected[i].Checked && change != null && change.Blocked == null)
+                {
+                    string status = change.Before == change.After ? "維持目前值" : change.Pending ? "取代草稿" : null;
+                    after[i].Text = (status == null ? "" : status + Environment.NewLine) + DescribeValue(name, change.After, TargetRules);
+                    changed |= change.Before != change.After;
+                }
+                tips.SetToolTip(selected[i], change == null ? null : change.Blocked);
+                tips.SetToolTip(from[i], input == null ? from[i].Text : input.ReadOnlyReason ?? from[i].Text);
+                tips.SetToolTip(current[i], output == null ? current[i].Text : output.ReadOnlyReason ?? current[i].Text);
+                tips.SetToolTip(after[i], after[i].Text);
             }
             apply.Enabled = two && changed;
 
@@ -277,13 +320,19 @@ namespace ThreeRealms
             return variable.Value.HasValue ? variable.Value.Value.ToString(CultureInfo.InvariantCulture) : "不可讀";
         }
 
-        private string WriteBlock(GlobalVariable input, GlobalVariable output)
+        private static string Describe(string name, GlobalVariable entry, Dictionary<string, StoryRule> rules)
         {
-            if (target != null && target.Globals.InsertError != null) return target.Globals.InsertError;
-            if (input == null) return "一代來源缺值，保留目前二代值。";
-            if (!String.IsNullOrEmpty(input.ReadOnlyReason)) return input.ReadOnlyReason;
-            if (!input.Value.HasValue) return "一代來源無可帶入的整數。";
-            return output == null || String.IsNullOrEmpty(output.ReadOnlyReason) ? null : output.ReadOnlyReason;
+            if (entry == null || entry.ReadOnlyReason != null) return ValueText(entry);
+            if (!entry.Changed) return DescribeValue(name, entry.Value, rules);
+            return "已存 " + DescribeValue(name, entry.Original, rules) + Environment.NewLine +
+                "草稿 " + (entry.Value.HasValue ? DescribeValue(name, entry.Value, rules) : "待刪除");
+        }
+
+        private static string DescribeValue(string name, int? value, Dictionary<string, StoryRule> rules)
+        {
+            StoryRule rule;
+            if (rules.TryGetValue(name, out rule)) return rule.Describe(value);
+            return WorldEntry.Format(value) + (value.HasValue ? "  ·  未對照" : "");
         }
 
         internal static HashSet<string> HeldItems(SaveData save, out bool unreadable)
@@ -385,7 +434,7 @@ namespace ThreeRealms
             {
                 source = null;
                 identified = false;
-                sourceProblem = result = null;
+                sourceProblem = result = importResult = null;
                 confirm.Checked = false;
                 foreach (var check in selected) check.Checked = false;
             }
@@ -430,32 +479,40 @@ namespace ThreeRealms
         private void ApplyVariables()
         {
             if (!Two || !SourceReady) return;
-            if (SourceChanged())
-            {
-                ResetSource();
-                sourceProblem = "一代來源已變更或無法核對，請重新選擇。已保留二代草稿。";
-                RefreshView();
-                return;
-            }
-            var changes = new List<KeyValuePair<string, int>>();
+            var changes = new List<ComparisonChange>();
             for (int i = 0; i < Names.Length; i++)
             {
                 if (!selected[i].Checked) continue;
-                var input = source.Game.Globals.Find(Names[i]);
-                var output = target.Globals.Find(Names[i]);
-                string blocked = WriteBlock(input, output);
-                if (blocked != null)
+                var change = previews[i];
+                if (change == null || !change.MatchesPreview(target.Globals, source.Game.Globals))
                 {
-                    result = "這批尚未帶入。" + Names[i] + " · " + blocked;
+                    string reason = change == null ? null : change.Blocked;
+                    result = "這批尚未帶入。" + Names[i] + " · " + (reason ?? "資料與預覽不符，請重新核對。");
                     UpdateSelection();
                     return;
                 }
-                if (input.Value != (output == null ? null : output.Value))
-                    changes.Add(new KeyValuePair<string, int>(Names[i], input.Value.Value));
+                if (change.Before != change.After) changes.Add(change);
             }
-            // All four names are valid constants. Set accepts every signed integer on a writable row.
-            foreach (var change in changes) target.Globals.Set(change.Key, change.Value);
-            if (changes.Count != 0) NotifyChanged("已帶入 " + changes.Count + " 項至二代草稿。");
+            if (changes.Count == 0) return;
+            var batch = new ComparisonBatch(target.Globals, changes);
+            string error = batch.ApplyInheritance(TargetSession, source);
+            if (error != null)
+            {
+                if (batch.SourceConflict)
+                {
+                    ResetSource();
+                    sourceProblem = error;
+                    RefreshView();
+                }
+                else
+                {
+                    result = error;
+                    UpdateSelection();
+                }
+                return;
+            }
+            if (Imported != null) Imported(batch);
+            NotifyChanged("已帶入 " + changes.Count + " 項至二代草稿。", true);
         }
 
         private bool SourceChanged()
@@ -474,9 +531,10 @@ namespace ThreeRealms
             NotifyChanged("崔斯特重逢條件已更新至二代草稿。");
         }
 
-        private void NotifyChanged(string message)
+        private void NotifyChanged(string message, bool imported = false)
         {
-            result = message;
+            result = imported ? null : message;
+            importResult = imported ? message : null;
             UpdateSelection();
             var handler = Changed;
             if (handler != null) handler(this, EventArgs.Empty);
