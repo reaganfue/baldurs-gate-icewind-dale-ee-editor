@@ -113,6 +113,32 @@ namespace ThreeRealms
             Expect(additions.All(key => firstGame.Contains(key) && !secondGame.Contains(key)),
                 "A new story rule is missing from BGEE or leaked into BG2EE.");
 
+            string[] linked = { "KAGAINPAID", "SILKEPAYMENT", "DOPPLEGANGER", "BD_DUNGEONSLUG", "BD_NEERA_ROMANCECHECK" };
+            string[] missingLinks = linked.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingLinks.Length != 0)
+            {
+                Console.Error.WriteLine("Missing related BGEE conditions: " + String.Join(", ", missingLinks));
+                return 1;
+            }
+            ExpectStages(rules, "KAGAINPAID", 0, 1, 15, 30);
+            ExpectStages(rules, "SILKEPAYMENT", 200, 300, 400);
+            ExpectStages(rules, "DOPPLEGANGER", 0, 1);
+            ExpectStages(rules, "BD_DUNGEONSLUG", 0, 1, 2, 3);
+            ExpectStages(rules, "BD_NEERA_ROMANCECHECK", 0, 1, 2);
+            ExpectSource(rules["KAGAINPAID"], "KAGAIN.DLG");
+            ExpectSource(rules["SILKEPAYMENT"], "GARRIC.DLG");
+            ExpectSource(rules["BD_DUNGEONSLUG"], "BDSLUG.DLG");
+            Expect(rules["KAGAINPAID"].Related.Contains("KAGAINCARAVAN"), "Kagain's offered terms must link back to the caravan stage.");
+            Expect(rules["KAGAINPAID"].Describe(1).Contains("戰利品"), "Kagain's loot-sharing offer must remain distinct from a cash quote.");
+            ExpectStages(rules, "SILKEPAY", 0, 1);
+            Expect(rules["SILKEPAY"].Related.Contains("SILKEPAYMENT") &&
+                rules["SILKEPAYMENT"].Related.Contains("SILKEPAY"), "Silke's payment and quote must link to each other.");
+            Expect(rules["BD_NEERA_ROMANCECHECK"].Related.Contains("BD_NEERA_ROMANCEACTIVE"), "Neera's opening check must link back to the SoD romance stage.");
+            Expect(rules["DURLAGSCLEARED"].Related.Contains("SPRITE_IS_DEADDEATHK"), "Durlag's tower clearance lacks the Death Knight's verified death record.");
+            Expect(rules["BD_KORLASZ_SURRENDER"].Related.Contains("SPRITE_IS_DEADBDKORLAS"), "Korlasz's surrender lacks the creature's verified death record.");
+            Expect(linked.All(key => firstGame.Contains(key) && !secondGame.Contains(key)),
+                "A related rule is missing from BGEE or leaked into BG2EE.");
+
             Console.WriteLine("BGEE and SoD story rules passed ({0} rules).", rules.Count);
             return 0;
         }

@@ -38,7 +38,7 @@ internal static class WorldBuildChecks
         string settings = Path.Combine(root,"使用設定.xml");
         var assembly = Assembly.LoadFrom(Path.Combine(root,"Editor.exe"));
         var type = assembly.GetType("ThreeRealms.EditorForm",true);
-        for (int pass = 0; pass < 4; pass++)
+        for (int pass = 0; pass < 5; pass++)
         using (var editor = (Form)Activator.CreateInstance(type,true))
         {
             editor.ShowInTaskbar = false;
@@ -133,7 +133,7 @@ internal static class WorldBuildChecks
                     Need(!save.Enabled && isolated(),"Comparison changed the active slot");
                     VerifyBatch(editor,world,root,slot,isolated);
                 }
-                else
+                else if (pass==3)
                 {
                     world.SelectedIndex=2;
                     Get<TextBox>(editor,"StorySearch").Text="DRIZZTGNOLLS";
@@ -143,6 +143,18 @@ internal static class WorldBuildChecks
                     Get<TextBox>(editor,"NpcSearch").Text="DRIZZT";
                     Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="0" &&
                         !save.Enabled && isolated(),"Imported zero missing after restart");
+                    VerifyRelated(editor,world,root,slot,isolated);
+                }
+                else
+                {
+                    world.SelectedIndex=2;
+                    Get<TextBox>(editor,"StorySearch").Text="DRIZZTGNOLLS";
+                    Need((string)Get<DataGridView>(editor,"StoryList").CurrentRow.Cells[2].Value=="12" &&
+                        !Get<Button>(editor,"StoryRevertBatch").Enabled,"Related choice missing or old undo survived save");
+                    world.SelectedIndex=3;
+                    Get<TextBox>(editor,"NpcSearch").Text="DRIZZT";
+                    Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="1" &&
+                        !save.Enabled && isolated(),"Related death count did not persist");
                 }
             }
             editor.Close();
@@ -150,7 +162,54 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, three backups, four startups, favorite, guided story, NPC count, comparison and selected import");
+        Console.WriteLine("PASS built editor, discovery, index, edit, four backups, five startups, favorite, guided story, NPC count, comparison, selected import and related changes");
+    }
+
+    static void VerifyRelated(Form editor,TabControl tabs,string root,string slot,Func<bool> isolated)
+    {
+        var save=Get<Button>(editor,"Save");
+        var before=File.ReadAllBytes(slot);
+        var wanted=(byte[])before.Clone();
+        int start=BitConverter.ToInt32(before,0x38);
+        int count=BitConverter.ToInt32(before,0x3c);
+        Exception error=null;
+        using(var timer=new System.Windows.Forms.Timer {Interval=75})
+        {
+            timer.Tick+=delegate {
+                timer.Stop();
+                var modal=Application.OpenForms.Cast<Form>().Single(f=>f.Modal);
+                try
+                {
+                    var grid=Get<DataGridView>(modal,"RelatedList");
+                    foreach(var key in new[]{"DRIZZTGNOLLS","SPRITE_IS_DEADDRIZZT"})
+                    {
+                        var row=grid.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==key);
+                        grid.CurrentCell=row.Cells[0];
+                        int value=key=="DRIZZTGNOLLS" ? 12 : 1;
+                        int offset=Enumerable.Range(0,count).Select(n=>start+n*84)
+                            .Single(at=>System.Text.Encoding.ASCII.GetString(before,at,32).TrimEnd('\0')==key);
+                        BitConverter.GetBytes(value).CopyTo(wanted,offset+0x28);
+                        var choice=Get<ComboBox>(modal,"RelatedChoice");
+                        choice.SelectedItem=choice.Items.Cast<object>().Single(c=>c.ToString().StartsWith(value+" "));
+                    }
+                    Get<Button>(modal,"PreviewRelated").PerformClick();
+                    Need(!save.Enabled && grid.RowCount==2,"Premature or incomplete related adjustment");
+                    Get<Button>(modal,"ApplyRelated").PerformClick();
+                    Need(modal.DialogResult==DialogResult.OK,"Built related apply failed");
+                }
+                catch(Exception ex) { error=ex; modal.Close(); }
+            };
+            timer.Start();
+            Get<Button>(editor,"NpcRelated").PerformClick();
+            Need(!timer.Enabled,"Missing related entry point");
+        }
+        if(error!=null) throw error;
+        Need(tabs.SelectedIndex==3 && isolated() && save.Enabled && Get<Button>(editor,"NpcRevertBatch").Enabled &&
+            File.ReadAllBytes(slot).SequenceEqual(before),"Wrong page, undo unavailable or premature save");
+        save.PerformClick();
+        Need(isolated() && !save.Enabled && File.ReadAllBytes(slot).SequenceEqual(wanted) &&
+            Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",SearchOption.AllDirectories)
+                .Any(file=>File.ReadAllBytes(file).SequenceEqual(before)),"Related backup or committed bytes were wrong");
     }
 
     static void VerifyBatch(Form editor,TabControl tabs,string root,string slot,Func<bool> isolated)

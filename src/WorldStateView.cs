@@ -133,6 +133,8 @@ namespace ThreeRealms
             revertBatch.Click += delegate { UndoBatch(); };
             clear.Click += delegate { SetComparison(null); };
             legacy.Changed += delegate { AfterChange(null); };
+            legacy.Imported += delegate(ComparisonBatch batch) { lastBatch=batch; };
+            legacy.UndoBatch += UndoBatch;
             legacy.InspectVariable += ShowRaw;
             pages.SelectedIndexChanged += delegate { if (pages.SelectedTab == legacyPage) RefreshLegacy(); };
             VisibleChanged += delegate { if (Visible) RefreshLegacy(); };
@@ -143,9 +145,18 @@ namespace ThreeRealms
         {
             var before = target;
             if (before == null) return;
-            using (var dialog = new RelatedDialog(Font,rule,rules,before.Game.Globals,comparison == null ? null : comparison.Globals))
+            string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
+            using (var dialog = new RelatedDialog(Font,rule,key=>stories.FindRule(key) ?? npcs.FindRule(key),
+                before.Game.Globals,comparison == null ? null : comparison.Globals,slot))
             {
+                dialog.Commit = batch=>before==target ? batch.ApplyRelated(before) : "目標槽已切換，請重新核對目前進度。";
                 if (dialog.ShowDialog(this) != DialogResult.OK || before != target) return;
+                if (dialog.Applied!=null)
+                {
+                    lastBatch=dialog.Applied;
+                    AfterChange(rule.Key);
+                    return;
+                }
                 string selected = dialog.SelectedName;
                 if (rules.Any(r => String.Equals(r.Key,selected,StringComparison.OrdinalIgnoreCase)))
                 {
@@ -285,6 +296,7 @@ namespace ThreeRealms
         }
         void RefreshLegacy()
         {
+            legacy.TargetSession=target;
             legacy.SetContext(profile == null ? null : profile.Id, target == null ? null : target.Game,
                 target == null ? null : target.Target);
         }
@@ -354,8 +366,10 @@ namespace ThreeRealms
             bring.Enabled = comparison != null && rows.Any(r=>r.Differs);
             if (lastBatch!=null && !lastBatch.CanUndo(target.Game.Globals)) lastBatch=null;
             revertBatch.Enabled = lastBatch!=null;
-            stories.BatchStatus(bring.Enabled,revertBatch.Enabled);
-            npcs.BatchStatus(bring.Enabled,revertBatch.Enabled);
+            revertBatch.AccessibleName=revertBatch.Text=lastBatch==null ? "復原帶入" : lastBatch.UndoText;
+            stories.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
+            npcs.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
+            legacy.BatchStatus(lastBatch!=null && lastBatch.Inherited);
             grid.Columns[4].Visible = comparison != null;
             scan.Enabled = target != null && catalog != null && !scanning;
             stories.SourceStatus(scan.Enabled,scanning,index);
@@ -544,6 +558,7 @@ namespace ThreeRealms
         {
             if (target==null || lastBatch==null || !lastBatch.Undo(target.Game.Globals)) return;
             lastBatch=null;
+            if (pages.SelectedTab == legacyPage) RefreshLegacy();
             AfterChange(null);
         }
         string FocusedVariable()

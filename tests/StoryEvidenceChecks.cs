@@ -19,9 +19,22 @@ namespace ThreeRealms
             byte[] source = Slot.ReadGam(path);
             var game = SaveData.Parse(source);
             var baseline = game.Globals.Entries.ToDictionary(g => g.Name,g => g.Value,StringComparer.OrdinalIgnoreCase);
+            var deaths = StoryCatalog.Npcs(id=="SoD" ? "BGEE" : id,game,null,null)
+                .ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
+            var linked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int links=0;
             int tested = 0, existing = 0;
             foreach (var rule in rules)
             {
+                foreach(var key in rule.Related.Where(k=>k.StartsWith("SPRITE_IS_DEAD",StringComparison.OrdinalIgnoreCase)))
+                {
+                    StoryRule npc;
+                    Need(deaths.TryGetValue(key,out npc) && npc.Related.Contains(rule.Key) &&
+                        npc.Choices.Select(option=>option.Value).SequenceEqual(new[]{0,1}),
+                        "Missing death record or reverse link: "+rule.Key+" / "+key);
+                    linked.Add(key);
+                    links++;
+                }
                 if (baseline.ContainsKey(rule.Key)) existing++;
                 foreach (var option in rule.Choices)
                 {
@@ -41,6 +54,7 @@ namespace ThreeRealms
                 }
             }
             Need(source.SequenceEqual(Slot.ReadGam(path)),"Fixture changed");
+            Console.WriteLine("{0}: {1} two-way links for {2} different death records",id,links,linked.Count);
             Console.WriteLine("{0}: {1} choice round trips, {2} saved rule keys, {3} total globals",
                 id,tested,existing,baseline.Count);
         }

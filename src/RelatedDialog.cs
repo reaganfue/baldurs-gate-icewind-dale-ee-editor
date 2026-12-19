@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -7,65 +8,235 @@ namespace ThreeRealms
 {
     internal sealed class RelatedDialog : Form
     {
-        internal string SelectedName { get; private set; }
-
-        internal RelatedDialog(Font font,StoryRule rule,StoryRule[] rules,GlobalVariables variables,GlobalVariables comparison)
+        // Snapshot every offered choice, including its pre-existing draft, when the window opens.
+        sealed class Item
         {
-            Text = "相關紀錄　｜　" + rule.Title;
-            StartPosition = FormStartPosition.CenterParent;
-            Font = font;
-            MinimizeBox = false;
-            ClientSize = new Size(770,355);
-            MinimumSize = new Size(620,270);
-            Padding = new Padding(12);
-            var body = ReferenceUi.Table();
-            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
-            body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            body.RowStyles.Add(new RowStyle(SizeType.Absolute,43));
-            body.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
-            body.Controls.Add(ReferenceUi.Caption("這些紀錄可供交叉核對。開啟另一個條件不會更改任何數值。"),0,0);
-            var table = BagLayout.Grid("相關紀錄",new[] { "條件", "變數代碼", "原值", "草稿", "對照", "目前說明" },
-                new[] { 24,30,11,11,11,24 });
-            table.Columns[4].Visible = comparison != null;
-            table.Name = "RelatedList";
-            table.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            table.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
-            foreach (string name in StoryCatalog.RelatedKeys(rule).Distinct(StringComparer.OrdinalIgnoreCase))
+            internal readonly WorldEntry Entry;
+            internal readonly StoryRule Rule;
+            internal readonly ComparisonChange[] Options;
+            internal readonly string Title, Before, Reason;
+            internal ComparisonChange Selected;
+            internal Item(WorldEntry entry,StoryRule rule,GlobalVariables variables)
             {
-                var related = rules.FirstOrDefault(r => String.Equals(r.Key,name,StringComparison.OrdinalIgnoreCase));
-                var row = variables.Find(name);
-                var entry = new WorldEntry(name,row,comparison == null ? null : comparison.Find(name),true,null);
-                string description = row != null && row.ReadOnlyReason != null ? row.ReadOnlyReason :
-                    row == null || !row.Value.HasValue ? entry.ValueText : related == null ? "查閱原始變數" : related.Describe(row.Value);
-                if (comparison != null && !entry.Comparable) description = "無法可靠比較。" + description;
-                int i = table.Rows.Add(related == null ? entry.Caption : related.Title,name,entry.OriginalText,entry.ValueText,
-                    entry.ComparisonText,description);
-                if (comparison != null && entry.Differs) table[4,i].Style.BackColor = Color.LightCyan;
-                if (entry.Changed) table[3,i].Style.BackColor = ReferenceUi.Gold;
+                Entry=entry;
+                Rule=rule;
+                Title=rule==null ? entry.Caption : rule.Title +
+                    (entry.Name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase) ? " · 死亡計數" : "");
+                Before=entry.ValueText;
+                Options=rule==null ? new ComparisonChange[0] :
+                    rule.Choices.Select(c=>new ComparisonChange(entry,rule,variables,c.Value)).ToArray();
+                Reason=Options.Length==0 ? "這筆尚無中文選項，可前往原始變數查閱。" : Options[0].Blocked;
             }
-            body.Controls.Add(table,0,1);
-            body.Controls.Add(ReferenceUi.Caption("相關欄位不一定是必要條件。隊伍成員、場景、時間及其他前置事件仍可能影響結果。"),0,2);
-            var buttons = ReferenceUi.Table(2);
+        }
+
+        readonly GlobalVariables variables;
+        readonly List<Item> items=new List<Item>();
+        readonly DataGridView table=BagLayout.Grid("相關紀錄",
+            new[] { "條件","變數代碼","原值","目前草稿","對照","預計調整" },new[] { 24,25,10,12,10,25 });
+        readonly ComboBox choice=BagLayout.Choices("調整選定條件");
+        readonly Label heading=ReferenceUi.Caption(""), status=ReferenceUi.Caption("");
+        readonly TextBox detail=new TextBox { Name="RelatedDetail", Dock=DockStyle.Fill, ReadOnly=true, Multiline=true,
+            ScrollBars=ScrollBars.Vertical, BorderStyle=BorderStyle.None, BackColor=ReferenceUi.Paper };
+        readonly Button open=ReferenceUi.Button("前往選定紀錄","OpenRelated"),
+            preview=ReferenceUi.Button("預覽變更","PreviewRelated",true),
+            back=ReferenceUi.Button("返回調整","BackRelated"),
+            apply=ReferenceUi.Button("套用至草稿","ApplyRelated",true),
+            close=ReferenceUi.Button("關閉","CloseRelated");
+        readonly TableLayoutPanel editor=ReferenceUi.Table(2);
+        bool binding, reviewing;
+        internal string SelectedName { get; private set; }
+        internal ComparisonBatch Applied { get; private set; }
+        internal Func<ComparisonBatch,string> Commit;
+
+        internal RelatedDialog(Font font,StoryRule rule,Func<string,StoryRule> lookup,GlobalVariables variables,
+            GlobalVariables comparison,string slot)
+        {
+            this.variables=variables;
+            Name="RelatedDialog";
+            Text="相關紀錄　｜　"+rule.Title;
+            StartPosition=FormStartPosition.CenterParent;
+            Font=font;
+            MinimizeBox=false;
+            BackColor=Color.White;
+            ForeColor=ReferenceUi.Ink;
+            ClientSize=new Size(948,530);
+            MinimumSize=new Size(760,466);
+            var body=ReferenceUi.Table();
+            body.Padding=new Padding(12);
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            foreach(int height in new[]{34,34,0,39,75,48,37})
+                body.RowStyles.Add(height==0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,height));
+            var title=ReferenceUi.Caption("  "+rule.Title+"　　　目前槽　"+slot);
+            title.AutoEllipsis=true;
+            title.BackColor=ReferenceUi.Plum;
+            title.ForeColor=Color.White;
+            body.Controls.Add(title,0,0);
+            body.Controls.Add(heading,0,1);
+
+            foreach(string key in new[]{rule.Key}.Concat(StoryCatalog.RelatedKeys(rule)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var entry=new WorldEntry(key,variables.Find(key),comparison==null ? null : comparison.Find(key),true,null);
+                items.Add(new Item(entry,key==rule.Key ? rule : lookup(key),variables));
+            }
+            table.Name="RelatedList";
+            table.Columns[4].Visible=comparison!=null;
+            table.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+            table.RowTemplate.MinimumHeight=32;
+            table.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
+            table.CurrentCellChanged+=delegate { if(!binding) ShowItem(); };
+            table.CellDoubleClick+=delegate(object sender,DataGridViewCellEventArgs e) {
+                if (e.RowIndex>=0 && open.Enabled) open.PerformClick();
+            };
+            body.Controls.Add(table,0,2);
+            choice.Name="RelatedChoice";
+            choice.SelectedIndexChanged+=delegate { if(!binding) Choose(); };
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,103));
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            editor.Padding=new Padding(0,4,0,0);
+            editor.Controls.Add(ReferenceUi.Caption("調整選定列"),0,0);
+            editor.Controls.Add(choice,1,0);
+            body.Controls.Add(editor,0,3);
+            body.Controls.Add(detail,0,4);
+            status.Name="RelatedStatus";
+            body.Controls.Add(status,0,5);
+
+            var buttons=ReferenceUi.Table(4);
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,152));
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,120));
-            var open = ReferenceUi.Button("前往選定紀錄","OpenRelated",true);
-            var close = ReferenceUi.Button("關閉","CloseRelated");
-            close.DialogResult = DialogResult.Cancel;
-            CancelButton = close;
-            AcceptButton = open;
-            open.Click += delegate {
-                if (table.CurrentRow == null) return;
-                SelectedName = (string)table.CurrentRow.Cells[1].Value;
-                DialogResult = DialogResult.OK;
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,158));
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,106));
+            close.DialogResult=DialogResult.Cancel;
+            CancelButton=close;
+            open.Click+=delegate {
+                if(Current==null || reviewing || items.Any(i=>i.Selected!=null)) return;
+                SelectedName=Current.Entry.Name;
+                DialogResult=DialogResult.OK;
             };
-            table.CellDoubleClick += delegate(object sender,DataGridViewCellEventArgs e) {
-                if (e.RowIndex >= 0) open.PerformClick();
-            };
+            preview.Click+=delegate { ListItems(true); };
+            back.Click+=delegate { ListItems(false); };
+            apply.Click+=delegate { Apply(); };
             buttons.Controls.Add(open,0,0);
-            buttons.Controls.Add(close,1,0);
-            body.Controls.Add(buttons,0,3);
+            buttons.Controls.Add(back,0,0);
+            buttons.Controls.Add(preview,2,0);
+            buttons.Controls.Add(apply,2,0);
+            buttons.Controls.Add(close,3,0);
+            body.Controls.Add(buttons,0,6);
             Controls.Add(body);
+            ListItems(false);
+        }
+
+        Item Current { get { return table.CurrentRow==null ? null : table.CurrentRow.Tag as Item; } }
+
+        void ListItems(bool review)
+        {
+            var focused=Current;
+            reviewing=review;
+            binding=true;
+            table.SuspendLayout();
+            try
+            {
+                editor.Visible=open.Visible=preview.Visible=!review;
+                back.Visible=apply.Visible=review;
+                ((TableLayoutPanel)editor.Parent).RowStyles[3].Height=review ? 0 : 39;
+                heading.Text=review ? "請核對本次調整。只改目前槽的全域變數，不會移轉角色、物品或日誌。" :
+                    "選取一列，在下方選擇新值。可連續調整多筆，再一起預覽。";
+                table.Rows.Clear();
+                int preferred=0;
+                foreach(var item in items)
+                {
+                    if(review && item.Selected==null) continue;
+                    var entry=item.Entry;
+                    int i=table.Rows.Add(item.Title,entry.Name,entry.OriginalText,item.Before,entry.ComparisonText,"");
+                    var row=table.Rows[i];
+                    row.Tag=item;
+                    SetProposed(row,item);
+                    if(entry.Differs && table.Columns[4].Visible) row.Cells[4].Style.BackColor=Color.LightCyan;
+                    if(entry.Changed) row.Cells[3].Style.BackColor=ReferenceUi.Gold;
+                    if(item==focused) preferred=i;
+                }
+                if(table.RowCount>0) table.CurrentCell=table[0,preferred];
+            }
+            finally { table.ResumeLayout(); binding=false; }
+            ShowItem();
+        }
+
+        static void SetProposed(DataGridViewRow row,Item item)
+        {
+            var cell=row.Cells[5];
+            cell.Value=item.Selected==null ? (item.Reason==null ? "維持原狀" : "僅供查閱") :
+                item.Rule.Describe(item.Selected.After);
+            cell.Style.BackColor=item.Selected==null ? Color.Empty : Color.FromArgb(214,238,227);
+        }
+
+        void ShowItem()
+        {
+            var item=Current;
+            binding=true;
+            try
+            {
+                choice.Items.Clear();
+                choice.Items.Add("維持原狀");
+                choice.Enabled=!reviewing && item!=null && item.Reason==null;
+                if(item!=null && item.Reason==null) choice.Items.AddRange(item.Rule.Choices);
+                choice.SelectedIndex=item==null || item.Selected==null ? 0 : Array.IndexOf(item.Options,item.Selected)+1;
+            }
+            finally { binding=false; }
+            Describe();
+        }
+
+        void Choose()
+        {
+            var item=Current;
+            if(reviewing || item==null || item.Reason!=null || choice.SelectedIndex<0) return;
+            var next=choice.SelectedIndex==0 ? null : item.Options[choice.SelectedIndex-1];
+            item.Selected=next!=null && next.Before!=next.After ? next : null;
+            SetProposed(table.CurrentRow,item);
+            Describe();
+        }
+
+        void Describe()
+        {
+            var item=Current;
+            var changes=items.Where(i=>i.Selected!=null).Select(i=>i.Selected).ToArray();
+            var proposed=changes.ToDictionary(c=>c.Name,c=>c.After.Value,StringComparer.OrdinalIgnoreCase);
+            var warnings=changes.Select(c=>StoryCatalog.Overlap(c.Name,c.After,variables,proposed))
+                .Where(s=>s!=null).Distinct().ToArray();
+            open.Enabled=!reviewing && changes.Length==0 && item!=null && item!=items[0];
+            preview.Enabled=!reviewing && changes.Length!=0;
+            apply.Enabled=reviewing && changes.Length!=0;
+            close.Text=changes.Length==0 ? "關閉" : "取消";
+            status.ForeColor=warnings.Length==0 ? ReferenceUi.Ink : Color.Firebrick;
+            status.Text=changes.Length==0 ? "尚未選擇變更。選取相關項目可前往該筆紀錄。" :
+                "變更 "+changes.Length+" 筆　新增 "+changes.Count(c=>!c.Pending && !c.Before.HasValue)+
+                " 筆　取代 "+changes.Count(c=>c.Pending)+" 筆草稿　"+
+                (reviewing ? "套用後可復原最近一批。" : "選「維持原狀」可取消該列調整。")+
+                (warnings.Length==0 ? "" : "\r\n請核對　"+String.Join("。",warnings));
+            if(item==null) { detail.Clear(); return; }
+            var entry=item.Entry;
+            string before=item.Rule!=null && entry.Local!=null && entry.Local.ReadOnlyReason==null && entry.Value.HasValue ?
+                item.Rule.Describe(entry.Value) : item.Before;
+            detail.Text=item.Title+"　"+before+
+                (item.Selected==null ? "" : " → "+item.Rule.Describe(item.Selected.After))+
+                (item.Selected!=null && item.Selected.Pending ? "　將取代先前草稿" : "")+"\r\n"+
+                (item.Reason==null ? "" : item.Reason+"　")+
+                (table.Columns[4].Visible && !entry.Comparable ? "無法可靠比較。 " : "")+
+                (item.Rule==null ? entry.Detail : item.Rule.Description+"\r\n依據　"+item.Rule.Sources);
+        }
+
+        void Apply()
+        {
+            if(!reviewing || Commit==null) return;
+            var batch=new ComparisonBatch(variables,items.Where(i=>i.Selected!=null).Select(i=>i.Selected));
+            string error=Commit(batch);
+            if(error!=null)
+            {
+                status.ForeColor=Color.Firebrick;
+                status.Text=error;
+                apply.Enabled=false;
+                return;
+            }
+            Applied=batch;
+            DialogResult=DialogResult.OK;
         }
     }
 }

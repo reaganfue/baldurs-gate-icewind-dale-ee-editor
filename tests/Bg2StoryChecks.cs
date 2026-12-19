@@ -73,11 +73,36 @@ namespace ThreeRealms
             AssertRule(rules, "OHH_CABRINA25", "任務進度", "OHHCAB25.DLG", -1, 0, 1, 2, 3);
             AssertRule(rules, "OHN_TELANA_PLOT", "任務進度", "OHNTELAN.DLG", 0, 1, 2, 3, 4, 5);
             AssertRule(rules, "PLAYERLOOKSLIKEDROW", "地區與事件", "UDSILVER.DLG", 0, 1);
+            AssertRule(rules, "KIDNAP", "任務進度", "GARREN.DLG", 0, 1, 2, 3, 4);
+            AssertRule(rules, "HAERDALISGEMQUEST", "任務進度", "HAERDAJ.DLG", 0, 1, 2, 3, 4, 5, 20);
+            AssertRule(rules, "JAHEIRACURSEDDEAD", "同伴與關係", "BALDUR.BCS", 0, 1);
+            AssertRule(rules, "PALADINGIRLDEAD", "任務進度", "AR0415.BCS", 0, 1, 2);
+            AssertRule(rules, "BODHIDEAD", "任務進度", "BCOFFIN.BCS", 0, 1);
+            AssertRule(rules, "UNSEEINGEYE", "任務進度", "GAALSHT.BCS", 0, 1, 2);
+            AssertRule(rules, "DEMOGORGONWARNED", "地區與事件", "GORDEMO.DLG", 0, 1, 2);
+            AssertRule(rules, "PALA", "任務進度", "DANNO1.DLG", 0, 1, 2, 3, 10);
+            AssertRule(rules, "PALACUREFOUND", "任務進度", "MAZZYJ.DLG", 0, 1, 2, 3, 4);
+            AssertRule(rules, "PALACURED", "任務進度", "AR2002.BCS", 0, 1);
+            AssertRule(rules, "CERNDSPAWNAFTERBABYDELIVERED", "同伴與關係", "AR1901.BCS", 0, 1, 2);
+            AssertRule(rules, "MARCUSSPAWN", "任務進度", "AR0313.BCS", 1, 2);
+            AssertRule(rules, "DEMOGORGONCHANGE", "地區與事件", "GORDEMO.DLG", 0, 1);
+            AssertRule(rules, "AERIEVAMPIRE", "同伴與關係", "VAMPAER.BCS", 1, 2, 3, 4, 5, 6);
+            AssertRule(rules, "OHR_BGEEROMANCE", "戀愛與感情", "RASAADJ.DLG", 0, 1, 2, 3);
+            Expect(Get<string[]>(rules["MAZZYNOCURE"], "Related").Contains("PALACUREFOUND") &&
+                Get<string[]>(rules["PALACUREFOUND"], "Related").Contains("MAZZYNOCURE"),
+                "Mazzy's refusal and cure branches must link in both directions.");
+            foreach (var pair in new[] { new[] { "KIDNAP", "SPRITE_IS_DEADFIRKRA02" },
+                new[] { "DEMOGORGONISDEAD", "SPRITE_IS_DEADDEMOGOR2" },
+                new[] { "PALADINGIRLDEAD", "SPRITE_IS_DEADPLGIRL01" },
+                new[] { "EDWINJOB", "SPRITE_IS_DEADRAYIC" },
+                new[] { "NALIAKEEPPLOT", "SPRITE_IS_DEADTORGAL" } })
+                Expect(Get<string[]>(rules[pair[0]], "Related").Contains(pair[1]), "Missing decision-related death record: " + pair[0]);
             Expect(Get<string[]>(rules["KEEPPLOT"], "Related").Contains("KPREVOLT"),
                 "The castle events must expose unrest separately from stage.");
             Expect(Get<string[]>(rules["DROWCITYHOSTILE"], "Related").Contains("PLAYERLOOKSLIKEDROW"),
                 "The drow city's hostility must expose disguise as a separate condition.");
-            foreach (string key in new[] { "JANLISSAPLOT", "KEEPPLOT", "PALADINORDER", "TANNERPLOT2", "OHH_CABRINA25" })
+            foreach (string key in new[] { "JANLISSAPLOT", "KEEPPLOT", "PALADINORDER", "TANNERPLOT2", "OHH_CABRINA25",
+                "KIDNAP", "HAERDALISGEMQUEST", "PALADINGIRLDEAD", "UDDROWPLOT" })
                 Expect(StoryCatalog.Story("BG2EE").Any(rule => rule.Key == key) &&
                     !StoryCatalog.Story("BGEE").Any(rule => rule.Key == key),
                     "Expanded story rule must appear only in the BG2 catalog: " + key);
@@ -95,20 +120,16 @@ namespace ThreeRealms
             foreach (StoryRule rule in Bg2Story.Rules)
             {
                 string[] sources = references.Sources(rule.Key);
-                foreach (string name in rule.Sources.Split('、'))
+                string[] cited = rule.Sources.Split('、');
+                foreach (string name in cited)
                     Expect(sources.Contains(name, StringComparer.OrdinalIgnoreCase), "Missing direct BG2EE reference: " + rule.Key + " " + name);
                 foreach (string key in rule.Related)
                 {
                     // Dead("name") is indexed as a derived death record, outside the direct GLOBAL name list.
                     if (key.StartsWith("SPRITE_IS_DEAD", StringComparison.Ordinal))
-                    {
-                        string script = rule.Key == "MAZZYWONFIGHT" ? "MAZZY.BCS" :
-                            rule.Key == "GORFWONFIGHT" ? "GORF.BCS" : null;
-                        Expect(script != null && references.Details(key).Any(reference =>
-                            reference.Source.Equals(script, StringComparison.OrdinalIgnoreCase) &&
-                            reference.Kind == "判斷" && reference.Expression.Contains("死亡紀錄")),
-                            "Missing BG2EE opponent death check: " + rule.Key + " " + key);
-                    }
+                        Expect(references.Details(key).Any(reference =>
+                            cited.Contains(reference.Source, StringComparer.OrdinalIgnoreCase) && IsDeathCheck(reference)),
+                            "Missing BG2EE death check in a cited resource: " + rule.Key + " " + key);
                     else Expect(names.Contains(key), "Missing related BG2EE condition: " + rule.Key + " " + key);
                 }
                 var numeric = references.Details(rule.Key).Where(reference =>
@@ -119,7 +140,28 @@ namespace ThreeRealms
                     Expect(numeric.Any(reference => reference.Value == choice.Value),
                         "Missing exact BG2EE choice operand: " + rule.Key + " " + choice.Value);
             }
+            AssertDeathCheck(references, "MAZZYWONFIGHT", "SPRITE_IS_DEADGORF", "MAZZY.BCS");
+            AssertDeathCheck(references, "GORFWONFIGHT", "SPRITE_IS_DEADMAZZY", "GORF.BCS");
+            AssertDeathCheck(references, "KIDNAP", "SPRITE_IS_DEADGARKID01", "ANOMEN.BCS");
+            AssertDeathCheck(references, "KIDNAP", "SPRITE_IS_DEADGARKID02", "ANOMEN.BCS");
+            AssertDeathCheck(references, "PALADINGIRLDEAD", "SPRITE_IS_DEADPLGIRL01", "AR0415.BCS");
+            AssertDeathCheck(references, "DEMOGORGONISDEAD", "SPRITE_IS_DEADDEMOGOR2", "AR3020.BCS");
+            AssertDeathCheck(references, "NALIAKEEPPLOT", "SPRITE_IS_DEADTORGAL", "NALIAJ.DLG");
+            AssertDeathCheck(references, "UNSEEINGEYE", "SPRITE_IS_DEADUNSEEINGEYE", "GAALSHT.BCS");
             Console.WriteLine("BG2 story references and exact nonzero choice operands verified for {0} rules.", Bg2Story.Rules.Length);
+        }
+
+        private static bool IsDeathCheck(WorldReference reference)
+        {
+            return reference.Kind == "判斷" && reference.Expression.Contains("死亡紀錄");
+        }
+
+        private static void AssertDeathCheck(WorldReferences references, string key, string death, string source)
+        {
+            StoryRule rule = Bg2Story.Rules.Single(item => item.Key == key);
+            Expect(rule.Related.Contains(death) && references.Details(death).Any(reference =>
+                reference.Source.Equals(source, StringComparison.OrdinalIgnoreCase) && IsDeathCheck(reference)),
+                "Missing exact BG2EE death check: " + key + " " + death + " " + source);
         }
 
         private static IEnumerable<object> Choices(object rule)

@@ -178,12 +178,65 @@ internal static class InheritanceChecks
                 Need(Read(badTarget, "BG1DrizztItem") == 0, "Setting zero keeps the record and differs from an absent value.");
                 Context(view, "IWDEE", badTarget, null);
                 Need(!setDrizzt.Visible && !apply.Visible, "A different game cannot use either write action.");
+                CheckTransferPreview(view, source, temp);
                 CheckDrizztDetails(view, temp);
             }
             Console.WriteLine("Inheritance checks passed.");
             if (args.Length == 2) CheckCloudSlots(type, args[0], args[1]);
         }
         finally { Directory.Delete(temp, true); }
+    }
+
+    static void CheckTransferPreview(UserControl view, string source, string root)
+    {
+        string targetPath = Path.Combine(root, "preview-target", "BALDUR.GAM");
+        Directory.CreateDirectory(Path.GetDirectoryName(targetPath));
+        byte[] originalTarget = Fixture(new string[0], 0, "NEERA_ROMANCE", 3, "DORN_ROMANCE_2", 0, "BD_HAVE_SOD", 0);
+        File.WriteAllBytes(targetPath, originalTarget);
+        var session = new SaveSession(targetPath);
+        var target = session.Game;
+        var inherit = (InheritanceView)view;
+        inherit.TargetSession = session;
+        target.Globals.Remove("NEERA_ROMANCE");
+        Context(view, "BG2EE", target, targetPath);
+        Source(view, source);
+        Control<CheckBox>(view, "ConfirmInheritanceSource").Checked = true;
+        Control<CheckBox>(view, "InheritNEERA_ROMANCE").Checked = true;
+        Control<CheckBox>(view, "InheritDORN_ROMANCE_2").Checked = true;
+        Control<CheckBox>(view, "InheritBD_HAVE_SOD").Checked = true;
+
+        var apply = Control<Button>(view, "ApplyInheritance");
+        target.Globals.Set("DORN_ROMANCE_2", 2);
+        apply.PerformClick();
+        Need(Read(target, "NEERA_ROMANCE") == null && Read(target, "DORN_ROMANCE_2") == 2 &&
+            Read(target, "BD_HAVE_SOD") == 0,
+            "Changing a checked target after preview (even an equal value) stops the entire batch.");
+
+        string sourceDorn = Control<Label>(view, "SourceDORN_ROMANCE_2").Text;
+        Need(sourceDorn.Contains("0") && sourceDorn.Contains("未對照"),
+            "A first-game value with no independently confirmed interpretation must be shown without borrowing the second game's meaning.");
+        string oldNeera = Control<Label>(view, "CurrentNEERA_ROMANCE").Text;
+        string newNeera = Control<Label>(view, "PreviewNEERA_ROMANCE").Text;
+        Need(oldNeera.Contains("符合一代戀愛延續判斷") && oldNeera.Contains("草稿 待刪除") &&
+            newNeera.Contains("-2") && newNeera.Contains("未對照") && newNeera.Contains("取代草稿"),
+            "The preview must show the meaning of the saved value, the prior deletion draft, and the raw unknown replacement.");
+        Need(Control<Label>(view, "SourceBD_HAVE_SOD").Text.Contains("有龍矛來源標記") &&
+            Control<Label>(view, "PreviewBD_HAVE_SOD").Text.Contains("符合龍矛物品條件"),
+            "A recorded value must use each game's own interpretation in the source and proposed columns.");
+
+        using (File.Open(targetPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            apply.PerformClick();
+        Need(Read(target, "NEERA_ROMANCE") == null && Read(target, "DORN_ROMANCE_2") == 2 &&
+            Read(target, "BD_HAVE_SOD") == 0 && apply.Enabled &&
+            Control<Label>(view, "InheritanceStatus").Text.Contains("目前槽"),
+            "An occupied target stops the whole batch and leaves the current source selected.");
+
+        using (File.Open(source, FileMode.Open, FileAccess.Read, FileShare.None))
+            apply.PerformClick();
+        Need(Read(target, "NEERA_ROMANCE") == null && Read(target, "DORN_ROMANCE_2") == 2 &&
+            Read(target, "BD_HAVE_SOD") == 0 && !apply.Enabled && File.ReadAllBytes(targetPath).SequenceEqual(originalTarget),
+            "An occupied source stops all selected rows and preserves the current draft.");
+        inherit.TargetSession = null;
     }
 
     static void CheckDrizztDetails(UserControl view, string root)
@@ -322,6 +375,7 @@ internal static class InheritanceChecks
         {
             form.Controls.Add(view);
             form.Show();
+            ((InheritanceView)view).TargetSession = target;
             Context(view, "BG2EE", target.Game, targetPath);
             Source(view, sourcePath);
             var useNeera = Control<CheckBox>(view, "InheritNEERA_ROMANCE");
