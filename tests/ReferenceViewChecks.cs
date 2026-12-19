@@ -508,6 +508,217 @@ namespace ThreeRealms
                 Console.WriteLine("PASS known pair, case folding, unknown, comparison invalidation and precise undo");
             }
         }
+        static void CheckDialogueRoutes(string root,string[] args)
+        {
+            Catalog(root);
+            // Missing speaker text and an invalid UTF-8 reply must not block navigation or searching.
+            using(var w=new BinaryWriter(File.Create(Path.Combine(root,"lang","zh_TW","dialog.tlk"))))
+            {
+                w.Write(Encoding.ASCII.GetBytes("TLK V1  "));
+                w.Write((ushort)0); w.Write(717); w.Write(18+717*26);
+                w.Write(new byte[716*26]);
+                w.Write((ushort)1); w.Write(new byte[20]); w.Write(1); w.Write((byte)0xff);
+            }
+            var catalog=ResourceCatalog.Open(root,"zh_TW");
+            string[] text={
+                "GlobalsGT(\"DrizztGnolls\",\"HelpDrizzt\")",
+                "Global(\"DRIZZTFIGHT\",\"GLOBAL\",1)",
+                "Global(\"HELPEDDRIZZT\",\"GLOBAL\",3)",
+                "SetGlobal(\"MOD_OUT\",\"GLOBAL\",8)",
+                "SetGlobal(\"OTHER_OUT\",\"GLOBAL\",9)"
+            };
+            using(var w=new BinaryWriter(File.Create(Path.Combine(root,"override","BRANCH.DLG"))))
+            {
+                w.Write(Encoding.ASCII.GetBytes("DLG V1.0"));
+                foreach(int value in new[]{1,52,2,68,132,1,140,2,156,2,0, 715,0,2,0}) w.Write(value);
+                foreach(int value in new[]{7,716,0,0,0}) w.Write(value);
+                w.Write(Encoding.ASCII.GetBytes("DRIZZT\0\0"));
+                w.Write(6);
+                foreach(int value in new[]{14,717,0,1,1,0,0,0}) w.Write(value);
+                int offset=172;
+                foreach(var s in text) { w.Write(offset); w.Write(s.Length); offset+=s.Length; }
+                foreach(var s in text) w.Write(Encoding.ASCII.GetBytes(s));
+            }
+            var data=SaveData.Parse(Slot.ReadGam(args[0]));
+            data.Globals.Set(Counter,11);
+            data.Globals.Set("HELPDRIZZT",0);
+            data.Globals.Set("DRIZZTFIGHT",0);
+            var baseline=data.Bytes;
+            var path=SlotPath(root,"000000011-對話",baseline);
+            var session=new SaveSession(path);
+            session.Game.Globals.Set(Counter,12);
+            var before=session.Game.Bytes;
+            data.Globals.Set(Counter,13);
+            data.Globals.Set("DRIZZTFIGHT",1);
+            var other=data.Bytes;
+            string compared=SlotPath(root,"000000012-對照",other);
+            using(var host=new Form {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,
+                Location=new Point(-5000,-5000),ClientSize=new Size(920,420),Font=new Font("Microsoft JhengHei UI",10)})
+            {
+                var world=new WorldStateView(new Preferences()){Dock=DockStyle.Fill};
+                host.Controls.Add(world);
+                host.Show();
+                world.SetContext(GameProfile.All[0],session,catalog);
+                world.SetComparison(compared);
+                var tabs=Find<TabControl>(host,"WorldPages");
+                Action<Action<Form>> route=check=>{
+                    tabs.SelectedIndex=2;
+                    Find<TextBox>(host,"StorySearch").Text=Counter;
+                    Inspect(host,"StorySources","ReferenceDialog",dialog=>{
+                        var filter=Find<ComboBox>(dialog,"ReferenceResult");
+                        Need(filter.Items.Contains("可查對話分支"),"No dialogue route filter");
+                        filter.SelectedItem="可查對話分支";
+                        Need(Grid(dialog,"ReferenceList").RowCount==1 && Button(dialog,"ShowDialogue").Enabled,
+                            "Unlinked text tables joined as dialogue branches");
+                        Inspect(dialog,"ShowDialogue","DialogueDialog",check);
+                    });
+                };
+                route(dialog=>{
+                    var grid=Grid(dialog,"DialogueRows");
+                    var picker=Find<ComboBox>(dialog,"DialoguePicker");
+                    Need(picker.Items.Count==2 && grid.ReadOnly && grid.RowCount==3 && grid.Columns[5].Visible &&
+                        (string)grid[4,1].Value=="不符合" && (string)grid[5,1].Value=="符合" &&
+                        (string)grid[1,2].Value=="MOD_OUT","Mixed sibling or comparison conditions");
+                    Need(Find<TextBox>(dialog,"DialogueActor").Text.Contains("715") &&
+                        Find<TextBox>(dialog,"DialogueReply").Text.Contains("716") &&
+                        Find<TextBox>(dialog,"DialogueReply").Text.Contains("找不到文字") &&
+                        Find<Label>(dialog,"DialogueTarget").Text.Contains("DRIZZT"),"Lost missing text or next state");
+                    Button(dialog,"NextDialogue").PerformClick();
+                    Need(picker.SelectedIndex==1 && (string)grid[1,1].Value=="HELPEDDRIZZT" &&
+                        (string)grid[1,2].Value=="OTHER_OUT" && Find<TextBox>(dialog,"DialogueReply").Text.Contains("無答覆") &&
+                        Find<Label>(dialog,"DialogueTarget").Text.Contains("結束"),"Flags or branch switch retained a previous answer");
+                    var search=Find<TextBox>(dialog,"DialogueSearch");
+                    search.Text="absent_route_zzz";
+                    Need(picker.Items.Count==0 && grid.RowCount==0 && !Button(dialog,"EditDialogue").Enabled &&
+                        Find<TextBox>(dialog,"DialogueDetail").Text=="" &&
+                        !Button(dialog,"OpenDialogueVariable").Enabled && Find<TextBox>(dialog,"DialogueActor").Text=="",
+                        "No-match filter left an old target");
+                    search.Text="MOD_OUT";
+                    Need(picker.Items.Count==1 && (string)grid[1,2].Value=="MOD_OUT","Wrong action search");
+                    Picture(dialog,args,"BranchMissing");
+                    search.Clear();
+                    grid.CurrentCell=grid[0,0];
+                    var detail=Find<TextBox>(dialog,"DialogueDetail");
+                    Need(detail.ReadOnly && detail.Text.Contains("DRIZZTGNOLLS") && detail.Text.Contains("HELPDRIZZT") &&
+                        detail.Text.Contains("已存 11") && detail.Text.Contains("草稿 12") && detail.Text.Contains("對照 13"),
+                        "Equal verdicts hid different values on the two sides of a pair");
+                    grid.CurrentCell=grid[0,1];
+                    Need(detail.Text.Contains("DRIZZTFIGHT") && detail.Text.Contains("草稿 0") &&
+                        detail.Text.Contains("對照 1") && !detail.Text.Contains("HELPDRIZZT"),
+                        "Dialogue detail retained the previous variable");
+                    grid.CurrentCell=grid[0,0];
+                    Button(dialog,"OpenDialogueRight").PerformClick();
+                });
+                Need(Find<TextBox>(host,"StoryKey").Text=="HELPDRIZZT" && before.SequenceEqual(session.Game.Bytes),
+                    "Dialogue navigation lost the right operand or edited a value");
+                Action<Action<Form>> change=check=>route(dialog=>Inspect(dialog,"EditDialogue","RelatedDialog",plan=>{
+                    var rows=Grid(plan,"RelatedList");
+                    Need(rows.RowCount==3 && rows.Columns[4].Visible,"Edit included a write or unrelated response");
+                    rows.CurrentCell=rows.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value=="DRIZZTFIGHT").Cells[0];
+                    var choice=Find<ComboBox>(plan,"RelatedChoice");
+                    choice.SelectedItem=choice.Items.OfType<StoryChoice>().Single(c=>c.Value==1);
+                    Button(plan,"PreviewRelated").PerformClick();
+                    Need(rows.RowCount==1 && Find<Label>(plan,"SectionForecast").Text.Contains("符合 2"),
+                        "Forecast missing actor or response condition");
+                    check(plan);
+                }));
+                change(plan=>Button(plan,"CloseRelated").PerformClick());
+                Need(before.SequenceEqual(session.Game.Bytes),"Cancel changed the dialogue");
+                change(plan=>Button(plan,"ApplyRelated").PerformClick());
+                Need(session.Game.Globals.Find("DRIZZTFIGHT").Value==1 && session.Game.Globals.Find("MOD_OUT")==null &&
+                    session.Game.Globals.Find("OTHER_OUT")==null && session.Game.Globals.Find(Counter).Value==12,
+                    "Reply action executed or wrong condition changed");
+                tabs.SelectedIndex=3;
+                Button(host,"NpcRevertBatch").PerformClick();
+                Need(before.SequenceEqual(session.Game.Bytes),"Branch undo lost an earlier draft");
+                change(plan=>{
+                    world.SetComparison(null);
+                    Need(plan.DialogResult==DialogResult.Cancel,"Branch did not cancel on comparison switch");
+                    Button(plan,"ApplyRelated").PerformClick();
+                });
+                Need(before.SequenceEqual(session.Game.Bytes) && baseline.SequenceEqual(File.ReadAllBytes(path)) &&
+                    other.SequenceEqual(File.ReadAllBytes(compared)),"Invalidated branch changed one of the slots");
+            }
+        }
+        static void CheckDrizztReplies(string root,string[] args)
+        {
+            var catalog=ResourceCatalog.Open(args[4],"zh_CN");
+            var data=SaveData.Parse(Slot.ReadGam(args[0]));
+            data.Globals.Set(Counter,12);
+            data.Globals.Set("HELPDRIZZT",1);
+            var path=SlotPath(root,"000000004-戰後",data.Bytes);
+            var session=new SaveSession(path);
+            using(var host=new Form {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,
+                Location=new Point(-5000,-5000),ClientSize=new Size(920,420),Font=new Font("Microsoft JhengHei UI",10)})
+            {
+                var world=new WorldStateView(new Preferences()){Dock=DockStyle.Fill};
+                host.Controls.Add(world);
+                host.Show();
+                world.SetContext(GameProfile.All[0],session,catalog);
+                Find<TabControl>(host,"WorldPages").SelectedIndex=2;
+                Find<TextBox>(host,"StorySearch").Text=Counter;
+                Inspect(host,"StorySources","ReferenceDialog",dialog=>{
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="DRIZZT.DLG";
+                    Find<ComboBox>(dialog,"ReferenceKind").SelectedItem="增減";
+                    Find<ComboBox>(dialog,"ReferenceResult").SelectedItem="可查對話分支";
+                    Inspect(dialog,"ShowDialogue","DialogueDialog",view=>{
+                        var picker=Find<ComboBox>(view,"DialoguePicker");
+                        var reply=Find<TextBox>(view,"DialogueReply");
+                        var grid=Grid(view,"DialogueRows");
+                        Need(picker.Items.Count==4 && reply.Text.Contains("無答覆") &&
+                            !Button(view,"PreviousDialogue").Enabled,"Expected the automatic transition first");
+                        for(int i=1;i<=3;i++)
+                        {
+                            string answer=catalog.GetText(2458+i);
+                            Button(view,"NextDialogue").PerformClick();
+                            Need(!String.IsNullOrWhiteSpace(answer) && reply.Text.Contains(answer) &&
+                                Find<TextBox>(view,"DialogueActor").Text.Contains(catalog.GetText(2450)) &&
+                                grid.RowCount==3 && (string)grid[3,0].Value=="符合" && (string)grid[3,1].Value=="符合" &&
+                                !grid.Columns[5].Visible && (string)grid[4,2].Value=="12","Wrong reply or state for "+i);
+                            if(i==1) Picture(view,args,"DrizztReply");
+                        }
+                        Need(!Button(view,"NextDialogue").Enabled,"Unexpected response after 11");
+                        var query=Find<TextBox>(view,"DialogueSearch");
+                        query.Text=catalog.GetText(2460);
+                        Need(picker.Items.Count==1 && picker.Text.Contains("回應 10"),"Reply text search failed");
+                        view.Size=view.MinimumSize;
+                        Picture(view,args,"DrizztReplySmall");
+                        query.Text="2450";
+                        Need(picker.Items.Count==3,"State text reference search failed");
+                        query.Clear();
+                        Need(picker.Items.Count==4,"Clearing reply search failed");
+                        var english=ResourceCatalog.Open(args[4],"en_US");
+                        Inspect(view,"EditDialogue","RelatedDialog",plan=>{
+                            var values=Find<ComboBox>(plan,"RelatedChoice");
+                            values.SelectedItem=values.Items.OfType<StoryChoice>().Single(c=>c.Value==0);
+                            Button(plan,"PreviewRelated").PerformClick();
+                            Need(Button(plan,"ApplyRelated").Enabled,"Expected a pending branch change");
+                            world.SetContext(GameProfile.All[0],session,english);
+                            Need(plan.DialogResult==DialogResult.Cancel && view.DialogResult==DialogResult.Cancel &&
+                                dialog.DialogResult==DialogResult.Cancel,"Language change retained an old dialogue preview");
+                            Button(plan,"ApplyRelated").PerformClick();
+                        });
+                    });
+                });
+                Find<TabControl>(host,"WorldPages").SelectedIndex=2;
+                Find<TextBox>(host,"StorySearch").Text=Counter;
+                Inspect(host,"StorySources","ReferenceDialog",source=>{
+                    Find<TextBox>(source,"ReferenceSearch").Text="DRIZZT.DLG";
+                    Find<ComboBox>(source,"ReferenceKind").SelectedItem="增減";
+                    Inspect(source,"ShowDialogue","DialogueDialog",view=>{
+                        Find<TextBox>(view,"DialogueSearch").Text="2459";
+                        var words=Find<TextBox>(view,"DialogueReply").Text;
+                        var english=new DialogTable(Path.Combine(args[4],"lang","en_US","dialog.tlk"));
+                        Need(words.Contains(english.GetText(2459)) && !words.Contains(catalog.GetText(2459)),
+                            "Previous language survived reopening the same slot");
+                        Picture(view,args,"DrizztEnglish");
+                    });
+                });
+                Need(session.Game.Bytes.SequenceEqual(data.Bytes) && data.Bytes.SequenceEqual(File.ReadAllBytes(path)),
+                    "Dialogue inspection changed a value");
+            }
+        }
+
         static void CheckReunion(string root,string[] args)
         {
             const string key="BG1DRIZZTITEM";
@@ -562,6 +773,16 @@ namespace ThreeRealms
                         (string)r.Cells[5].Value=="不符合") && changed.Any(r=>(string)r.Cells[3].Value=="1" &&
                         (string)r.Cells[4].Value=="不符合" && (string)r.Cells[5].Value=="符合"),
                         "Wrong reunion checks at 0 and 1");
+                    list.CurrentCell=changed.Single(r=>(string)r.Cells[3].Value=="0").Cells[0];
+                    Inspect(dialog,"ShowDialogue","DialogueDialog",view=>{
+                        var grid=Grid(view,"DialogueRows");
+                        Need(Find<TextBox>(view,"DialogueActor").Text.Contains("53422") &&
+                            Find<ComboBox>(view,"DialoguePicker").Text.Contains("回應 92") &&
+                            Find<TextBox>(view,"DialogueReply").Text.Contains("無答覆") &&
+                            (string)grid[3,0].Value=="符合" && (string)grid[4,0].Value=="不符合",
+                            "Wrong BG2 reunion branch in the current draft");
+                        Picture(view,args,"ReunionBranch");
+                    });
                     Picture(dialog,args,"ReunionImpact");
                     dialog.Size=dialog.MinimumSize;
                     Find<TextBox>(dialog,"SourceSearch").Text="WORKINGFORBODHI";
@@ -573,6 +794,28 @@ namespace ThreeRealms
                 Need(tabs.SelectedIndex==2 && Find<TextBox>(host,"StoryKey").Text=="WORKINGFORBODHI" &&
                     session.Game.Bytes.SequenceEqual(before) && File.ReadAllBytes(path).SequenceEqual(saved.Bytes),
                     "Wrong reunion target or modification during inspection");
+                Find<TextBox>(host,"StorySearch").Text="DRIZZTFIGHTBODHI";
+                Inspect(host,"StorySources","ReferenceDialog",dialog=>{
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="C6DRIZZ1.DLG";
+                    Find<ComboBox>(dialog,"ReferenceKind").SelectedItem="寫入";
+                    var list=Grid(dialog,"ReferenceList");
+                    list.CurrentCell=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[3].Value=="1").Cells[0];
+                    Inspect(dialog,"ShowDialogue","DialogueDialog",view=>{
+                        Find<TextBox>(view,"DialogueSearch").Text="53420";
+                        var picker=Find<ComboBox>(view,"DialoguePicker");
+                        Need(picker.Items.Count==5,"Lost party branches for the Bodhi action");
+                        picker.SelectedIndex=1;
+                        var target=Find<Label>(view,"DialogueTarget").Text;
+                        var grid=Grid(view,"DialogueRows");
+                        Need(target.Contains("JANJ") && target.Contains("回應判斷 未辨認") && grid.RowCount==1 &&
+                            (string)grid[1,0].Value=="DRIZZTFIGHTBODHI" && !Button(view,"EditDialogue").Enabled,
+                            "Unrecognised companion trigger appeared absent or became editable");
+                        Picture(view,args,"BodhiBranch");
+                        Button(view,"OpenDialogueVariable").PerformClick();
+                    });
+                });
+                Need(Find<TextBox>(host,"StoryKey").Text=="DRIZZTFIGHTBODHI" && session.Game.Bytes.SequenceEqual(before),
+                    "Following an action executed it or changed targets");
                 tabs.SelectedIndex=0;
                 Find<TextBox>(host,"GlobalSearch").Text="心智試煉";
                 var raw=Grid(host,"GlobalList");
@@ -744,12 +987,19 @@ namespace ThreeRealms
                     {
                         Run(root,args);
                         Console.WriteLine("PASS reference judgments and same-source navigation");
+                        CheckDialogueRoutes(Path.Combine(root,"RouteCheck"),args);
+                        Console.WriteLine("PASS dialogue branch filters, mixed conditions, missing text, navigation, cancel, undo and invalidation");
                         CheckPairs(Path.Combine(root,"PairCheck"),args);
                         Console.WriteLine("PASS paired conditions, unknown operands, direction, navigation and changes");
                         if(args.Length>=4)
                         {
                             CheckReunion(root,args);
                             Console.WriteLine("PASS BG2EE 0 to 1 opening, reunion dialogue and faction navigation");
+                        }
+                        if(args.Length>=5)
+                        {
+                            CheckDrizztReplies(root,args);
+                            Console.WriteLine("PASS BGEE dialogue text, four routes, response search and zh_CN to en_US preview invalidation");
                         }
                     }
                     catch(Exception ex) { failure=ex; }

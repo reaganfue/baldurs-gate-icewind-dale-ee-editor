@@ -65,14 +65,21 @@ namespace ThreeRealms
 
         private static byte[] DialogueTables(params string[][] tables)
         {
-            int tableOffset = 52, textOffset = tableOffset + tables.Sum(table => table.Length) * 8;
+            return DialogueTables(new int[0][], new int[0][], tables);
+        }
+
+        private static byte[] DialogueTables(int[][] states, int[][] transitions, params string[][] tables)
+        {
+            int transitionOffset = 52 + states.Length * 16;
+            int tableOffset = transitionOffset + transitions.Length * 32;
+            int textOffset = tableOffset + tables.Sum(table => table.Length) * 8;
             var offsets = new System.Collections.Generic.Dictionary<string, int>();
             using (var text = new MemoryStream())
             using (var data = new MemoryStream())
             using (var writer = new BinaryWriter(data))
             {
                 writer.Write(Encoding.ASCII.GetBytes("DLG V1.0"));
-                foreach (uint stateField in new uint[] { 0, 52, 0, 52 }) writer.Write(stateField);
+                foreach (int field in new[] { states.Length, 52, transitions.Length, transitionOffset }) writer.Write(field);
                 foreach (var table in tables)
                 {
                     writer.Write(tableOffset);
@@ -80,6 +87,8 @@ namespace ThreeRealms
                     tableOffset += table.Length * 8;
                 }
                 writer.Write(0);
+                foreach (int field in states.SelectMany(state => state)) writer.Write(field);
+                foreach (int field in transitions.SelectMany(transition => transition)) writer.Write(field);
                 foreach (string row in tables.SelectMany(table => table))
                 {
                     byte[] bytes = Encoding.ASCII.GetBytes(row);
@@ -186,6 +195,7 @@ namespace ThreeRealms
                 CheckPair(installed, "OHB_VILLAIN", "OHBVIC01.BCS", "ohb_villain ≤ ohb_hero",
                     "ohb_villain", "ohb_hero", 5, 2, false);
                 CheckInstalledSections(installed);
+                CheckBg2DialogueRoutes(installed);
                 return;
             }
             if (args.Length == 2 && args[0] == "--installed-bg1")
@@ -207,6 +217,7 @@ namespace ThreeRealms
                     "GNOLLDR rule 1 does not contain a recognized GLOBAL condition.");
                 Expect(installed.Sections(CheckDetail(installed, "DrizztGnolls", "DRIZZT.DLG", "判斷", 12, "= 12")).Length > 0,
                     "Missing BGEE dialogue sections.");
+                CheckBg1DialogueRoutes(installed);
                 return;
             }
 
@@ -276,6 +287,7 @@ namespace ThreeRealms
             File.WriteAllBytes(Path.Combine(loose, "Sections.DLG"), DialogueTables(
                 new[] { "", shared }, new[] { shared, "Global(\"shared\",\"GLOBAL\",0)\nGlobal(\"Sibling\",\"GLOBAL\",2)" },
                 new[] { "Global(\"ActionGlobal\",\"GLOBAL\",0)", shared }));
+            WriteDialogueRouteSamples(loose);
             string trigger = Trigger("GLOBALAnchor");
             string first = trigger + Trigger("Npc", 0x4051) + Trigger("GLOBALTimer", 0x4040);
             string last = trigger + Trigger("BCSLeft", 0x4099, second: "BCSRight");
@@ -369,6 +381,7 @@ namespace ThreeRealms
             CheckPairs(index);
             CheckSections(index);
             CheckSectionActions(index);
+            CheckDialogueRoutes(index);
 
             Expect(index.KeysForSource("cOnDiTiOnS.dLg").SequenceEqual(new[] {
                 "BadOperand", "Eq", "Greater", "Less", "MissingOperand", "NotEq", "NotGreater", "Symbolic"
@@ -512,6 +525,139 @@ namespace ThreeRealms
             Expect(index.Sections(dlg).All(section => section.Actions.Length == 0) &&
                 index.WritingSections(index.Details("Shared").Single(detail => detail.Kind == "寫入")).Length == 0,
                 "Dialogue condition and action tables do not identify script responses.");
+        }
+
+        private static int[] Transition(int flags, int reply, int trigger, int action, int state)
+        {
+            return new[] { flags, reply, 99, trigger, action, 0x5458454e, 0x00004744, state }; // NEXTDG
+        }
+
+        private static void WriteDialogueRouteSamples(string loose)
+        {
+            string shared = "Global(\"RouteGate\",\"GLOBAL\",1)\nSetGlobal(\"RouteStep\",\"GLOBAL\",3)\n" +
+                "ActionOverride(Myself,IncrementGlobal(\"RouteCount\",\"GLOBAL\",2))\n" +
+                "IncrementGlobal(\"RouteCount\",\"GLOBAL\",2)\n" +
+                "ActionOverride(SetGlobal(\"WrongTargetArgument\",\"GLOBAL\",1),Nothing())\n" +
+                "SetGlobal(\"TruncatedWrite\",\"GLOBAL\",2147483648)";
+            var tables = new[] {
+                new[] { "Global(\"OrphanState\",\"GLOBAL\",0)", shared },
+                new[] { "Global(\"DisabledReply\",\"GLOBAL\",0)", shared, "Global(\"OnlyCondition\",\"GLOBAL\",2)" },
+                new[] { "SetGlobal(\"OrphanAction\",\"GLOBAL\",1)", shared, "SetGlobal(\"OnlyWrite\",\"GLOBAL\",7)" }
+            };
+            var states = new[] { new[] { 200, 1, 2, 1 }, new[] { 201, 0, 1, -1 },
+                new[] { 202, 3, 1, 0 }, new[] { 203, 4, 1, -1 }, new[] { 204, 5, 1, Int32.MaxValue } };
+            var transitions = new[] {
+                Transition(12, 500, 0, 2, 88), Transition(7, 501, 1, 1, 16),
+                Transition(15, 502, 1, 1, 99), Transition(15, 503, 1, 0, 99),
+                Transition(3, 504, 2, 0, 18), Transition(7, 505, 8, 8, 19)
+            };
+            byte[] data = DialogueTables(states, transitions, tables);
+            // A state with a wrong response span keeps its flat references but cannot claim its response.
+            Buffer.BlockCopy(BitConverter.GetBytes(Int32.MaxValue), 0, data, 52 + 2 * 16 + 8, 4);
+            File.WriteAllBytes(Path.Combine(loose, "Routes.DLG"), data);
+            string random = "SetGlobalRandom(\"TwoDice\",\"GLOBAL\",2,6)\n" +
+                "SetGlobalRandomPlus(\"ThreeDice\",\"GLOBAL\",2,6,-1)\n" +
+                "SetGlobalTimerRandom(\"RandClock\",\"GLOBAL\",ONE_DAY,TWO_DAYS)\n" +
+                "TakeObjectGoldGlobal(\"Taken\",\"GLOBAL\",Player1)\n" +
+                "!SetGlobal(\"NotWrite\",\"GLOBAL\",1)\n" +
+                "SetGlobalRandomPlus(\"ShortDice\",\"GLOBAL\",2,6)\n" +
+                "SetGlobalRandom(\"LongDice\",\"GLOBAL\",2,6,-1)\n" +
+                "SetGlobalRandom(\"BigDice\",\"GLOBAL\",2147483648,6)\n" +
+                "SetGlobalTimerRandom(\"BigClock\",\"GLOBAL\",0,2147483648)\n" +
+                "TakeObjectGoldGlobal(\"MissingTarget\",\"GLOBAL\",)\n" +
+                "!ActionOverride(Myself,SetGlobal(\"NegatedOverride\",\"GLOBAL\",1))\n" +
+                "ActionOverride(,SetGlobal(\"MissingActor\",\"GLOBAL\",1))\n" +
+                "ActionOverride(LastTalkedToBy(Myself),SetGlobal(\"NestedActor\",\"GLOBAL\",1))\n" +
+                "ActionOverride(Player1,SetGlobal(\"TruncatedOverride\",\"GLOBAL\",3)";
+            File.WriteAllBytes(Path.Combine(loose,"Operands.DLG"),DialogueTables(new[] {new[] {11,0,1,0}},
+                new[] {Transition(12,0,0,0,0)},new[] { "Global(\"OverflowGate\",\"GLOBAL\",2147483648)" },
+                new string[0],new[] {random}));
+            byte[] oversized = DialogueTables(states, transitions,
+                new[] { "Global(\"WrongLayout\",\"GLOBAL\",1)" }, new string[0], new string[0]);
+            Buffer.BlockCopy(BitConverter.GetBytes(Int32.MaxValue), 0, oversized, 8, 4);
+            File.WriteAllBytes(Path.Combine(loose, "WrongLayout.DLG"), oversized);
+            // Sharing text bytes across tables is valid. Aliasing the metadata rows themselves is ambiguous.
+            var overlap = DialogueTables(new[] { new[] {11,0,1,0} }, new[] { Transition(12,0,0,0,0) },
+                new[] { "SetGlobal(\"TableAlias\",\"GLOBAL\",1)" }, new string[0], new[] { "NoAction()" });
+            Buffer.BlockCopy(overlap,24,overlap,40,4);
+            File.WriteAllBytes(Path.Combine(loose, "TableAlias.DLG"), overlap);
+
+            var repeatSpan = Enumerable.Repeat(new[] { 100, 0, 300, 0 }, 1000).ToArray();
+            var repeatTransition = Enumerable.Repeat(Transition(0, 0, 0, 0, 0), 300).ToArray();
+            File.WriteAllBytes(Path.Combine(loose, "RepeatSpan.DLG"), DialogueTables(repeatSpan, repeatTransition,
+                new[] { "Global(\"RepeatedSpan\",\"GLOBAL\",1)" }, new string[0], new string[0]));
+        }
+
+        private static void CheckDialogueRoutes(WorldReferences index)
+        {
+            var gate = index.Details("RouteGate").Single();
+            var routes = index.DialogueRoutes(gate);
+            Expect(routes.Length == 2, "Shared state/reply condition should resolve the two linked DLG branches.");
+            var step = index.Details("RouteStep").Single();
+            var count = index.Details("RouteCount").Single();
+            Expect(index.DialogueRoutes(step).SequenceEqual(routes) && index.DialogueRoutes(count).SequenceEqual(routes),
+                "Text reused across table types did not resolve the same branch objects by action and condition.");
+            for (int i = 0; i < routes.Length; i++)
+            {
+                var branch = routes[i];
+                Expect(branch.State == 0 && branch.Transition == i + 1 && branch.ActorText == 200 &&
+                    branch.HasReply && branch.ReplyText == i + 501 && branch.HasStateTrigger && branch.HasReplyTrigger && branch.HasAction,
+                    "Dialogue branch did not use the corresponding state range, trigger flags and string references.");
+                Expect(branch.StateConditions.Single().Instruction == gate && branch.ReplyConditions.Single().Instruction == gate &&
+                    branch.Actions.Select(action => action.Instruction).SequenceEqual(new[] { step, count, count }),
+                    "Actions lost their order/instances or were treated as triggers despite sharing the source text.");
+                Expect(branch.Ends == (i == 1) && branch.NextDialog == (i == 1 ? "" : "NEXTDG") &&
+                    branch.NextState == (i == 1 ? -1 : 16), "Invalid next-state metadata or lingering end-branch fields.");
+            }
+            var writeOnly = index.DialogueRoutes(index.Details("OnlyWrite").Single()).Single();
+            Expect(writeOnly.State == 1 && writeOnly.Transition == 0 && !writeOnly.HasReply && writeOnly.ReplyText == -1 &&
+                !writeOnly.HasStateTrigger && !writeOnly.HasReplyTrigger && writeOnly.HasAction &&
+                writeOnly.StateConditions.Length == 0 && writeOnly.ReplyConditions.Length == 0 && writeOnly.Actions.Length == 1,
+                "A silent, unconditional action branch was dropped or read stale reply/trigger fields.");
+            var conditionOnly = index.DialogueRoutes(index.Details("OnlyCondition").Single()).Single();
+            Expect(conditionOnly.State == 3 && conditionOnly.Transition == 4 && conditionOnly.HasReplyTrigger &&
+                !conditionOnly.HasAction && conditionOnly.Actions.Length == 0, "A condition-only branch picked up a disabled action.");
+            foreach (string key in new[] { "OrphanState", "DisabledReply", "OrphanAction", "WrongLayout", "FirstGate",
+                "WrongTargetArgument", "TruncatedWrite", "RepeatedSpan", "OverflowGate", "TableAlias" })
+                Expect(index.DialogueRoutes(index.Details(key).Single()).Length == 0,
+                    "Unlinked, malformed or non-dialogue reference acquired a branch: " + key);
+            Expect(index.DialogueRoutes(null).Length == 0, "Null dialogue lookups should be empty.");
+            foreach (string key in new[] { "TwoDice", "ThreeDice", "RandClock", "Taken", "NestedActor" })
+                Expect(index.DialogueRoutes(index.Details(key).Single()).Length == 1, "Lost dialogue action: " + key);
+            foreach (string key in new[] { "NotWrite", "ShortDice", "LongDice", "BigDice", "BigClock", "MissingTarget",
+                "TruncatedOverride", "NegatedOverride", "MissingActor" })
+                Expect(index.DialogueRoutes(index.Details(key).Single()).Length == 0, "Malformed action linked: " + key);
+        }
+
+        private static void CheckBg1DialogueRoutes(WorldReferences index)
+        {
+            var change = CheckDetail(index, "DrizztGnolls", "DRIZZT.DLG", "增減", 1, "增加 1");
+            var branches = index.DialogueRoutes(change);
+            for (int i = 0; i < 3; i++)
+            {
+                var branch = branches.Single(candidate => candidate.State == 6 && candidate.Transition == 9 + i);
+                Expect(branch.ActorText == 2450 && branch.HasReply && branch.ReplyText == 2459 + i &&
+                    branch.NextDialog == "DRIZZT" && branch.NextState == 7 + i &&
+                    branch.Actions.Count(action => action.Instruction == change) == 1,
+                    "DRIZZT.DLG linked the wrong reply, actor text or action.");
+            }
+            var gate = CheckDetail(index, "HelpDrizzt", "DRIZZT.DLG", "判斷", 0, "= 0");
+            var silent = index.DialogueRoutes(gate).Single(branch => branch.State == 5 && branch.Transition == 8);
+            Expect(!silent.HasReply && silent.ReplyText == -1 && silent.ActorText == 2449 && silent.Ends &&
+                branches.Contains(silent), "DRIZZT.DLG lost its silent S5 R8 path.");
+        }
+
+        private static void CheckBg2DialogueRoutes(WorldReferences index)
+        {
+            var change = CheckDetail(index, "DrizztFightBodhi", "C6DRIZZ1.DLG", "寫入", 1, "設為 1");
+            var branches = index.DialogueRoutes(change).Where(candidate => candidate.State == 37).ToArray();
+            Expect(branches.Select(branch => branch.Transition).SequenceEqual(Enumerable.Range(86, 5)) &&
+                branches.All(branch => branch.ActorText == 53420 && !branch.HasReply && branch.ReplyText == -1 &&
+                    branch.Actions.Count(action => action.Instruction == change) == 1),
+                "C6DRIZZ1.DLG S37 R86–90 did not retain the specific DrizztFightBodhi writer.");
+            Expect(branches.Select(branch => branch.NextDialog).SequenceEqual(new[] { "", "JANJ", "JAHEIRAJ", "KELDORJ", "VICONIJ" }) &&
+                branches.Select(branch => branch.NextState).SequenceEqual(new[] { -1, 166, 475, 206, 150 }),
+                "C6DRIZZ1.DLG S37 R86–90 did not preserve their distinct destinations.");
         }
 
         private static void CheckInstalledSections(WorldReferences index)

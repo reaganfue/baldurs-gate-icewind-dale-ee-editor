@@ -734,7 +734,7 @@ namespace ThreeRealms
                     return plan.SelectedName;
                 }
             };
-            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit))
+            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog))
                 return Inspect(dialog,owner)==DialogResult.OK && current() ? dialog.SelectedName : null;
         }
     }
