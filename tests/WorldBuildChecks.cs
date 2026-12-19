@@ -281,6 +281,39 @@ internal static class WorldBuildChecks
             !Get<Button>(editor,"Save").Enabled && File.ReadAllBytes(slot).SequenceEqual(before) &&
             File.ReadAllBytes(Path.ChangeExtension(slot,"SAV")).SequenceEqual(companion),"Changed slot or wrong destination");
         Console.WriteLine("PASS built adventure from "+main+" to "+expansion);
+        string eventKey=first ? "BD_TO_THE_BANK" : "ASANAPLOT";
+        string script=first ? "BDZELMA" : "AMMERC04";
+        bool reached=false;
+        Exception problem=null;
+        using(var timer=new System.Windows.Forms.Timer {Interval=60})
+        {
+            timer.Tick+=delegate {
+                var form=Application.OpenForms["NpcProfileDialog"];
+                if(form==null || !form.Visible) return;
+                timer.Stop();
+                try
+                {
+                    Get<TextBox>(form,"ProfileSearch").Text=script;
+                    Need(Get<TextBox>(form,"ProfileId").Text=="SPRITE_IS_DEAD"+script &&
+                        Get<TextBox>(form,"ProfileKey").Text==eventKey && Get<Button>(form,"ProfileFlow").Enabled &&
+                        Get<TextBox>(form,"ProfileDetail").Text.Contains("人物專題"),"Missing new profile "+script);
+                    reached=true;
+                }
+                catch(Exception ex) {problem=ex;}
+                finally {form.Close();}
+            };
+            InspectModal(editor,"StoryFlow",flow=>{
+                Get<TextBox>(flow,"FlowSearch").Text=eventKey;
+                Need(flow.Controls.Find("FlowPeople",true).OfType<Button>().Any(b=>b.Enabled),"Missing related people");
+                timer.Start();
+                Get<Button>(flow,"FlowPeople").PerformClick();
+            });
+        }
+        if(problem!=null) throw problem;
+        Need(reached && world.SelectedIndex==2 && Get<TextBox>(editor,"StoryKey").Text==expansion &&
+            !Get<Button>(editor,"Save").Enabled && File.ReadAllBytes(slot).SequenceEqual(before) &&
+            File.ReadAllBytes(Path.ChangeExtension(slot,"SAV")).SequenceEqual(companion),"Cancelled profile changed slot or selection");
+        Console.WriteLine("PASS built "+eventKey+" to "+script+" and cancel");
     }
 
     static void VerifyQuestFlow(Form editor,TabControl world,string slot,string key,params string[] sources)

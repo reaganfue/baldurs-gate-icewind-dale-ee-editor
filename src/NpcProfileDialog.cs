@@ -22,16 +22,20 @@ namespace ThreeRealms
         readonly bool canRead;
         readonly NpcHistory[] all;
         readonly HashSet<string> routes;
+        const string Linked="此節點相關人物", Mapped="有任務流程";
+        readonly string eventKey;
         bool busy;
         bool cancelled;
         NpcHistory Current { get {return people.SelectedItem as NpcHistory;} }
         internal string SelectedName { get; private set; }
+        internal string SelectedPerson { get; private set; }
         internal bool FlowRequested { get; private set; }
         internal bool SourcesRequested { get; private set; }
 
         internal NpcProfileDialog(Font font,string game,StoryRule[] roster,StoryRule[] story,string anchor,string slot,
-            string comparison,GlobalVariables local,GlobalVariables other,bool canRead)
+            string comparison,GlobalVariables local,GlobalVariables other,bool canRead,string eventKey)
         {
+            this.eventKey=eventKey;
             this.local=local;
             this.other=other;
             this.canRead=canRead;
@@ -62,7 +66,9 @@ namespace ThreeRealms
             scope.Name="ProfileScope";
             scope.Items.AddRange(new[]{"全部人物","人物專題","有相關劇情","目前有紀錄","有草稿變更"});
             if(other!=null) scope.Items.Add("與對照有差異");
-            scope.SelectedIndex=0;
+            scope.Items.Add(Mapped);
+            if(eventKey!=null) scope.Items.Add(Linked);
+            scope.SelectedIndex=eventKey==null ? 0 : scope.Items.Count-1;
             library.Controls.Add(scope,0,2);
             people.ItemHeight=Math.Max(49,Font.Height*2+10);
             people.DrawItem+=DrawPerson;
@@ -165,6 +171,8 @@ namespace ThreeRealms
         }
         bool Includes(NpcHistory item)
         {
+            if(scope.Text==Linked) return item.Records.Any(r=>r.Key==eventKey);
+            if(scope.Text==Mapped) return item.Records.Any(r=>routes.Contains(r.Key));
             switch(scope.SelectedIndex)
             {
                 case 1:return item.Portrait!=null;
@@ -205,18 +213,22 @@ namespace ThreeRealms
                 title.Text=id.Text=summary.Text="";
                 if(p!=null)
                 {
-                    title.Text=p.Name+"　·　"+(p.Records.Length-1)+" 筆相關劇情";
+                    title.Text=p.Name+"　·　"+(p.Records.Length-1)+" 筆劇情，"+
+                        p.Records.Count(r=>routes.Contains(r.Key))+" 筆有圖";
                     id.Text=p.Person.Key;
                     summary.Text=(p.Name!=p.Person.Title ? "名單顯示「"+p.Person.Title+"」。" : "")+
                         (p.Portrait!=null ? p.Portrait.Summary : p.Records.Length==1 ?
                          "這個代號尚未整理劇情線索。可核對死亡計數，有載入圖鑑時也可查看腳本引用。" :
                          "以下為劇情頁列出的相關紀錄，實際條件請查閱各自的對話與腳本。");
                     int selected=Math.Max(0,p.MatchIndex(StoryCatalog.Query(search.Text)));
+                    if(scope.Text==Linked) selected=Array.FindIndex(p.Records,r=>r.Key==eventKey);
+                    else if(scope.Text==Mapped && selected==0) selected=Array.FindIndex(p.Records,r=>routes.Contains(r.Key));
                     foreach(var rule in p.Records)
                     {
                         var row=new WorldEntry(rule.Key,local.Find(rule.Key),other==null ? null : other.Find(rule.Key),true,null);
                         bool extension=rule!=p.Person && p.Portrait!=null && !p.Portrait.Keys.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
                         string caption=rule==p.Person ? "死亡計數" : (extension ? "延伸｜" : "")+rule.Title;
+                        if(routes.Contains(rule.Key)) caption="流程｜"+caption;
                         int i=grid.Rows.Add(caption,row.OriginalText,row.ValueText,
                             other==null ? "未選對照" : row.ComparisonText);
                         grid.Rows[i].Tag=rule.Key;
@@ -255,6 +267,7 @@ namespace ThreeRealms
             if(SelectedName!=null) {DialogResult=DialogResult.OK; return;}
             if(!action.Enabled || grid.CurrentRow==null || Current==null) return;
             SelectedName=(string)grid.CurrentRow.Tag;
+            SelectedPerson=Current.Person.Key;
             FlowRequested=action==flow;
             SourcesRequested=action==sources;
             DialogResult=DialogResult.OK;

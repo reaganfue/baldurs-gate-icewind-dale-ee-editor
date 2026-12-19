@@ -13,6 +13,30 @@ namespace ThreeRealms
         internal readonly string Script,Name;
         internal readonly bool Recorded,Pending,Different;
 
+        static IEnumerable<string> Events(StoryRule person,NpcPortrait portrait)
+        {
+            var keys=portrait==null ? person.Related : portrait.Keys.Concat(person.Related);
+            return keys.Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+
+        internal static Dictionary<string,int> CountPeople(StoryRule[] people,NpcPortrait[] portraits)
+        {
+            var bios=portraits.ToDictionary(p=>StoryCatalog.Death+p.Script,StringComparer.OrdinalIgnoreCase);
+            var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            foreach(var person in people)
+            {
+                NpcPortrait bio;
+                bios.TryGetValue(person.Key,out bio);
+                foreach(string key in Events(person,bio))
+                {
+                    int total;
+                    counts.TryGetValue(key,out total);
+                    counts[key]=total+1;
+                }
+            }
+            return counts;
+        }
+
         internal static NpcHistory[] For(StoryRule[] people,StoryRule[] rules,NpcPortrait[] portraits,
             GlobalVariables local,GlobalVariables other)
         {
@@ -33,8 +57,7 @@ namespace ThreeRealms
             Portrait=portrait;
             Script=person.Key.Substring(StoryCatalog.Death.Length);
             Name=portrait==null ? person.Title : portrait.Title;
-            var keys=portrait==null ? person.Related : portrait.Keys.Concat(person.Related);
-            Records=new[]{person}.Concat(keys.Distinct(StringComparer.OrdinalIgnoreCase)
+            Records=new[]{person}.Concat(Events(person,portrait)
                 .Where(rules.ContainsKey).Select(k=>rules[k])).ToArray();
             foreach(var rule in Records)
             {
@@ -50,6 +73,8 @@ namespace ThreeRealms
             if(rule==Person) return "死亡計數　"+Script;
             bool selected=Portrait!=null && Portrait.Keys.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
             bool linked=Person.Related.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
+            if(selected && Portrait.Dialogue!=null)
+                return "人物專題　·　角色對話 "+Portrait.Dialogue+(linked ? "、劇情頁相關紀錄" : "")+"　·　"+rule.Category;
             return (selected ? "人物專題" : "")+(selected && linked ? "、" : "")+
                 (linked ? "劇情頁相關紀錄" : "")+"　·　"+rule.Category;
         }
