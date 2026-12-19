@@ -25,8 +25,13 @@ namespace ThreeRealms
             Expect(rule.Sources.Split('、').Contains(source), rule.Key + " misses " + source);
         }
 
-        private static int Main()
+        private static int Main(string[] args)
         {
+            if (args.Length != 0 && (args.Length != 2 || args[0] != "--installed"))
+            {
+                Console.Error.WriteLine("Usage: BgeeStoryChecks [--installed <BGEE installation>]");
+                return 1;
+            }
             // Reflection keeps the same checks runnable with and without the catalog.
             Type catalog = typeof(BgeeStoryChecks).Assembly.GetType("ThreeRealms.BgeeStory");
             if (catalog == null)
@@ -139,8 +144,89 @@ namespace ThreeRealms
             Expect(linked.All(key => firstGame.Contains(key) && !secondGame.Contains(key)),
                 "A related rule is missing from BGEE or leaked into BG2EE.");
 
+            string[] stages = { "METSCAR", "HELPRAMAZITH", "BD_BF_ATTACK", "BD_SDD215_PRITCHARD",
+                "BD_NEERA_HAS_FEATHER", "BD_RESTORE_GOLD" };
+            string[] missingStages = stages.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingStages.Length != 0)
+            {
+                Console.Error.WriteLine("Missing BGEE follow-up stages: " + String.Join(", ", missingStages));
+                return 1;
+            }
+            ExpectStages(rules, "METSCAR", 0, 1, 2);
+            ExpectStages(rules, "HELPRAMAZITH", 0, 1, 2, 3, 4, 5, 6);
+            ExpectStages(rules, "BD_BF_ATTACK", 0, 1, 3, 9, 10);
+            ExpectStages(rules, "BD_SDD215_PRITCHARD", 0, 1, 2, 3, 4, 5, 6, 7, 10);
+            ExpectStages(rules, "BD_NEERA_HAS_FEATHER", 0, 1);
+            ExpectStages(rules, "BD_RESTORE_GOLD", 0, 1, 2);
+            Expect(rules["BD_SDD215_PRITCHARD"].Related.Contains("BD_GLINT_PRITCHARD"), "Pritchard's dialogue path must link his separate achievement check.");
+            Expect(rules["BD_NEERA_PLOT"].Related.Contains("BD_NEERA_HAS_FEATHER"), "Neera's potion must link to her feather delivery.");
+            Expect(stages.All(key => firstGame.Contains(key) && !secondGame.Contains(key)),
+                "A follow-up stage is missing from BGEE or leaked into BG2EE.");
+
+            if (args.Length != 0)
+            {
+                try { CheckInstalled(args[1], rules.Values); }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine(error.Message);
+                    return 1;
+                }
+            }
+
             Console.WriteLine("BGEE and SoD story rules passed ({0} rules).", rules.Count);
             return 0;
+        }
+
+        private static void CheckInstalled(string root, IEnumerable<StoryRule> rules)
+        {
+            var index = WorldReferences.Load(root, "zh_CN");
+            Expect(index.Readable && !index.Incomplete, index.Warning);
+            int references = 0;
+            int checkedStages = 0;
+            foreach (StoryRule rule in rules)
+            {
+                string[] sources = rule.Sources.Split('、');
+                string[] missing = sources.Except(index.Sources(rule.Key), StringComparer.OrdinalIgnoreCase).ToArray();
+                Expect(missing.Length == 0, rule.Key + " missing installed sources: " + String.Join(", ", missing));
+                references += sources.Length;
+                var details = index.Details(rule.Key)
+                    .Where(reference => sources.Contains(reference.Source, StringComparer.OrdinalIgnoreCase)).ToArray();
+                // Zero also represents an explicit reset to the engine's initial count.
+                foreach (StoryChoice choice in rule.Choices.Where(choice => choice.Value != 0))
+                {
+                    Expect(HasStageEvidence(rule.Key, choice.Value, details),
+                        rule.Key + " stage has no matching installed assignment or equality: " + choice.Value);
+                    checkedStages++;
+                }
+            }
+
+            var catalog = ResourceCatalog.Open(root, "zh_CN");
+            string[] deaths = { "SCAR", "SAREVOK", "ABELA", "RAMAZITH", "RAGEFAST", "VARCI",
+                "BDBARGHE", "BDPRITCH", "BDHALATA", "BDKHERR", "BDHEPHER" };
+            foreach (string death in deaths)
+            {
+                string key = StoryCatalog.Death + death;
+                Expect(rules.Any(rule => rule.Related.Contains(key)), "No story link for installed death code " + death);
+                Expect(catalog.CreatureNames(death).Length != 0 && index.Details(key).Length != 0,
+                    "Missing installed creature or death reference for " + death);
+            }
+            Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes.",
+                references, checkedStages, deaths.Length);
+        }
+
+        private static bool HasStageEvidence(string key, int value, WorldReference[] details)
+        {
+            if (key == "DRIZZTGNOLLS" && value == 13)
+                return details.Any(reference => reference.Value == 12 &&
+                    reference.Expression.StartsWith("判斷本值 = ", StringComparison.Ordinal)) &&
+                    details.Any(reference => reference.Value == 1 && reference.Kind == "增減" &&
+                        reference.Source.Equals("DRIZZT.DLG", StringComparison.OrdinalIgnoreCase));
+            if (key == "BD_NEERA_ITEMS" && value == 5)
+                return details.Any(reference => reference.Value == 4 &&
+                    reference.Expression.StartsWith("判斷本值 > ", StringComparison.Ordinal)) &&
+                    details.Any(reference => reference.Value == 5 && reference.Kind == "增減");
+            return details.Any(reference => reference.Value == value &&
+                (reference.Kind == "寫入" || reference.Expression.StartsWith("判斷本值 = ", StringComparison.Ordinal)));
         }
     }
 }

@@ -32,7 +32,8 @@ namespace ThreeRealms
             star = ReferenceUi.Button("收藏","StarGlobal"), refs = ReferenceUi.Button("查看引用","GlobalSources");
         readonly Label summary = ReferenceUi.Caption(""), title = ReferenceUi.Caption(""), values = ReferenceUi.Caption("");
         readonly Button guided = ReferenceUi.Button("看選項","GuidedGlobal");
-        readonly Button bring = ReferenceUi.Button("帶入差異…","BringGlobals"),
+        readonly Button progress = ReferenceUi.Button("檢查進度…","CheckProgress"),
+            bring = ReferenceUi.Button("帶入差異…","BringGlobals"),
             revertBatch = ReferenceUi.Button("復原帶入","RevertBatch");
         readonly TextBox code = new TextBox { ReadOnly = true, Name = "GlobalName", AccessibleName = "變數代碼", Dock = DockStyle.Fill },
             detail = new TextBox { ReadOnly = true, Name = "GlobalInfo", AccessibleName = "用途與限制", Multiline = true,
@@ -71,6 +72,7 @@ namespace ThreeRealms
                 view.Inspect += ShowRaw;
                 view.Sources += delegate { LoadIndex(true); };
                 view.Related += ShowRelated;
+                view.Review += ShowProgress;
                 view.Compare += Compare;
                 view.ClearComparison += delegate { SetComparison(null); };
                 view.Bring += BringDifferences;
@@ -129,6 +131,7 @@ namespace ThreeRealms
             scan.Click += delegate { LoadIndex(false); };
             refs.Click += delegate { LoadIndex(true); };
             compare.Click += delegate { Compare(); };
+            progress.Click += delegate { ShowProgress(); };
             bring.Click += delegate { BringDifferences(); };
             revertBatch.Click += delegate { UndoBatch(); };
             clear.Click += delegate { SetComparison(null); };
@@ -143,33 +146,65 @@ namespace ThreeRealms
 
         void ShowRelated(StoryRule rule)
         {
+            GoToRecord(EditRelated(this,rule));
+        }
+        StoryRule FindRule(string key)
+        {
+            return stories.FindRule(key) ?? npcs.FindRule(key);
+        }
+        void ShowProgress()
+        {
             var before = target;
             if (before == null) return;
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
-            using (var dialog = new RelatedDialog(Font,rule,key=>stories.FindRule(key) ?? npcs.FindRule(key),
+            var source=comparisonSession;
+            var game=profile;
+            Func<bool> current=()=>before==target && game==profile && source==comparisonSession;
+            using (var dialog=new ProgressDialog(Font,slot,otherSlot,rows,rules,FindRule))
+            {
+                dialog.EditRelated=rule=>{
+                    var selected=current() ? EditRelated(dialog,rule) : null;
+                    // A nested dialog can run the message loop while the parent reloads its live rows.
+                    if (!current()) dialog.DialogResult=DialogResult.Cancel;
+                    return selected;
+                };
+                if (dialog.ShowDialog(this)==DialogResult.OK && current()) GoToRecord(dialog.SelectedName);
+            }
+        }
+        string EditRelated(IWin32Window owner,StoryRule rule)
+        {
+            var before = target;
+            var game = profile;
+            if (before == null || rule == null) return null;
+            string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
+            using (var dialog = new RelatedDialog(Font,rule,FindRule,
                 before.Game.Globals,comparison == null ? null : comparison.Globals,slot))
             {
-                dialog.Commit = batch=>before==target ? batch.ApplyRelated(before) : "目標槽已切換，請重新核對目前進度。";
-                if (dialog.ShowDialog(this) != DialogResult.OK || before != target) return;
+                dialog.Commit = batch=>before==target && game==profile ? batch.ApplyRelated(before) : "目標槽已切換，請重新核對目前進度。";
+                if (dialog.ShowDialog(owner) != DialogResult.OK || before != target || game != profile) return null;
                 if (dialog.Applied!=null)
                 {
                     lastBatch=dialog.Applied;
                     AfterChange(rule.Key);
-                    return;
+                    return null;
                 }
-                string selected = dialog.SelectedName;
-                if (rules.Any(r => String.Equals(r.Key,selected,StringComparison.OrdinalIgnoreCase)))
-                {
-                    pages.SelectedTab = storyPage;
-                    stories.OpenRule(selected);
-                }
-                else if (npcs.HasRule(selected))
-                {
-                    pages.SelectedTab = npcPage;
-                    npcs.OpenRule(selected);
-                }
-                else ShowRaw(selected);
+                return dialog.SelectedName;
             }
+        }
+        void GoToRecord(string selected)
+        {
+            if (String.IsNullOrEmpty(selected)) return;
+            if (stories.HasRule(selected))
+            {
+                pages.SelectedTab = storyPage;
+                stories.OpenRule(selected);
+            }
+            else if (npcs.HasRule(selected))
+            {
+                pages.SelectedTab = npcPage;
+                npcs.OpenRule(selected);
+            }
+            else ShowRaw(selected);
         }
 
         void ShowRaw(string name)
@@ -238,10 +273,11 @@ namespace ThreeRealms
             summary.AutoEllipsis = true;
             list.Controls.Add(bar,0,0);
             list.Controls.Add(area,0,1);
-            var footer = Columns(0,115,109);
+            var footer = Columns(0,112,115,109);
             footer.Controls.Add(summary,0,0);
-            footer.Controls.Add(bring,1,0);
-            footer.Controls.Add(revertBatch,2,0);
+            footer.Controls.Add(progress,1,0);
+            footer.Controls.Add(bring,2,0);
+            footer.Controls.Add(revertBatch,3,0);
             list.Controls.Add(footer,0,2);
             return list;
         }
@@ -360,7 +396,7 @@ namespace ThreeRealms
                 }
                 rows.Sort((a,b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
             }
-            compare.Enabled = search.Enabled = target != null;
+            progress.Enabled = compare.Enabled = search.Enabled = target != null;
             add.Enabled = target != null && target.Game.Globals.InsertError == null;
             clear.Enabled = comparison != null;
             bring.Enabled = comparison != null && rows.Any(r=>r.Differs);

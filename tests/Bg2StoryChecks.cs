@@ -88,6 +88,30 @@ namespace ThreeRealms
             AssertRule(rules, "DEMOGORGONCHANGE", "地區與事件", "GORDEMO.DLG", 0, 1);
             AssertRule(rules, "AERIEVAMPIRE", "同伴與關係", "VAMPAER.BCS", 1, 2, 3, 4, 5, 6);
             AssertRule(rules, "OHR_BGEEROMANCE", "戀愛與感情", "RASAADJ.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "ASYLUMPLOT", "任務進度", "PPIRENI2.DLG",
+                0, 1, 2, 5, 10, 12, 20, 21, 25, 40, 43, 44, 50, 53, 55, 56, 60, 66, 80, 200, 201);
+            AssertRule(rules, "PIRATEOPEN", "任務進度", "PPDOOR.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "SENITYILIJOB", "勢力與陣營", "SAHPR1.DLG", 0, 1, 2);
+            AssertRule(rules, "ELVENCITYTREE", "任務進度", "C6ELHAN.DLG", 0, 1, 2);
+            AssertRule(rules, "PARASITE1", "任務進度", "PARASIT1.BCS", 0, 1, 2, 3);
+            AssertRule(rules, "PLAYER1FEAR", "任務進度", "HELLFEAR.DLG", 0, 1, 2);
+            AssertRule(rules, "PLAYER1SELFISH", "任務進度", "HELLSELF.DLG", 0, 1, 2);
+            AssertRule(rules, "TEARDOOR", "地區與事件", "AR2900.BCS", 5, 6);
+            AssertRule(rules, "YAGASHURAHEART", "任務進度", "YAGA01.DLG", 0, 1, 2, 3, 4);
+            AssertRule(rules, "ENCLAVE", "任務進度", "SENDAI.DLG", 1, 2);
+            AssertRule(rules, "KORGANTOMB", "任務進度", "AR0802.BCS", 0, 1);
+            AssertRule(rules, "PIMLICODEAD", "任務進度", "AR0802.BCS", 0, 1);
+            AssertRule(rules, "KORGANNOKILLSHAG", "任務進度", "KORGANJ.DLG", 0, 1);
+            AssertRule(rules, "VICONIAMOVE", "同伴與關係", "VICONI.DLG", 0, 1);
+            Expect(Get<string[]>(rules["SAHKNGJOB"], "Related").Contains("VILLYNATYJOB") &&
+                Get<string[]>(rules["VILLYNATYJOB"], "Related").Contains("SAHKNGJOB"),
+                "The king and prince story routes must remain separate and linked.");
+            Expect(Get<string[]>(rules["TEARDOOR"], "Related").Contains("PLAYER1SELFISH") &&
+                Get<string[]>(rules["ELVENSPIRITS"], "Related").Contains("PARASITE3"),
+                "Late-game gates must expose their separate branch or scene counters.");
+            Expect(Get<string[]>(rules["ASYLUMPLOT"], "Related").Contains("YOSHIMOANDHISBETRAYAL") &&
+                Get<string[]>(rules["YOSHIMOANDHISBETRAYAL"], "Related").Contains("ASYLUMPLOT"),
+                "Spellhold and Yoshimo's betrayal must remain separately addressable and linked.");
             Expect(Get<string[]>(rules["MAZZYNOCURE"], "Related").Contains("PALACUREFOUND") &&
                 Get<string[]>(rules["PALACUREFOUND"], "Related").Contains("MAZZYNOCURE"),
                 "Mazzy's refusal and cure branches must link in both directions.");
@@ -102,7 +126,7 @@ namespace ThreeRealms
             Expect(Get<string[]>(rules["DROWCITYHOSTILE"], "Related").Contains("PLAYERLOOKSLIKEDROW"),
                 "The drow city's hostility must expose disguise as a separate condition.");
             foreach (string key in new[] { "JANLISSAPLOT", "KEEPPLOT", "PALADINORDER", "TANNERPLOT2", "OHH_CABRINA25",
-                "KIDNAP", "HAERDALISGEMQUEST", "PALADINGIRLDEAD", "UDDROWPLOT" })
+                "KIDNAP", "HAERDALISGEMQUEST", "PALADINGIRLDEAD", "UDDROWPLOT", "ASYLUMPLOT", "ELVENCITYTREE", "YAGASHURAHEART" })
                 Expect(StoryCatalog.Story("BG2EE").Any(rule => rule.Key == key) &&
                     !StoryCatalog.Story("BGEE").Any(rule => rule.Key == key),
                     "Expanded story rule must appear only in the BG2 catalog: " + key);
@@ -148,6 +172,15 @@ namespace ThreeRealms
             AssertDeathCheck(references, "DEMOGORGONISDEAD", "SPRITE_IS_DEADDEMOGOR2", "AR3020.BCS");
             AssertDeathCheck(references, "NALIAKEEPPLOT", "SPRITE_IS_DEADTORGAL", "NALIAJ.DLG");
             AssertDeathCheck(references, "UNSEEINGEYE", "SPRITE_IS_DEADUNSEEINGEYE", "GAALSHT.BCS");
+            AssertDeathCheck(references, "SAHKNGJOB", "SPRITE_IS_DEADSAHPR2", "SAHKNG01.DLG");
+            AssertDeathCheck(references, "VILLYNATYJOB", "SPRITE_IS_DEADSAHKNG01", "SAHPR2.DLG");
+            AssertDeathCheck(references, "PLAYER1SELFISH", "SPRITE_IS_DEADHELLVICT", "HELLSELF.DLG");
+            AssertDeathCheck(references, "MELISSANJOB", "SPRITE_IS_DEADGROMNIR", "SARMEL01.DLG");
+            AssertDeathCheck(references, "SENDAISLAVEFIGHT", "SPRITE_IS_DEADSENGUA04", "AR6102.BCS");
+            AssertDeathCheck(references, "ENCLAVE", "SPRITE_IS_DEADSENDAI", "ABAZIGAL.DLG");
+            AssertDeathCheck(references, "ENCLAVE", "SPRITE_IS_DEADABAZIGAL", "SENDAI.DLG");
+            AssertDeathCheck(references, "KORGANTOMB", "SPRITE_IS_DEADMUMMY", "KORGANJ.DLG");
+            AssertDeathCheck(references, "KORGANNOKILLSHAG", "SPRITE_IS_DEADKORSHAG", "AR0400.BCS");
             Console.WriteLine("BG2 story references and exact nonzero choice operands verified for {0} rules.", Bg2Story.Rules.Length);
         }
 
