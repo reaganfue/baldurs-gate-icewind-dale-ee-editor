@@ -380,6 +380,17 @@ internal static class WorldBuildChecks
         var originalSav=File.ReadAllBytes(sav);
         var save=Get<Button>(editor,"Save");
         Need(!save.Enabled,"Expected a clean slot before opening the quest flow");
+        bool diagnose=key=="DRIZZTGNOLLS" || key=="YOSHIMOSUMMONED";
+        if(diagnose)
+        {
+            world.SelectedIndex=0;
+            var scan=Get<Button>(editor,"ScanGlobals");
+            if(!scan.Text.Contains("重掃"))
+            {
+                scan.PerformClick();
+                WaitFor(()=>scan.Enabled && scan.Text.Contains("重掃"),"No reference index for quest branch diagnosis");
+            }
+        }
         world.SelectedIndex=2;
         string anchor=key=="DRIZZTGNOLLS" ? "HELPDRIZZT" : key;
         Get<TextBox>(editor,"StorySearch").Text=anchor;
@@ -401,6 +412,14 @@ internal static class WorldBuildChecks
             var detail=Get<TextBox>(flow,"FlowDetail").Text;
             Need(sources.Any(source=>detail.IndexOf(source,StringComparison.OrdinalIgnoreCase)>=0),
                 "Quest flow has no matching game source for "+key);
+            if(diagnose)
+            {
+                string title=Get<Label>(flow,"FlowStepTitle").Text;
+                InspectModal(flow,"FlowDiagnosis",diagnosis=>VerifyDiagnosisDialog(diagnosis));
+                Need(flow.Visible && Get<TextBox>(flow,"FlowKey").Text==key &&
+                    Get<Label>(flow,"FlowStepTitle").Text==title && Get<TextBox>(flow,"FlowDetail").Text==detail,
+                    "Closing branch diagnosis changed the selected quest node for "+key);
+            }
             Get<Button>(flow,"OpenFlowRecord").PerformClick();
             Need(flow.DialogResult==DialogResult.OK,"Quest flow did not request the selected story record");
         });
@@ -409,6 +428,68 @@ internal static class WorldBuildChecks
             File.ReadAllBytes(slot).SequenceEqual(original) && File.ReadAllBytes(sav).SequenceEqual(originalSav),
             "Quest flow changed the selection, draft or slot for "+key);
         Console.WriteLine("PASS built quest flow and read-only return for "+key);
+        if(diagnose) Console.WriteLine("PASS built quest branch diagnosis and unchanged return node for "+key);
+    }
+
+    static DataGridView VerifyDiagnosisDialog(Form diagnosis)
+    {
+        Need(diagnosis.Name=="BranchDiagnosis","Opened the wrong branch diagnosis dialog");
+        var rows=Get<DataGridView>(diagnosis,"DiagnosisRows");
+        var detail=Get<TextBox>(diagnosis,"DiagnosisDetail");
+        Need(rows.ReadOnly && rows.ColumnCount>=5 && detail.Multiline && detail.ReadOnly &&
+            !String.IsNullOrWhiteSpace(Get<Label>(diagnosis,"DiagnosisSummary").Text),
+            "Branch diagnosis is editable or has missing condition evidence");
+        Get<ComboBox>(diagnosis,"DiagnosisLocations");
+        return rows;
+    }
+
+    static void VerifyScriptDiagnosis(Form editor,string slot)
+    {
+        byte[] original=File.ReadAllBytes(slot);
+        string sav=Path.ChangeExtension(slot,"SAV");
+        byte[] areas=File.ReadAllBytes(sav);
+        var world=Get<TabControl>(editor,"WorldPages");
+        world.SelectedIndex=0;
+        var scan=Get<Button>(editor,"ScanGlobals");
+        scan.PerformClick();
+        WaitFor(()=>scan.Enabled && scan.Text.Contains("重掃"),"No BG2 index for script branch diagnosis");
+        var global=Get<TextBox>(editor,"GlobalSearch");
+        global.Text="BD_HAVE_SOD";
+        InspectModal(editor,"GlobalSources",references=>{
+            var source=Get<TextBox>(references,"ReferenceSearch");
+            source.Text="AR0808.BCS";
+            Get<ComboBox>(references,"ReferenceKind").SelectedItem="判斷";
+            var list=Get<DataGridView>(references,"ReferenceList");
+            Need(list.RowCount==1 && list.CurrentRow!=null,"Expected the shared AR0808 prerequisite reference");
+            var selected=list.CurrentRow;
+            InspectModal(references,"DiagnoseReference",diagnosis=>{
+                var rows=VerifyDiagnosisDialog(diagnosis);
+                var locations=Get<ComboBox>(diagnosis,"DiagnosisLocations");
+                Need(locations.Items.Count==2,"The shared reference must resolve to two independent script sections");
+                const string sword="BD_SOD_IMPORT_01", hammer="BD_SOD_IMPORT_02";
+                var checkedKeys=new System.Collections.Generic.HashSet<string>();
+                for(int i=0;i<locations.Items.Count;i++)
+                {
+                    locations.SelectedIndex=i;
+                    var conditions=rows.Rows.Cast<DataGridViewRow>().ToArray();
+                    var common=conditions.Single(row=>(string)row.Tag=="BD_HAVE_SOD");
+                    string shared=Convert.ToString(common.Cells[3].Value);
+                    Need(shared.Contains("符合") && !shared.Contains("不符合"),"Shared stored prerequisite should match in each section");
+                    var item=conditions.Single(row=>(string)row.Tag==sword || (string)row.Tag==hammer);
+                    string key=(string)item.Tag;
+                    string check=Convert.ToString(item.Cells[3].Value);
+                    Need(checkedKeys.Add(key),"Switching the script location retained the same item prerequisite");
+                    Need(key==sword ? check.Contains("符合") && !check.Contains("不符合") : check.Contains("無法判定"),
+                        "Expected the sword to match and the missing hammer marker to remain unknown: "+key+" "+check);
+                }
+            });
+            Need(references.Visible && list.CurrentRow==selected && source.Text=="AR0808.BCS",
+                "Closing branch diagnosis changed the selected script reference");
+        });
+        Need(world.SelectedIndex==0 && global.Text=="BD_HAVE_SOD" && !Get<Button>(editor,"Save").Enabled &&
+            File.ReadAllBytes(slot).SequenceEqual(original) && File.ReadAllBytes(sav).SequenceEqual(areas),
+            "Script branch diagnosis changed the selected variable, draft or slot files");
+        Console.WriteLine("PASS built BG2 script branch diagnosis, independent sword and hammer sections and read-only return");
     }
 
     static void VerifyFollow(Form editor,TabControl world,string root,string slot,Func<bool> isolated)
@@ -834,6 +915,7 @@ internal static class WorldBuildChecks
             Directory.GetFiles(Path.GetDirectoryName(slot)).OrderBy(path=>path).SequenceEqual(files.OrderBy(path=>path)) &&
             before.All(pair=>File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value)),
             "Opening, searching or closing the overview changed the draft, undo state or slot files");
+        Console.WriteLine("PASS built inheritance overview, search and read-only return for "+(secondGame ? "BG2EE" : "BGEE"));
     }
 
     static void VerifyFlags(string root)
@@ -958,6 +1040,7 @@ internal static class WorldBuildChecks
                         Need((string)sword.Cells[5].Value=="1" && (string)hammer.Cells[5].Value=="未記錄",
                             "Reopened sword/hammer markers were not independent");
                     });
+                    VerifyScriptDiagnosis(editor,slot);
                 }
                 editor.Close();
                 Application.DoEvents();

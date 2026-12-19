@@ -19,6 +19,7 @@ namespace ThreeRealms
             new[]{"名稱","變數代碼","已存","目前草稿","同代對照","行為"},new[]{26,29,10,11,11,18});
         readonly Button open=ReferenceUi.Button("前往選定紀錄","OpenSourceVariable",true);
         readonly Button showSection=ReferenceUi.Button("同段條件…","ShowSection");
+        readonly Button diagnose=ReferenceUi.Button("卡關分析…","DiagnoseReference",true);
         readonly Button showDialogue=ReferenceUi.Button("對話分支…","ShowDialogue");
         DialogueRoute[] routes;
         ReferenceSection[] sections;
@@ -29,6 +30,8 @@ namespace ThreeRealms
         WorldEntry[] fields=new WorldEntry[0];
         string source, partner;
         bool binding;
+        bool cancelled;
+        internal Func<bool> StillCurrent;
         internal string SelectedName { get; private set; }
 
         internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
@@ -113,21 +116,25 @@ namespace ThreeRealms
                 BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Muted,BorderStyle=BorderStyle.None,
                 Text=guidance};
             layout.Controls.Add(limits,0,6);
-            var footer=ReferenceUi.Table(5);
+            var footer=ReferenceUi.Table(6);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,151));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,156));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,148));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));
             var close=ReferenceUi.Button("關閉","CloseReferences");
             close.DialogResult=DialogResult.Cancel;
+            close.Click+=delegate { cancelled=true; };
+            FormClosing+=delegate { if(DialogResult!=DialogResult.OK) cancelled=true; };
             CancelButton=close;
             count.AutoEllipsis=true;
             footer.Controls.Add(count,0,0);
-            footer.Controls.Add(showDialogue,1,0);
-            footer.Controls.Add(showSection,2,0);
-            footer.Controls.Add(open,3,0);
-            footer.Controls.Add(close,4,0);
+            footer.Controls.Add(diagnose,1,0);
+            footer.Controls.Add(showDialogue,2,0);
+            footer.Controls.Add(showSection,3,0);
+            footer.Controls.Add(open,4,0);
+            footer.Controls.Add(close,5,0);
             layout.Controls.Add(footer,0,7);
             Controls.Add(layout);
             search.TextChanged+=delegate { Filter(); };
@@ -143,6 +150,19 @@ namespace ThreeRealms
                 if (Current==null) return;
                 SelectedName=Current.Name;
                 DialogResult=DialogResult.OK;
+            };
+            diagnose.Click+=delegate {
+                if(cancelled || (StillCurrent!=null && !StillCurrent()))
+                {
+                    DialogResult=DialogResult.Cancel;
+                    return;
+                }
+                var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
+                if(current==null || DialogResult!=DialogResult.None || !Visible) return;
+                var focus=current.Instruction;
+                using(var report=new BranchDiagnosis(Font,index,field.Name,focus.Source,focus.Value,focus,
+                    focus.Expression,slot,comparison,lookup,findRule))
+                    inspect(report,this);
             };
             showSection.Click+=delegate {
                 var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
@@ -232,6 +252,7 @@ namespace ThreeRealms
         void SelectSource()
         {
             var entry=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
+            diagnose.Enabled=entry!=null;
             routes=index.DialogueRoutes(entry==null ? null : entry.Instruction);
             showDialogue.Enabled=routes.Length>0;
             showDialogue.Text=showDialogue.AccessibleName=showDialogue.Enabled ?
