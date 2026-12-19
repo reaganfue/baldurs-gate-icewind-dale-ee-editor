@@ -178,6 +178,7 @@ namespace ThreeRealms
         internal readonly Dictionary<string, string> EffectCreatures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> creatureScripts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly ILookup<string, string> namesByScript;
+        internal readonly ILookup<string, string> CreatureFiles;
         internal readonly Dictionary<string, uint> ExternalEffects = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         public List<SpellInfo> Spells { get; private set; }
         public string Root { get; private set; }
@@ -419,7 +420,11 @@ namespace ThreeRealms
             }
             finally {foreach(var pack in containers)pack.Dispose();}
             // Index only the winning CRE for each resource code after all overrides have loaded.
-            namesByScript = creatureScripts.ToLookup(pair => pair.Value, pair => EffectCreatures[pair.Key],
+            CreatureFiles = creatureScripts.ToLookup(pair => pair.Value, pair => pair.Key.ToUpperInvariant()+".CRE",
+                StringComparer.OrdinalIgnoreCase);
+            // Unnamed creatures are evidence for discovery only. Keep the existing editable roster.
+            namesByScript = creatureScripts.Where(pair=>EffectCreatures[pair.Key].Length!=0)
+                .ToLookup(pair => pair.Value, pair => EffectCreatures[pair.Key],
                 StringComparer.OrdinalIgnoreCase);
             creatureScripts.Clear();
             creatureChoices = Enumerable.Range(0, EffectCreatureTables.Length).Select(LoadCreatureChoices).ToArray();
@@ -502,7 +507,7 @@ namespace ThreeRealms
                 if (!SpellPicker.HasText(title)) title = GetSearchableText(BitConverter.ToInt32(data, 12)).Trim();
                 EffectCreatures[code] = SpellPicker.HasText(title) ? title : "";
                 creatureScripts.Remove(code);
-                if (EffectCreatures[code].Length != 0 && data.Length >= DeathVariableOffset + DeathVariableSize)
+                if (data.Length >= DeathVariableOffset + DeathVariableSize)
                 {
                     string script = ReadDeathCode(data);
                     if (script.Length != 0 && !script.Equals("None", StringComparison.OrdinalIgnoreCase))

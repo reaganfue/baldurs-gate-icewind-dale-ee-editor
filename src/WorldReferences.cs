@@ -248,6 +248,9 @@ namespace ThreeRealms
         private bool emptyArchiveIndex;
 
         internal IEnumerable<string> Names { get { return index.Keys; } }
+        // Dead("script") is evidence for discovery but is not a direct global variable reference.
+        internal IEnumerable<string> DeathKeys { get { return details.Keys.Where(k=>
+            k.Length>DeathPrefix.Length && k.StartsWith(DeathPrefix,StringComparison.OrdinalIgnoreCase)); } }
         internal bool Readable { get { return resourcesRead > 0 || (emptyArchiveIndex && !Incomplete); } }
         internal bool Incomplete { get { return failureCount > 0; } }
         internal string ReadFailures

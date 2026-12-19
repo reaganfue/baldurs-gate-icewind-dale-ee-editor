@@ -82,6 +82,7 @@ internal static class WorldBuildChecks
                     Get<Button>(editor,"EditGlobal").PerformClick();
                 }
                 Need(save.Enabled && isolated(),"Incorrect save target");
+                VerifyStoryDiscovery(editor,root,slot,isolated);
                 save.PerformClick();
                 Need(!save.Enabled && isolated(),"Editor did not reload the isolated slot");
                 string backup = Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",SearchOption.AllDirectories).Single();
@@ -1050,6 +1051,77 @@ internal static class WorldBuildChecks
         if(failure!=null) throw failure;
     }
 
+    static void VerifyStoryDiscovery(Form editor,string root,string slot,Func<bool> isolated)
+    {
+        string slotFolder=Path.GetDirectoryName(slot);
+        string backupFolder=Path.Combine(root,"備份");
+        Func<string[]> backupFiles=()=>Directory.Exists(backupFolder)
+            ? Directory.GetFiles(backupFolder,"*",SearchOption.AllDirectories) : new string[0];
+        var before=Directory.GetFiles(slotFolder).ToDictionary(path=>path,File.ReadAllBytes);
+        var backups=backupFiles().ToDictionary(path=>path,File.ReadAllBytes);
+        var world=Get<TabControl>(editor,"WorldPages");
+        var search=Get<TextBox>(editor,"GlobalSearch");
+        var grid=Get<DataGridView>(editor,"GlobalList");
+        var save=Get<Button>(editor,"Save");
+        string query=search.Text;
+        string selected=Get<TextBox>(editor,"GlobalName").Text;
+        Need(world.SelectedIndex==0 && selected.Length>0 && grid.CurrentRow!=null,
+            "Discovery fixture has no selected variable");
+        var values=grid.CurrentRow.Cells.Cast<DataGridViewCell>().Select(cell=>cell.Value).ToArray();
+        bool hadDraft=save.Enabled;
+
+        Need(editor.Controls.Find("DiscoverStories",true).OfType<Button>().Any(),
+            "Built variable page is missing story discovery");
+        InspectModal(editor,"DiscoverStories",dialog=>{
+            Need(dialog.Name=="StoryDiscovery","The variable page opened the wrong discovery dialog");
+            var kind=Get<ComboBox>(dialog,"DiscoveryKind");
+            var filter=Get<TextBox>(dialog,"DiscoverySearch");
+            var list=Get<ListBox>(dialog,"DiscoveryList");
+            var detail=Get<TextBox>(dialog,"DiscoveryDetail");
+            Need(kind.SelectedIndex==0 && list.Items.Count>0 && detail.ReadOnly && detail.Multiline,
+                "Discovery did not open with all candidates and read-only details");
+
+            Action<int,string> verifySource=(category,extension)=>{
+                filter.Clear();
+                kind.SelectedIndex=category;
+                int total=list.Items.Count;
+                filter.Text=extension;
+                Need(list.Items.Count>0 && list.Items.Count<=total,
+                    "No discovery matches for "+extension+" in its category");
+                bool sourceShown=false;
+                for(int i=0;i<list.Items.Count && !sourceShown;i++)
+                {
+                    list.SelectedIndex=i;
+                    sourceShown=detail.Text.IndexOf(extension,StringComparison.OrdinalIgnoreCase)>=0;
+                }
+                Need(sourceShown,"Discovery matches did not show their "+extension+" source");
+                string previous=detail.Text;
+                filter.Text="__world_build_discovery_no_match__";
+                Need(list.Items.Count==0 && list.SelectedIndex==-1 && detail.Text!=previous &&
+                    detail.Text.IndexOf(extension,StringComparison.OrdinalIgnoreCase)<0,
+                    "A no-match search retained discovery results or stale details");
+                filter.Clear();
+                Need(list.Items.Count==total,"Clearing discovery search lost category results");
+            };
+            verifySource(1,".BCS");
+            verifySource(1,".DLG");
+            verifySource(2,".CRE");
+            filter.Text=".CRE";
+            kind.SelectedIndex=1;
+            Need(list.Items.Count==0,"Story candidates include creature files");
+        });
+
+        Need(world.SelectedIndex==0 && search.Text==query && Get<TextBox>(editor,"GlobalName").Text==selected &&
+            grid.CurrentRow!=null && grid.CurrentRow.Cells.Cast<DataGridViewCell>().Select(cell=>cell.Value).SequenceEqual(values) &&
+            save.Enabled==hadDraft && isolated(),"Closing discovery changed the active slot, selection or draft");
+        Need(Directory.GetFiles(slotFolder).Length==before.Count && before.All(file=>
+            File.Exists(file.Key) && File.ReadAllBytes(file.Key).SequenceEqual(file.Value)) &&
+            backupFiles().Length==backups.Count && backups.All(file=>
+                File.Exists(file.Key) && File.ReadAllBytes(file.Key).SequenceEqual(file.Value)),
+            "Discovery changed the slot files or backups");
+        Console.WriteLine("PASS built story discovery, category and source search, empty results and read-only return");
+    }
+
     static void VerifyInheritanceOverview(Form editor,string slot,bool secondGame)
     {
         var files=Directory.GetFiles(Path.GetDirectoryName(slot));
@@ -1161,8 +1233,9 @@ internal static class WorldBuildChecks
                     Get<TabControl>(editor,"WorldPages").SelectedIndex=0;
                     var scan=Get<Button>(editor,"ScanGlobals");
                     scan.PerformClick();
-                    WaitFor(()=>scan.Enabled,"No BG2 script index for the section editor");
+                    WaitFor(()=>scan.Enabled && scan.Text.Contains("重掃"),"No BG2 script index for the section editor");
                     Get<TextBox>(editor,"GlobalSearch").Text="BD_HAVE_SOD";
+                    VerifyStoryDiscovery(editor,root,slot,isolated);
                     InspectModal(editor,"GlobalSources",window=>{
                         Get<TextBox>(window,"ReferenceSearch").Text="AR0808.BCS";
                         Get<ComboBox>(window,"ReferenceKind").SelectedItem="判斷";

@@ -68,6 +68,8 @@ internal static class CreatureNamesChecks
         WriteArchive(root);
         File.WriteAllBytes(Path.Combine(folder, "second.cre"), Creature("gRoUp", 3, 2));
         File.WriteAllBytes(Path.Combine(folder, "third.cre"), Creature("GROUP", 2));
+        File.WriteAllBytes(Path.Combine(folder, "same.cre"), Creature("Twin", 1));
+        File.WriteAllBytes(Path.Combine(folder, "hero.cre"), Creature("DrIzZt", 1));
         File.WriteAllBytes(Path.Combine(folder, "unnamed.cre"), Creature("NoName", 3));
         File.WriteAllBytes(Path.Combine(folder, "empty.cre"), Creature("", 2));
         File.WriteAllBytes(Path.Combine(folder, "none.cre"), Creature("None", 2));
@@ -93,13 +95,39 @@ internal static class CreatureNamesChecks
         Check(catalog.CreatureNames(new string('a', 32)).Single() == "乙", "Read the entire fixed-width script name");
         foreach (string key in new[] { null, "", " ", "NONE", "NoName", "RESOURCE", "Old", "Older", "Hidden", "Invalid" })
             Check(catalog.CreatureNames(key).Length == 0, "Unexpected name for " + key);
+        string triggers=String.Concat(new[]{"Ghost","gRoUp","DRIZZT","GLOBALkeeppLot","GLOBALNewQuest","GLOBALnewQUEST"}.Select(
+            key=>"TR\n"+(key.StartsWith("GLOBAL") ? 16399 : 16465)+" 0 0 0 0 \""+key+"\" \"\" OB\n0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\nTR\n"));
+        File.WriteAllText(Path.Combine(folder,"mod.bcs"),"SC\nCR\nCO\n"+triggers+"CO\nRS\nRS\nCR\nSC\n",Encoding.ASCII);
+        var index=WorldReferences.Load(root,"zh_TW");
+        Check(index.Details("SPRITE_IS_DEADGHOST").Length==1 && index.Sources("SPRITE_IS_DEADGHOST").Length==0,
+            "Missing script-only death fixture");
+        var found=DiscoveryCandidate.Collect("BG2EE",catalog,index);
+        Check(found.Where(x=>!x.Person).Single().Id=="NEWQUEST","Known event leaked or repeated variable");
+        var group=found.Single(x=>x.Id=="GROUP");
+        Check(group.Title.Contains("甲") && group.Title.Contains("乙") && group.Files.Length==4 &&
+            group.Files.Contains("RESOURCE.CRE") && group.Files.Contains("mod.bcs"),"Lost an alias or death source "+group.Title+" "+String.Join(" ",group.Files));
+        Check(found.Single(x=>x.Id=="TWIN").Title.Contains("甲") &&
+            found.Single(x=>x.Id=="GHOST").Files.Single()=="mod.bcs" &&
+            found.Single(x=>x.Id=="NONAME").Files.Single()=="UNNAMED.CRE" &&
+            found.Single(x=>x.Id==new string('A',32)).Files.Single()=="UPDATE.CRE" &&
+            found.Count(x=>x.Person)==5 && !catalog.CreatureScripts.Contains("NoName"),
+            "Same title, unknown name, override, known portrait or script-only death");
+        Console.WriteLine("PASS discovery aliases, overrides, script-only death, same names, known entries, no edit promotion");
     }
 
     private static void Installed(string root)
     {
         var catalog = ResourceCatalog.Open(root, "zh_CN");
+        string game=GameProfile.All[1].IsValidInstall(root) ? "BG2EE" : "BGEE";
+        var index=WorldReferences.Load(root,"zh_CN");
+        var candidates=DiscoveryCandidate.Collect(game,catalog,index);
+        Check(!candidates.Any(x=>x.Files.Length==0 || (x.Person && x.Id=="DRIZZT")) &&
+            candidates.Any(x=>!x.Person && x.Files.Any(f=>f.EndsWith(".DLG")) && x.Files.Any(f=>f.EndsWith(".BCS"))),
+            "Missing installation sources, or Drizzt listed as unreviewed");
+        Console.WriteLine("PASS {0} story={1} actors={2} incomplete={3}",game,candidates.Count(x=>!x.Person),
+            candidates.Count(x=>x.Person),index.Incomplete);
         Check(catalog.CreatureNames("DRIZZT").SequenceEqual(new[] { "崔斯特" }), "Localized DRIZZT");
-        bool sequel = GameProfile.All.Single(game => game.Id == "BG2EE").IsValidInstall(root);
+        bool sequel = game=="BG2EE";
         string code = sequel ? "NobleOrder" : "Ogre";
         var names = catalog.CreatureNames(code);
         Check(names.Length > 1 && names.All(SpellPicker.HasText) && names.Distinct().Count() == names.Length,
