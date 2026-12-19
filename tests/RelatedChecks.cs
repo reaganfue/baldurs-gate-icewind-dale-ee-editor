@@ -37,7 +37,7 @@ namespace ThreeRealms
             {
                 timer.Tick+=delegate {
                     timer.Stop();
-                    var modal=Application.OpenForms.Cast<Form>().SingleOrDefault(f=>f.Modal);
+                    var modal=Application.OpenForms.Cast<Form>().SingleOrDefault(f=>f.Modal && f!=host && f.Visible);
                     try { Need(modal!=null,"Missing dialog"); ran=true; check(modal); }
                     catch(Exception ex) { failure=ex; }
                     finally { if(modal!=null && modal.Visible) modal.Close(); }
@@ -213,6 +213,7 @@ namespace ThreeRealms
                     second.Game.Globals.Find("SPRITE_IS_DEADGORF")==null,"Duel changed unselected opponent");
                 Console.WriteLine("PASS related story/NPC preview, conflicts, cancellation, exact undo and duel branch updates");
                 CheckInheritance(host,tabs,second,one,temp);
+                CheckItemFlags(world,host,tabs,args,temp);
                 world.SetContext(GameProfile.All[0],new SaveSession(path),null);
                 Need(!Button(host,"StoryRevertBatch").Enabled && !Button(host,"InheritanceRevertBatch").Enabled,
                     "Old batch remained available for another game");
@@ -275,6 +276,138 @@ namespace ThreeRealms
             Need(source.SequenceEqual(File.ReadAllBytes(path)) && disk.SequenceEqual(File.ReadAllBytes(second.Target)),
                 "Cross-game preview, transfer or undo wrote to disk");
             Console.WriteLine("PASS cross-game apply, clear source, cross-tab undo of prior edits and occupied target");
+        }
+        static void EditFlags(Form host,string code,Action<Form> check)
+        {
+            Open(host,"ViewImportItems",items=>{
+                var grid=Find<DataGridView>(items,"ImportItemsList");
+                var sodRows=grid.Rows.Cast<DataGridViewRow>().Where(r=>
+                    ((string)r.Cells[3].Value).StartsWith("BD_SOD_IMPORT_",StringComparison.Ordinal)).ToArray();
+                Need(sodRows.Length==11 && sodRows.All(r=>{
+                    string tip=r.Cells[7].ToolTipText;
+                    return tip.Contains("BD_HAVE_SOD = 1") && tip.Contains("標記為 0") &&
+                        tip.Contains("持有") && tip.Contains("設為 1");
+                }),"BDSODIMP checks zero before setting a held item's marker to one");
+                var row=grid.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==code);
+                grid.CurrentCell=row.Cells[0];
+                Open(items,"AdjustImportFlags",dialog=>{
+                    Need((string)Table(dialog).CurrentRow.Cells[1].Value==(string)row.Cells[3].Value,
+                        "Selected item was not the starting marker");
+                    check(dialog);
+                });
+            });
+        }
+        static void CheckItemFlags(WorldStateView world,Form host,TabControl tabs,string[] args,string temp)
+        {
+            const string shared="BG1DRIZZTITEM", pants="BG1PANTALOONS", sod="BD_HAVE_SOD", last="BD_SOD_IMPORT_11";
+            var data=SaveData.Parse(Slot.ReadGam(args[1]));
+            data.Globals.Set(shared,1);
+            data.Globals.Set(sod,0);
+            data.Globals.Set(pants,0);
+            data.Globals.Set("SPRITE_IS_DEADC6DRIZZ2",3);
+            var disk=data.Bytes;
+            string path=Save(temp,"000000008-二代標記",disk);
+            var target=new SaveSession(path);
+            var vars=target.Game.Globals;
+            vars.Remove(pants);
+            vars.Set(shared,0);
+            var before=target.Game.Bytes;
+            world.SetContext(GameProfile.All[1],target,null);
+            tabs.SelectedIndex=1;
+            var undo=Button(host,"InheritanceRevertBatch");
+            EditFlags(host,"SW1H16",dialog=>{
+                var keys=Table(dialog).Rows.Cast<DataGridViewRow>().Select(r=>(string)r.Cells[1].Value).ToArray();
+                Need(keys.Length==14 && keys.Distinct().Count()==14 && keys.Contains(sod) && keys.Contains(pants) &&
+                    keys.Contains(shared) && Enumerable.Range(1,11).All(n=>keys.Contains("BD_SOD_IMPORT_"+n.ToString("00"))),
+                    "Shared gear must not duplicate a flag or pull in unrelated fields");
+                var evidence=Find<TextBox>(dialog,"RelatedDetail").Text;
+                Need(new[]{"SW1H15","SW1H16","CHAN06","未選一代來源","二代"}.All(s=>evidence.Contains(s)),
+                    "Missing three linked item holdings while selecting a BG2 flag");
+                Choose(dialog,shared,1);
+                Choose(dialog,sod,0);
+                Choose(dialog,last,1);
+                Preview(dialog,2);
+                Need(Find<Label>(dialog,"RelatedStatus").Text.Contains("龍矛前置") &&
+                    Find<Label>(dialog,"RelatedStatus").Text.Contains("未符合"),"Missing unmet SoD prerequisite");
+                Picture(dialog,args,"ImportWarning");
+                Button(dialog,"BackRelated").PerformClick();
+                Choose(dialog,sod,1);
+                Preview(dialog,3);
+                Need(!Find<Label>(dialog,"RelatedStatus").Text.Contains("未符合"),"Preview ignored planned prerequisite");
+                Need(Find<Label>(dialog,"RelatedStatus").Text.Contains("地區腳本"),
+                    "Distinguish the later area check from the opening script");
+            });
+            Need(!undo.Enabled && target.Game.Bytes.SequenceEqual(before),"Cancelled flag plan changed the draft");
+            EditFlags(host,"MISC47",dialog=>{
+                Need(Find<TextBox>(dialog,"RelatedDetail").Text.Contains("未選一代來源"),
+                    "An absent source looked like a negative item check");
+                Choose(dialog,pants,1);
+                Choose(dialog,shared,1);
+                Choose(dialog,last,1);
+                Choose(dialog,sod,1);
+                Picture(dialog,args,"ImportEdit");
+                Preview(dialog,4);
+                Picture(dialog,args,"ImportPreview");
+                Button(dialog,"ApplyRelated").PerformClick();
+            });
+            Need(undo.Enabled && undo.Text=="復原標記" && vars.Find(pants).Value==1 && vars.Find(shared).Value==1 &&
+                vars.Find(sod).Value==1 && vars.Find(last).Value==1 && vars.Find("SPRITE_IS_DEADC6DRIZZ2").Value==3 &&
+                vars.Find("BD_SOD_IMPORT_01")==null && File.ReadAllBytes(path).SequenceEqual(disk),
+                "Wrong target, extra flags or implicit save");
+            var actual=SaveData.Parse(target.Game.Bytes);
+            Need(actual.Actors.Zip(data.Actors,(a,b)=>a.Creature.SequenceEqual(b.Creature)).All(v=>v),
+                "Setting a marker changed a character or inventory");
+            undo.PerformClick();
+            Need(!undo.Enabled && vars.Find(pants).Changed && !vars.Find(pants).Value.HasValue &&
+                vars.Find(shared).Changed && vars.Find(shared).Value==0 && target.Game.Bytes.SequenceEqual(before),
+                "Undo lost prior drafts");
+            EditFlags(host,"CHAN06",dialog=>{
+                Choose(dialog,pants,1);
+                Choose(dialog,sod,1);
+                Preview(dialog,2);
+                vars.Set(sod,2);
+                Button(dialog,"ApplyRelated").PerformClick();
+                Need(!Button(dialog,"ApplyRelated").Enabled && !vars.Find(pants).Value.HasValue &&
+                    vars.Find(sod).Value==2,"Outdated plan was partially applied");
+                vars.Revert(sod);
+            });
+            EditFlags(host,"SW1H15",dialog=>{
+                Choose(dialog,last,1);
+                Preview(dialog,1);
+                using(var handle=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.Read))
+                    Button(dialog,"ApplyRelated").PerformClick();
+                Need(!Button(dialog,"ApplyRelated").Enabled && !undo.Enabled &&
+                    target.Game.Bytes.SequenceEqual(before),"Occupied target accepted flags");
+            });
+            var damaged=SaveData.Parse(disk);
+            damaged.Globals.Set("BD_HAVE_XXX",1);
+            var ambiguous=damaged.Bytes;
+            System.Text.Encoding.ASCII.GetBytes("bd_have_sod").CopyTo(ambiguous,
+                SaveData.Parse(ambiguous).Globals.Find("BD_HAVE_XXX").Offset);
+            var different=new SaveSession(Save(temp,"000000009-重名",ambiguous));
+            world.SetContext(GameProfile.All[1],different,null);
+            EditFlags(host,"MISC47",dialog=>{
+                var grid=Table(dialog);
+                grid.CurrentCell=grid.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==sod).Cells[0];
+                Need(!Find<ComboBox>(dialog,"RelatedChoice").Enabled,"Duplicate prerequisite became selectable");
+                Choose(dialog,last,1);
+                Preview(dialog,1);
+                Need(Find<Label>(dialog,"RelatedStatus").Text.Contains("無法判讀"),"Duplicate prerequisite treated as known");
+                Button(dialog,"ApplyRelated").PerformClick();
+            });
+            Need(different.Game.Globals.Find(last).Value==1 && different.Game.Globals.Find(sod).ReadOnlyReason!=null,
+                "The ambiguous prerequisite should not block a separate, explicit choice");
+            tabs.SelectedIndex=2;
+            var across=Button(host,"StoryRevertBatch");
+            Need(across.Enabled && across.Text=="復原標記","Cross-tab item flag undo missing");
+            across.PerformClick();
+            Need(different.Game.Bytes.SequenceEqual(ambiguous),"Flag undo changed unknown bytes");
+            world.SetContext(GameProfile.All[0],new SaveSession(args[0]),null);
+            tabs.SelectedIndex=1;
+            Open(host,"ViewImportItems",items=>Need(!Button(items,"AdjustImportFlags").Enabled,
+                "BGEE must not offer a BG2 flag write"));
+            Need(File.ReadAllBytes(path).SequenceEqual(disk),"A flag preview wrote the file");
+            Console.WriteLine("PASS 15 item conditions, shared markers, projected SoD prerequisite, cancel, undo and conflicts");
         }
         [STAThread]
         static int Main(string[] args)

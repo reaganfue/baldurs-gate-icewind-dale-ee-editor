@@ -141,6 +141,37 @@ namespace ThreeRealms
             AssertRule(rules, "DRIZZTENCOUNTER", "地區與事件", "AR2601.BCS", 0, 1);
             AssertRule(rules, "DRIZZTFIGHTBODHI", "任務進度", "C6DRIZZ1.DLG", 0, 1);
             AssertRule(rules, "ATTACKEDDRIZZT", "同伴與關係", "C6BRUEN2.BCS", 0, 1);
+            AssertRule(rules, "HARPERJOB", "任務進度", "RYLOCK.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "LYROSJOB", "任務進度", "LYROS.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "HARPERFIGHT", "勢力與陣營", "HARPFGT.BCS", 0, 1);
+            AssertRule(rules, "JAHEIRABANDITPLOT", "任務進度", "JAHEIRAJ.DLG", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+            AssertRule(rules, "JAHEIRARETURNS", "同伴與關係", "BALDUR.BCS", 0, 1, 2);
+            AssertRule(rules, "TERMINSELSPAWN", "任務進度", "JAHEIRA.BCS", 0, 1, 2, 3, 4, 5);
+            AssertRule(rules, "ELMINSTERFORGIVES", "任務進度", "JATERMIN.DLG", 0, 1);
+            AssertRule(rules, "KANGAXXQUEST", "任務進度", "HLSKULL.DLG", 0, 1);
+            AssertRule(rules, "USEDCRYPT0331", "地區與事件", "CRYPT331.BCS", 0, 1, 2);
+            AssertRule(rules, "KRUINTALKED", "地區與事件", "GITHSPWN.BCS", 0, 1);
+            AssertRule(rules, "TALKEDTOSAREVOK", "同伴與關係", "SAREV25A.DLG", 0, 1);
+            AssertRule(rules, "SAREVOKTOLDPROPOSAL", "同伴與關係", "SAREV25A.DLG", 0, 1);
+            AssertRule(rules, "IMOENSUMMONED", "同伴與關係", "IMOEN25A.DLG", 0, 1, 2);
+            AssertRule(rules, "IMOENSPAWNPLANE", "地區與事件", "AR4500.BCS", 0, 1);
+            AssertRule(rules, "SENDAICUTSCENE1", "任務進度", "TP6109.BCS", 0, 1, 2);
+            AssertRule(rules, "SENDAICUTSCENE2", "任務進度", "TP6110A.BCS", 0, 1, 2, 3);
+            AssertRule(rules, "SENDAICUTSCENE3", "任務進度", "SENDAI.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "SENDAIFINALBATTLE", "任務進度", "AR6108.BCS", 0, 1);
+            foreach (var pair in new[] { new[] { "HARPERJOB", "LYROSJOB" },
+                new[] { "JAHEIRAHARPERPLOT", "JAHEIRABANDITPLOT" },
+                new[] { "JAHEIRAHARPERPLOT", "JAHEIRARETURNS" },
+                new[] { "TERMINSELSPAWN", "ELMINSTERFORGIVES" },
+                new[] { "KANGAXXQUEST", "USEDCRYPT0331" },
+                new[] { "TALKEDTOSAREVOK", "SAREVOKTOLDPROPOSAL" },
+                new[] { "IMOENSUMMONED", "IMOENSPAWNPLANE" },
+                new[] { "SENDAICUTSCENE2", "SENDAICUTSCENE3" },
+                new[] { "SENDAICUTSCENE3", "SENDAIFINALBATTLE" },
+                new[] { "SENDAIFINALBATTLE", "ENCLAVE" } })
+                Expect(Get<string[]>(rules[pair[0]], "Related").Contains(pair[1]) &&
+                    Get<string[]>(rules[pair[1]], "Related").Contains(pair[0]),
+                    "Eighth-round stages must link in both directions: " + String.Join(" / ", pair));
             Expect(Get<string[]>(rules["DRIZZTFIGHTBODHI"], "Related").Contains("BG1DRIZZTITEM") &&
                 Get<string[]>(rules["DRIZZTFIGHTBODHI"], "Related").Contains("DRIZZTENCOUNTER") &&
                 Get<string[]>(rules["DRIZZTFIGHTBODHI"], "Related").Contains("ATTACKEDDRIZZT"),
@@ -183,7 +214,11 @@ namespace ThreeRealms
             foreach (string key in new[] { "JANLISSAPLOT", "KEEPPLOT", "PALADINORDER", "TANNERPLOT2", "OHH_CABRINA25",
                 "KIDNAP", "HAERDALISGEMQUEST", "PALADINGIRLDEAD", "UDDROWPLOT", "ASYLUMPLOT", "ELVENCITYTREE", "YAGASHURAHEART",
                 "QUAYLERAELIS", "SLAVINGJERK", "LOGANJOB2", "CLOSEDEMOGORGONTEMPLE", "MARLOWEJOB", "CHALLENGESDONE", "TALKEDTOSOLAR",
-                "DRIZZTENCOUNTER", "DRIZZTFIGHTBODHI", "ATTACKEDDRIZZT" })
+                "DRIZZTENCOUNTER", "DRIZZTFIGHTBODHI", "ATTACKEDDRIZZT",
+                "HARPERJOB", "LYROSJOB", "HARPERFIGHT", "JAHEIRABANDITPLOT", "JAHEIRARETURNS",
+                "TERMINSELSPAWN", "ELMINSTERFORGIVES", "KANGAXXQUEST", "USEDCRYPT0331", "KRUINTALKED",
+                "TALKEDTOSAREVOK", "SAREVOKTOLDPROPOSAL", "IMOENSUMMONED", "IMOENSPAWNPLANE",
+                "SENDAICUTSCENE1", "SENDAICUTSCENE2", "SENDAICUTSCENE3", "SENDAIFINALBATTLE" })
                 Expect(StoryCatalog.Story("BG2EE").Any(rule => rule.Key == key) &&
                     !StoryCatalog.Story("BGEE").Any(rule => rule.Key == key) &&
                     !StoryCatalog.Story("IWDEE").Any(rule => rule.Key == key),
@@ -253,6 +288,18 @@ namespace ThreeRealms
             AssertDeathCheck(references, "BEGINCHALLENGE2", "SPRITE_IS_DEADCHALPC01", "AR4500.BCS");
             AssertDeathCheck(references, "DRIZZTFIGHTBODHI", "SPRITE_IS_DEADC6DRIZZ2", "AR0809.BCS");
             AssertDeathCheck(references, "ATTACKEDDRIZZT", "SPRITE_IS_DEADC6DRIZZ2", "AR0809.BCS");
+            AssertDeathCheck(references, "HARPERJOB", "SPRITE_IS_DEADXAPPREN1", "RYLOCK.DLG");
+            AssertDeathCheck(references, "HARPERJOB", "SPRITE_IS_DEADXAPPREN2", "RYLOCK.DLG");
+            AssertDeathCheck(references, "JAHEIRABANDITPLOT", "SPRITE_IS_DEADERTOF", "JAHEIRA.BCS");
+            AssertDeathCheck(references, "KRUINTALKED", "SPRITE_IS_DEADKRUIN", "GITHSPWN.BCS");
+            AssertDeathCheck(references, "SAREVOKTOLDPROPOSAL", "SPRITE_IS_DEADIMOEN2", "SAREV25A.DLG");
+            AssertDeathCheck(references, "IMOENSUMMONED", "SPRITE_IS_DEADIMOEN2", "FATESP.DLG");
+            AssertDeathCheck(references, "SENDAICUTSCENE1", "SPRITE_IS_DEADSENKEN01", "TP6109.BCS");
+            AssertDeathCheck(references, "SENDAICUTSCENE2", "SPRITE_IS_DEADSENLICH", "TP6110A.BCS");
+            AssertDeathCheck(references, "SENDAIFINALBATTLE", "SPRITE_IS_DEADSENDAI4", "AR6108.BCS");
+            Expect(creatures.CreatureNames("SENDAI4").Contains("仙黛") &&
+                creatures.CreatureNames("SENDAI").Contains("仙黛") &&
+                creatures.CreatureNames("IMOEN2").Contains("爱蒙"), "The named Sendai instances and Imoen death code must resolve.");
             Console.WriteLine("BG2 story references and exact nonzero choice operands verified for {0} rules.", Bg2Story.Rules.Length);
         }
 

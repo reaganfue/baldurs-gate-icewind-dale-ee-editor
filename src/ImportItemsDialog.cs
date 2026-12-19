@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace ThreeRealms
@@ -10,6 +12,8 @@ namespace ThreeRealms
         internal const string SecondUnavailable = "未選二代目標";
         private const string Sod = "BD_HAVE_SOD";
         private readonly DataGridView table;
+        internal Func<ComparisonBatch,string> CommitFlags;
+        internal ComparisonBatch Applied { get; private set; }
 
         internal string SelectedVariable { get { return table.CurrentRow == null ? null : (string)table.CurrentRow.Cells[3].Value; } }
 
@@ -57,7 +61,8 @@ namespace ThreeRealms
                     secondItems.Describe(item.Code), second == null ? SecondUnavailable : Saved(variable), Draft(variable),
                     drizzt ? "崔斯特共用標記" : sodItem ? "另查龍矛前置" : "開場檢查物品");
                 table.Rows[row].Cells[7].ToolTipText = drizzt ? "AR0602.BCS 檢查這三件裝備是否至少持有一件。" :
-                    sodItem ? "BDSODIMP 檢查龍矛前置及個別物品標記是否都為 1。" : "AR0602.BCS 另檢查是否持有黃金泡褲。";
+                    sodItem ? "BDSODIMP 開場檢查 BD_HAVE_SOD = 1、個別標記為 0 且隊伍持有這件物品，符合時將標記設為 1。" :
+                    "AR0602.BCS 另檢查是否持有黃金泡褲。";
             }
             if (firstItems.Incomplete) table.Columns[2].ToolTipText = "部分隊員的物品欄無法核對，僅列已確認的持有者。";
             if (secondItems.Incomplete) table.Columns[4].ToolTipText = "部分隊員的物品欄無法核對，僅列已確認的持有者。";
@@ -68,18 +73,40 @@ namespace ThreeRealms
             note.ForeColor = ReferenceUi.Muted;
             AddWide(layout, note, 4, SizeType.Absolute, 45);
 
-            var jump = ReferenceUi.Button("查看選定的二代變數", "InspectImportKey", true);
+            var adjust = ReferenceUi.Button("調整二代標記…", "AdjustImportFlags", true);
+            adjust.Enabled = second != null;
+            adjust.Click += delegate {
+                if (second == null || SelectedVariable == null || CommitFlags == null) return;
+                var rules = StoryCatalog.Story("BG2EE").ToDictionary(r => r.Key, StringComparer.OrdinalIgnoreCase);
+                string slot = Path.GetFileName(String.Equals(Path.GetFileName(secondSlot), "BALDUR.GAM",
+                    StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(secondSlot) : secondSlot);
+                Func<string,string> evidence = key => String.Join("\r\n", ImportItem.Rules
+                    .Where(item => item.Variable == key)
+                    .Select(item => item.Name + "（" + item.Code + "）　一代 " + firstItems.Describe(item.Code) +
+                        "　　二代 " + secondItems.Describe(item.Code)));
+                using (var plan = new RelatedDialog(Font, rules[SelectedVariable], key => rules[key],
+                    second.Globals, null, slot, evidence))
+                {
+                    plan.Commit = CommitFlags;
+                    if (plan.ShowDialog(this) != DialogResult.OK || plan.Applied == null) return;
+                    Applied = plan.Applied;
+                    DialogResult = DialogResult.OK;
+                }
+            };
+            var jump = ReferenceUi.Button("查看選定的二代變數", "InspectImportKey");
             jump.Enabled = second != null;
             jump.DialogResult = DialogResult.OK;
             var close = ReferenceUi.Button("關閉", "CloseItems");
             close.DialogResult = DialogResult.Cancel;
             CancelButton = close;
-            var buttons = ReferenceUi.Table(3);
+            var buttons = ReferenceUi.Table(4);
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 158));
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
             buttons.Controls.Add(jump, 1, 0);
-            buttons.Controls.Add(close, 2, 0);
+            buttons.Controls.Add(adjust, 2, 0);
+            buttons.Controls.Add(close, 3, 0);
             AddWide(layout, buttons, 5, SizeType.Absolute, 32);
             Controls.Add(layout);
             ActiveControl = table;

@@ -109,7 +109,9 @@ namespace ThreeRealms
                     Need(Detail(review).RowCount==2 && (string)Select(Detail(review),saved).Cells[2].Value=="1",
                         "Missing underlying victory conditions");
                     Filter(review,"全部分支");
-                    Need(List(review).RowCount==2,"Missing first-game branch groups");
+                    Need(List(review).RowCount==4,"Missing first-game branch groups");
+                    Filter(review,"全部分支","斯瑞克斯");
+                    Need(List(review).RowCount==2,"A wager and an answer need separate checks");
                     Filter(review,"未對照","崔斯特瑞姆");
                     Need(List(review).RowCount==1 && (string)Detail(review)[1,0].Value=="DRIZZTGNOLLS" &&
                         (string)Detail(review)[3,0].Value=="5","Missing unlisted counter");
@@ -118,6 +120,22 @@ namespace ThreeRealms
                         !Button(review,"ReviewOpen").Enabled,"Ghost selection after empty filter");
                 });
                 Need(events==0 && !v.HasChanges && first.Game.Bytes.SequenceEqual(data.Bytes),"Review changed the slot");
+                var thrix=new[]{"BD_THRIX_RIDDLE_WON","BD_THRIX_RIDDLE_LOST","BD_THRIX_SACRIFICE_COMPANION",
+                    "BD_THRIX_SACRIFICE_SELF","BD_THRIX_WON"};
+                foreach(var key in thrix) v.Set(key,1);
+                world.SetContext(GameProfile.All[0],first,null);
+                Open(host,"CheckProgress","ProgressDialog",review=>{
+                    Filter(review,"分支重疊","斯瑞克斯");
+                    Need(List(review).RowCount==2 && Detail(review).RowCount==2,"Missing wager or answer conflict");
+                    Picture(review,args,"ThrixOverlap");
+                    Filter(review,"分支重疊",thrix[4]);
+                    Need(List(review).RowCount==0,"Companion response was mistaken for a correct answer");
+                    Filter(review,"分支重疊",thrix[2]);
+                    Need(List(review).RowCount==1 && (string)Select(Detail(review),thrix[3]).Cells[3].Value=="1",
+                        "Player and companion wagers must share a check");
+                });
+                Need(thrix.All(key=>v.Find(key).Value==1) && events==0,"Overlap checks silently changed the answers");
+                foreach(var key in thrix) v.Revert(key);
                 v.Remove(surrender);
                 v.Set("BD_GLINT_ROMANCEACTIVE",2);
                 v.Set(death,0);

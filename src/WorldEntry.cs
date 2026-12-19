@@ -136,6 +136,18 @@ namespace ThreeRealms
                 (category == Other ? "目前沒有中文對照。" : "依變數名稱初步分類。") +
                 "請對照存檔或查看引用。數字可能代表階段、次數或時間，不能一律視為開關。");
         }
+        // These counters are compared to one another. Their script increments are not fixed stages.
+        internal void DescribeSecondGameCounter()
+        {
+            string key=Name.ToUpperInvariant();
+            if (key=="MINDTESTGOOD" || key=="MINDTESTBAD")
+                Describe(Tasks,"法術要塞・心智試煉"+(key=="MINDTESTGOOD" ? "正面" : "負面")+"評價次數",
+                    "ELEARB11.DLG 比較正負評價。正面次數較多時直接放行，同分或負面較多時另有奪心魔戰鬥。改值不會重播對話。");
+            else if (key=="OHB_HERO" || key=="OHB_VILLAIN")
+                Describe(Factions,"黑坑競技場・"+(key=="OHB_HERO" ? "英雄" : "反派")+"聲望",
+                    "《黑坑 2》OHBVIC01.BCS 比較反派與英雄聲望，取較高分調整勝利獎品的機率門檻。改值不會直接取得物品。");
+        }
+
         void Describe(string category, string caption, string detail)
         {
             Category = category;

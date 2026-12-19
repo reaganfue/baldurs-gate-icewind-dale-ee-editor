@@ -319,14 +319,116 @@ namespace ThreeRealms
                     "Inspection changed a draft or file");
             }
         }
+        static void CheckPairs(string root,string[] args)
+        {
+            var catalog=Catalog(root);
+            Dialogue(Path.Combine(root,"override"),"PAIR",
+                "GlobalsGT(\"Score_A\",\"Score_B\")\nGlobalsLT(\"Score_A\",\"Absent\")\n"+
+                "GlobalsEqual(\"Score_A\",\"REMOVED\")\nGlobalsGT(\"Score_A\",\"Dupe\")\n"+
+                "GlobalsEqual(\"Score_A\",\"BadField\")\nGlobalsGT(\"Score_B\",\"Score_C\")\n");
+            var data=SaveData.Parse(Slot.ReadGam(args[0]));
+            data.Globals.Set("SCORE_A",-8);
+            data.Globals.Set("SCORE_B",-4);
+            data.Globals.Set("REMOVED",-8);
+            data.Globals.Set("DUPE",3);
+            data.Globals.Set("COPY",2);
+            data.Globals.Set("BADFIELD",0);
+            var other=SaveData.Parse(data.Bytes);
+            other.Globals.Set("SCORE_A",7);
+            other.Globals.Set("SCORE_B",8);
+            other.Globals.Set("ABSENT",11);
+            var bytes=data.Bytes;
+            var entries=SaveData.Parse(bytes).Globals;
+            Encoding.ASCII.GetBytes("dupe").CopyTo(bytes,entries.Find("COPY").Offset);
+            bytes[entries.Find("BADFIELD").Offset+0x20]=8;
+            var target=new SaveSession(SlotPath(root,"000000004-比分",bytes));
+            target.Game.Globals.Set("SCORE_A",5);
+            target.Game.Globals.Set("SCORE_B",4);
+            target.Game.Globals.Remove("REMOVED");
+            var comparisonBytes=other.Bytes;
+            comparisonBytes[SaveData.Parse(comparisonBytes).Globals.Find("DUPE").Offset+0x20]=8;
+            var compared=SlotPath(root,"000000005-對照",comparisonBytes);
+            var draft=target.Game.Bytes;
+            using(var form=new Form {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,
+                Location=new Point(-5000,-5000),ClientSize=new Size(920,420),Font=new Font("Microsoft JhengHei UI",10)})
+            {
+                var world=new WorldStateView(new Preferences()){Dock=DockStyle.Fill};
+                form.Controls.Add(world);
+                form.Show();
+                world.SetContext(GameProfile.All[0],target,catalog);
+                world.SetComparison(compared);
+                Find<TextBox>(form,"GlobalSearch").Text="SCORE_A";
+                Inspect(form,"GlobalSources","ReferenceDialog",dialog=>{
+                    var linked=Grid(dialog,"SourceVariables");
+                    var duplicate=linked.Rows.Cast<DataGridViewRow>().Single(r=>
+                        String.Equals((string)r.Cells[1].Value,"dupe",StringComparison.OrdinalIgnoreCase));
+                    Need((string)duplicate.Cells[1].Value=="DUPE" && (string)duplicate.Cells[3].Value=="無法判讀",
+                        "Mixed-case ambiguous variable must keep the first spelling and stay unreadable");
+                    var list=Grid(dialog,"ReferenceList");
+                    var filter=Find<ComboBox>(dialog,"ReferenceResult");
+                    filter.SelectedItem="草稿改變判斷";
+                    Need(list.RowCount==1 && (string)list[4,0].Value=="不符合" && (string)list[5,0].Value=="符合" &&
+                        (string)list[6,0].Value=="不符合","Pair verdicts did not use both operands from each snapshot");
+                    Need((string)linked.CurrentRow.Cells[1].Value=="SCORE_B","Other operand not selected");
+                    filter.SelectedItem="與對照判斷不同";
+                    Need(list.RowCount==1,"Pair difference missing");
+                    filter.SelectedItem="草稿缺值或無法判讀";
+                    var unknown=list.Rows.Cast<DataGridViewRow>().ToArray();
+                    Need(unknown.Length==4 && unknown.Count(r=>r.Cells[5].Value.ToString().Contains("無法判讀"))==2 &&
+                        unknown.Any(r=>r.Cells[5].Value.ToString().Contains("待刪除") && (string)r.Cells[4].Value=="符合") &&
+                        unknown.Any(r=>r.Cells[5].Value.ToString().Contains("未記錄") && (string)r.Cells[6].Value=="符合"),
+                        "A missing, removed, unreadable or duplicate operand was treated as numeric");
+                    var dupe=unknown.Single(r=>r.Cells[2].Value.ToString().Contains("Dupe"));
+                    var bad=unknown.Single(r=>r.Cells[2].Value.ToString().Contains("BadField"));
+                    Need(dupe.Cells[4].ToolTipText.Contains("同名") && dupe.Cells[5].ToolTipText.Contains("同名") &&
+                        dupe.Cells[6].ToolTipText.Contains("型別 8") && bad.Cells[5].ToolTipText.Contains("型別 8") &&
+                        bad.Cells[6].ToolTipText.Length==0 && duplicate.Cells[3].ToolTipText.Contains("同名") &&
+                        duplicate.Cells[4].ToolTipText.Contains("型別 8"),"Missing or mixed reasons for unknown pair operands");
+                    list.CurrentCell=dupe.Cells[0];
+                    var note=Find<TextBox>(dialog,"ReferenceLimits");
+                    Need(note.Text.Contains("DUPE") && note.Text.Contains("同名") && note.Text.Contains("型別 8"),
+                        "Selecting a pair must explain ambiguous values without a mouse");
+                    Picture(dialog,args,"PairReasons");
+                    list.CurrentCell=bad.Cells[0];
+                    Need(!note.Text.Contains("同名") && note.Text.Contains("型別 8"),"Stale explanation after changing pair");
+                    filter.SelectedItem="雙變數判斷";
+                    Need(list.RowCount==5 && filter.Text=="雙變數判斷","No pair filter");
+                    Picture(dialog,args,"PairChecks");
+                });
+                Find<TextBox>(form,"GlobalSearch").Text="SCORE_B";
+                Inspect(form,"GlobalSources","ReferenceDialog",dialog=>{
+                    var list=Grid(dialog,"ReferenceList");
+                    var linked=Grid(dialog,"SourceVariables");
+                    int row=list.Rows.Cast<DataGridViewRow>().Single(r=>r.Cells[2].Value.ToString().Contains("Score_C")).Index;
+                    list.CurrentCell=list[0,row];
+                    Need(String.Equals((string)linked.CurrentRow.Cells[1].Value,"SCORE_C",StringComparison.OrdinalIgnoreCase),
+                        "Same file did not update the selected pair");
+                    Find<ComboBox>(dialog,"ReferenceResult").SelectedItem="草稿改變判斷";
+                    Need(list.RowCount==1 && (string)list[5,0].Value=="符合" &&
+                        (string)linked.CurrentRow.Cells[1].Value=="SCORE_A","Comparison reversed when entered from its right operand");
+                    Button(dialog,"OpenSourceVariable").PerformClick();
+                });
+                Need(Find<TextBox>(form,"GlobalName").Text=="SCORE_A","Pair navigation missed its other key");
+                Inspect(form,"CheckProgress","ProgressDialog",review=>{
+                    Find<ComboBox>(review,"ReviewGroup").SelectedItem="判斷改變";
+                    Need(Grid(review,"ReviewList").RowCount==2 && Find<Label>(review,"ReviewImpact").Text.Contains("變為符合 1") &&
+                        Find<Label>(review,"ReviewImpact").Text.Contains("無法比較"),"Pair impact missing or incomplete checks hidden");
+                });
+                Need(bytes.SequenceEqual(File.ReadAllBytes(target.Target)) && comparisonBytes.SequenceEqual(File.ReadAllBytes(compared)) &&
+                    draft.SequenceEqual(target.Game.Bytes),"Pair inspection changed a save or draft");
+            }
+        }
         static void CheckReunion(string root,string[] args)
         {
             const string key="BG1DRIZZTITEM";
             var saved=SaveData.Parse(Slot.ReadGam(args[2]));
             saved.Globals.Set(key,0);
+            saved.Globals.Set("MINDTESTGOOD",4);
+            saved.Globals.Set("MINDTESTBAD",2);
             var path=SlotPath(root,"000000003-二代重逢",saved.Bytes);
             var session=new SaveSession(path);
             session.Game.Globals.Set(key,1);
+            session.Game.Globals.Set("MINDTESTBAD",5);
             byte[] before=session.Game.Bytes;
             using(var host=new Form {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,
                 Location=new Point(-5000,-5000),ClientSize=new Size(920,420),Font=new Font("Microsoft JhengHei UI",10)})
@@ -378,6 +480,27 @@ namespace ThreeRealms
                 Need(tabs.SelectedIndex==2 && Find<TextBox>(host,"StoryKey").Text=="WORKINGFORBODHI" &&
                     session.Game.Bytes.SequenceEqual(before) && File.ReadAllBytes(path).SequenceEqual(saved.Bytes),
                     "Wrong reunion target or modification during inspection");
+                tabs.SelectedIndex=0;
+                Find<TextBox>(host,"GlobalSearch").Text="心智試煉";
+                var raw=Grid(host,"GlobalList");
+                Need(raw.RowCount==2 && raw.Rows.Cast<DataGridViewRow>().All(r=>
+                    ((string)r.Cells[1].Value).StartsWith("MINDTEST")) &&
+                    Find<TextBox>(host,"GlobalInfo").Text.Contains("ELEARB11.DLG"),"Missing Chinese comparison names for MindTest");
+                Find<TextBox>(host,"GlobalSearch").Text="黑坑競技場";
+                Need(raw.Rows.Cast<DataGridViewRow>().Any(r=>String.Equals((string)r.Cells[1].Value,"OHB_HERO",StringComparison.OrdinalIgnoreCase)) &&
+                    raw.Rows.Cast<DataGridViewRow>().Any(r=>String.Equals((string)r.Cells[1].Value,"OHB_VILLAIN",StringComparison.OrdinalIgnoreCase)) &&
+                    Find<TextBox>(host,"GlobalInfo").Text.Contains("OHBVIC01.BCS"),"Missing Black Pits paired reputation");
+                Find<TextBox>(host,"GlobalSearch").Text="MINDTESTGOOD";
+                Inspect(host,"GlobalSources","ReferenceDialog",dialog=>{
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="ELEARB11";
+                    Find<ComboBox>(dialog,"ReferenceResult").SelectedItem="雙變數判斷";
+                    var list=Grid(dialog,"ReferenceList");
+                    var greater=list.Rows.Cast<DataGridViewRow>().Single(r=>r.Cells[2].Value.ToString().Contains("> MindTestBad"));
+                    Need((string)greater.Cells[4].Value=="符合" && (string)greater.Cells[5].Value=="不符合",
+                        "Changing only the other operand did not change ELEARB11.DLG");
+                    list.CurrentCell=greater.Cells[0];
+                    Picture(dialog,args,"MindTest");
+                });
             }
         }
         [STAThread]
@@ -398,6 +521,8 @@ namespace ThreeRealms
                     {
                         Run(root,args);
                         Console.WriteLine("PASS reference judgments and same-source navigation");
+                        CheckPairs(Path.Combine(root,"PairCheck"),args);
+                        Console.WriteLine("PASS paired conditions, unknown operands, direction, navigation and changes");
                         if(args.Length>=4)
                         {
                             CheckReunion(root,args);

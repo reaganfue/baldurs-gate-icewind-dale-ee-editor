@@ -20,6 +20,7 @@ namespace ThreeRealms
         readonly Button sources=ReferenceUi.Button("載入腳本索引","ReviewSources");
         readonly bool canScan;
         WorldReferences index;
+        Dictionary<string,WorldEntry> byName;
         bool loading;
         readonly Button open=ReferenceUi.Button("前往選定紀錄","ReviewOpen",true),
             related=ReferenceUi.Button("相關紀錄…","ReviewRelated");
@@ -138,6 +139,7 @@ namespace ThreeRealms
         WorldEntry Current { get { return detail.CurrentRow==null ? null : detail.CurrentRow.Tag as WorldEntry; } }
         void Inspect(string keep)
         {
+            if (index!=null) byName=ReferenceResult.Index(entries);
             if (index!=null && !group.Items.Contains("判斷改變")) group.Items.Add("判斷改變");
             results=ProgressReview.Inspect(entries,rules).OrderByDescending(i=>i.Overlap)
                 .ThenByDescending(i=>i.Resolved).ThenByDescending(i=>i.Changed).ToArray();
@@ -227,7 +229,12 @@ namespace ThreeRealms
         }
         IEnumerable<ReferenceResult> Conditions(WorldEntry field)
         {
-            return index.Details(field.Name).Where(r=>r.CanEvaluate).Select(r=>new ReferenceResult(r,field));
+            return index.Details(field.Name).Where(r=>r.CanEvaluate || r.IsPair).Select(r=>new ReferenceResult(r,field,FindOperand));
+        }
+        WorldEntry FindOperand(string key)
+        {
+            WorldEntry entry;
+            return byName.TryGetValue(key,out entry) ? entry : new WorldEntry(key,null,null,false,null);
         }
         string DescribeImpact(WorldEntry field)
         {
@@ -238,8 +245,11 @@ namespace ThreeRealms
                 return "已存 "+field.OriginalText+" → 草稿 "+field.ValueText+"，無法比較前後判斷。";
             int yes=conditions.Count(r=>r.Changed && r.Draft==true);
             int no=conditions.Count(r=>r.Changed && r.Draft==false);
-            return "單條數值判斷 "+conditions.Length+" 條　　"+(yes+no==0 ? "結果未變" :
-                "變為符合 "+yes+" 條　　不再符合 "+no+" 條");
+            int unknown=conditions.Count(r=>!r.Saved.HasValue || !r.Draft.HasValue);
+            string change=yes+no!=0 ? "變為符合 "+yes+" 條　　不再符合 "+no+" 條" :
+                unknown==0 ? "結果未變" : unknown==conditions.Length ? "" : "可比較的結果未變";
+            return "單條數值判斷 "+conditions.Length+" 條　　"+change+
+                (unknown==0 ? "" : "　無法比較 "+unknown+" 條");
         }
         internal async Task LoadIndex()
         {
