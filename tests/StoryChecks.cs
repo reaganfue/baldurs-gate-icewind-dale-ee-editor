@@ -152,12 +152,19 @@ namespace ThreeRealms
                     find.Text="章節";
                     Picture(world,args,"Chapter");
                     find.Text="崔斯特";
-                    Need(list.RowCount==3,"BGEE encounter choices missing");
+                    var encounterKeys = new string[list.RowCount];
+                    for (int i=0; i<list.RowCount; i++)
+                    {
+                        list.CurrentCell = list.Rows[i].Cells[0];
+                        encounterKeys[i] = key.Text;
+                    }
+                    Need(list.RowCount==4 && new[] { "HELPDRIZZT", "DRIZZTFIGHT", "DRIZZTGNOLLS", "HELPEDDRIZZT" }
+                        .All(k=>encounterKeys.Contains(k)),"BGEE encounter choices missing");
                     if (args.Length >= 7)
                     {
                         var size = form.ClientSize;
                         form.ClientSize = new Size(1100,446);
-                        list.CurrentCell = list.Rows[2].Cells[0];
+                        list.CurrentCell = list.Rows[Array.IndexOf(encounterKeys,"DRIZZTGNOLLS")].Cells[0];
                         Choose(choice,13);
                         Picture(world,args,"Drizzt");
                         form.ClientSize = size;
@@ -252,6 +259,10 @@ namespace ThreeRealms
                         two.Game.Globals.Find(npcKey.Text)==null,"Missing death link created or missed target");
                     JumpRelated(form,"BG1DRIZZTITEM","未記錄");
                     Need(tabs.SelectedIndex==2 && key.Text=="BG1DRIZZTITEM","Wrong return to BG2 reunion");
+                    JumpRelated(form,"SPRITE_IS_DEADC6DRIZZ2","未記錄");
+                    Need(tabs.SelectedIndex==3 && npcKey.Text=="SPRITE_IS_DEADC6DRIZZ2" &&
+                        Field<TextBox>(form,"NpcInfo").Text.Contains("AR0809.BCS") && two.Game.Globals.Find(npcKey.Text)==null,
+                        "The graveyard Drizzt must be identified independently without adding a counter");
                     world.SetContext(GameProfile.All[0],slot,first);
                     tabs.SelectedIndex = 2;
                     find.Text = "HELPDRIZZT";

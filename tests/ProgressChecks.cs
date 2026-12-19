@@ -223,6 +223,7 @@ namespace ThreeRealms
                 });
                 Need(tabs.SelectedIndex==2 && Find<TextBox>(host,"StoryKey").Text=="GORFWONFIGHT" &&
                     second.Game.Bytes.SequenceEqual(raw),"Story jump or read-only guarantee failed");
+                CheckIncompleteBranches(world,host,tabs,root,args[1]);
                 var current=SaveData.Parse(raw);
                 current.Globals.Set("NEERAROMANCEACTIVE",2);
                 current.Globals.Set("DORNROMANCEACTIVE",2);
@@ -261,6 +262,36 @@ namespace ThreeRealms
                 });
                 Console.WriteLine("PASS progress checks, missing/zero, unknown, same-game comparison, branch edits, navigation and undo");
             }
+        }
+        static void CheckIncompleteBranches(WorldStateView world,Form host,TabControl tabs,string root,string template)
+        {
+            var data=SaveData.Parse(Slot.ReadGam(template));
+            data.Globals.Set("AERIEROMANCEACTIVE",2);
+            data.Globals.Set("DORNROMANCEACTIVE",2);
+            data.Globals.Set("VICONIAROMANCEACTIVE",2);
+            var bytes=data.Bytes;
+            var saved=SaveData.Parse(bytes).Globals;
+            bytes[saved.Find("VICONIAROMANCEACTIVE").Offset+0x20]=6;
+            var session=new SaveSession(Save(root,"000000005-部分資料",bytes));
+            var draft=session.Game.Globals;
+            draft.Set("DORNROMANCEACTIVE",0);
+            world.SetContext(GameProfile.All[1],session,null);
+            tabs.SelectedIndex=0;
+            Open(host,"CheckProgress","ProgressDialog",review=>{
+                Filter(review,"已解除");
+                Need(List(review).RowCount==0,"One readable and one unreadable flag can still overlap");
+                Filter(review,"全部分支","VICONIAROMANCEACTIVE");
+                Need((string)List(review)[4,0].Value=="無法判定","Uncertain overlap reported as resolved");
+            });
+            draft.Set("AERIEROMANCEACTIVE",0);
+            world.SetContext(GameProfile.All[1],session,null);
+            Open(host,"CheckProgress","ProgressDialog",review=>{
+                Filter(review,"已解除","VICONIAROMANCEACTIVE");
+                Need(List(review).RowCount==1,"One unreadable flag alone cannot sustain an overlap");
+                Filter(review,"無法判讀","VICONIAROMANCEACTIVE");
+                Need(List(review).RowCount==1,"Setting other flags must preserve the unreadable warning");
+            });
+            Need(File.ReadAllBytes(session.Target).SequenceEqual(bytes),"Inspecting a partial group wrote to disk");
         }
         [STAThread]
         static int Main(string[] args)

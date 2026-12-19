@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace ThreeRealms
@@ -15,6 +16,11 @@ namespace ThreeRealms
         readonly ComboBox group=BagLayout.Choices("檢查分類");
         readonly TextBox search=new TextBox {Name="ReviewSearch",AccessibleName="搜尋條件或代碼",Dock=DockStyle.Fill};
         readonly Label counts=ReferenceUi.Caption(""), note=ReferenceUi.Caption(""), shown=ReferenceUi.Caption("");
+        readonly Label impact=ReferenceUi.Caption("");
+        readonly Button sources=ReferenceUi.Button("載入腳本索引","ReviewSources");
+        readonly bool canScan;
+        WorldReferences index;
+        bool loading;
         readonly Button open=ReferenceUi.Button("前往選定紀錄","ReviewOpen",true),
             related=ReferenceUi.Button("相關紀錄…","ReviewRelated");
         readonly IEnumerable<WorldEntry> entries;
@@ -24,10 +30,14 @@ namespace ThreeRealms
         bool binding;
         internal string SelectedName { get; private set; }
         internal Func<StoryRule,string> EditRelated;
+        internal Func<Task<WorldReferences>> LoadSources;
+        internal Func<string,string> BrowseSources;
 
         internal ProgressDialog(Font font,string slot,string comparison,IEnumerable<WorldEntry> rows,
-            StoryRule[] story,Func<string,StoryRule> find)
+            StoryRule[] story,Func<string,StoryRule> find,WorldReferences references,bool available)
         {
+            canScan=available;
+            index=references;
             entries=rows;
             rules=story;
             lookup=find;
@@ -38,12 +48,12 @@ namespace ThreeRealms
             MinimizeBox=false;
             BackColor=Color.White;
             ForeColor=ReferenceUi.Ink;
-            ClientSize=new Size(992,638);
-            MinimumSize=new Size(760,510);
+            ClientSize=new Size(992,668);
+            MinimumSize=new Size(760,534);
             var body=ReferenceUi.Table();
             body.Padding=new Padding(12);
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(int height in new[]{34,34,36,-43,42,-57,40})
+            foreach(int height in new[]{34,34,36,-43,42,-57,36,40})
                 body.RowStyles.Add(height<0 ? new RowStyle(SizeType.Percent,-height) : new RowStyle(SizeType.Absolute,height));
             var title=ReferenceUi.Caption("  目前進度　"+slot+(comparison==null ? "" : "　　　唯讀對照　"+comparison));
             title.AutoEllipsis=true;
@@ -78,6 +88,16 @@ namespace ThreeRealms
             note.AutoEllipsis=true;
             body.Controls.Add(note,0,4);
             body.Controls.Add(detail,0,5);
+            var status=ReferenceUi.Table(2);
+            status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            status.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,145));
+            impact.Name="ReviewImpact";
+            impact.AutoEllipsis=true;
+            impact.ForeColor=ReferenceUi.Plum;
+            status.Controls.Add(impact,0,0);
+            status.Controls.Add(sources,1,0);
+            sources.Click+=ShowSources;
+            body.Controls.Add(status,0,6);
             var buttons=ReferenceUi.Table(4);
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));
@@ -90,7 +110,7 @@ namespace ThreeRealms
             buttons.Controls.Add(related,1,0);
             buttons.Controls.Add(open,2,0);
             buttons.Controls.Add(close,3,0);
-            body.Controls.Add(buttons,0,6);
+            body.Controls.Add(buttons,0,7);
             Controls.Add(body);
             list.CurrentCellChanged+=delegate { if(!binding) ShowFields(null); };
             detail.CurrentCellChanged+=delegate { if(!binding) ShowActions(); };
@@ -118,6 +138,7 @@ namespace ThreeRealms
         WorldEntry Current { get { return detail.CurrentRow==null ? null : detail.CurrentRow.Tag as WorldEntry; } }
         void Inspect(string keep)
         {
+            if (index!=null && !group.Items.Contains("判斷改變")) group.Items.Add("判斷改變");
             results=ProgressReview.Inspect(entries,rules).OrderByDescending(i=>i.Overlap)
                 .ThenByDescending(i=>i.Resolved).ThenByDescending(i=>i.Changed).ToArray();
             counts.Text="待儲存 "+results.Count(r=>r.Changed)+" 筆　　分支重疊 "+results.Count(r=>r.Overlap)+
@@ -136,6 +157,7 @@ namespace ThreeRealms
                 int selected=-1;
                 foreach (var item in results)
                 {
+                    if (group.Text=="判斷改變" && (!item.Changed || !Conditions(item.Fields[0]).Any(r=>r.Changed))) continue;
                     if (!item.Includes(group.Text) || (item.Title.IndexOf(caption,StringComparison.OrdinalIgnoreCase)<0 &&
                         !item.Fields.Any(f=>f.Matches(query,caption)))) continue;
                     var row=list.Rows[list.Rows.Add(item.Category,item.Title,item.Saved,item.Draft,item.State)];
@@ -197,6 +219,49 @@ namespace ThreeRealms
             open.Enabled=field!=null && !String.IsNullOrWhiteSpace(field.Name);
             var rule=field==null ? null : lookup(field.Name);
             related.Enabled=rule!=null && !ProgressReview.Invalid(field) && StoryCatalog.RelatedKeys(rule).Any();
+            sources.Enabled=!loading && (index==null ? canScan : open.Enabled);
+            sources.AccessibleName=sources.Text=loading ? "查詢中…" : index==null ? "載入腳本索引" : "查看引用…";
+            impact.Text=loading ? "正在讀取遊戲腳本與對話…" :
+                index==null ? (canScan ? "尚未載入腳本索引。載入後可篩選「判斷改變」。" : "請先載入遊戲圖鑑，才能檢查腳本條件。") :
+                (index.Incomplete ? "部分資源無法讀取。　" : "")+(field==null ? "" : DescribeImpact(field));
+        }
+        IEnumerable<ReferenceResult> Conditions(WorldEntry field)
+        {
+            return index.Details(field.Name).Where(r=>r.CanEvaluate).Select(r=>new ReferenceResult(r,field));
+        }
+        string DescribeImpact(WorldEntry field)
+        {
+            var conditions=Conditions(field).ToArray();
+            if (conditions.Length==0) return "未找到可直接核對的整數判斷。";
+            if (ProgressReview.Invalid(field)) return "目前值無法判讀，無法核對條件變化。";
+            if (!field.Original.HasValue || !field.Value.HasValue)
+                return "已存 "+field.OriginalText+" → 草稿 "+field.ValueText+"，無法比較前後判斷。";
+            int yes=conditions.Count(r=>r.Changed && r.Draft==true);
+            int no=conditions.Count(r=>r.Changed && r.Draft==false);
+            return "單條數值判斷 "+conditions.Length+" 條　　"+(yes+no==0 ? "結果未變" :
+                "變為符合 "+yes+" 條　　不再符合 "+no+" 條");
+        }
+        internal async Task LoadIndex()
+        {
+            if (loading || index!=null || LoadSources==null) return;
+            loading=true;
+            ShowActions();
+            var loaded=await LoadSources();
+            if (IsDisposed || !Visible || DialogResult!=DialogResult.None) return;
+            loading=false;
+            index=loaded;
+            Inspect(Current==null ? null : Current.Name);
+        }
+        async void ShowSources(object sender,EventArgs e)
+        {
+            if (index==null)
+            {
+                await LoadIndex();
+                return;
+            }
+            if (Current==null || BrowseSources==null) return;
+            string selected=BrowseSources(Current.Name);
+            if (selected!=null && DialogResult==DialogResult.None) Navigate(selected);
         }
     }
 }

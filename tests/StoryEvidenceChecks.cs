@@ -121,6 +121,9 @@ namespace ThreeRealms
                         if (row.Key.Contains("DRIZZT"))
                             Need(StoryCatalog.RelatedKeys(row).Contains("SPRITE_IS_DEADDRIZZT"),
                                 "No current-game death link for "+row.Key);
+                        if (row.Key=="BG1DRIZZTITEM")
+                            Need(new[] { "DRIZZTENCOUNTER","DRIZZTFIGHTBODHI","ATTACKEDDRIZZT","SPRITE_IS_DEADC6DRIZZ2" }
+                                .All(k=>StoryCatalog.RelatedKeys(row).Contains(k)), "Missing separate BG2 reunion evidence");
                         string[] expected = row.Sources.Split('、').Where(s => s.EndsWith(".DLG") || s.EndsWith(".BCS")).ToArray();
                         Need(StoryCatalog.MissingSources(row,null)==null,"Claimed source check before scanning");
                         if (expected.Length!=0)

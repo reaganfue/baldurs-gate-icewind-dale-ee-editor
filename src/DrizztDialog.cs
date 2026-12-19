@@ -21,7 +21,7 @@ namespace ThreeRealms
             Font = font;
             BackColor = Color.White;
             ForeColor = ReferenceUi.Ink;
-            ClientSize = new Size(880, 505);
+            ClientSize = new Size(960, 640);
             MinimumSize = new Size(740, 420);
             Padding = new Padding(12);
 
@@ -41,7 +41,7 @@ namespace ThreeRealms
             AddSlot(layout, 1, "二代目標", "DrizztSecondSlot", secondSlot);
 
             var table = BagLayout.Grid("崔斯特的跨代紀錄",
-                new[] { "紀錄", "代碼", "一代", "二代" }, new[] { 23, 24, 25, 28 });
+                new[] { "紀錄", "代碼", "一代", "二代" }, new[] { 20, 26, 25, 29 });
             table.Name = "DrizztDetailsList";
             table.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
             table.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
@@ -51,7 +51,8 @@ namespace ThreeRealms
             AddEncounter(table, first, firstUnavailable, "協助對抗豺狼人", "HELPDRIZZT");
             AddEncounter(table, first, firstUnavailable, "豺狼人遭遇交戰", "DRIZZTFIGHT");
             AddEncounter(table, first, firstUnavailable, "豺狼人計數", "DRIZZTGNOLLS");
-            table.Rows.Add("崔斯特死亡計數", InheritanceView.DrizztDeath,
+            AddEncounter(table, first, firstUnavailable, "饒命後離場", "HELPEDDRIZZT");
+            table.Rows.Add("崔斯特死亡計數（DRIZZT）", InheritanceView.DrizztDeath,
                 first == null ? firstUnavailable : Variable(first.Globals.Find(InheritanceView.DrizztDeath), Count),
                 second == null ? SecondUnavailable : Variable(second.Globals.Find(InheritanceView.DrizztDeath), Count));
             foreach (var item in equipment)
@@ -62,8 +63,16 @@ namespace ThreeRealms
                 second == null ? SecondUnavailable : Variable(reunion, Reunion));
             table.Rows[table.Rows.Count - 1].Cells[0].ToolTipText =
                 "重逢對話檢查裝備紀錄。開場腳本核對三件裝備。依據　C6DRIZZ1.DLG、AR0602.BCS";
+            AddEncounter(table, second, SecondUnavailable, "返程重逢", "DRIZZTENCOUNTER", true);
+            AddEncounter(table, second, SecondUnavailable, "承諾討伐芭荻", "DRIZZTFIGHTBODHI", true);
+            AddEncounter(table, second, SecondUnavailable, "墓園同行者敵對", "ATTACKEDDRIZZT", true);
+            const string graveyard = StoryCatalog.GraveyardDrizzt;
+            int deathRow = table.Rows.Add("墓園崔斯特死亡計數", graveyard, Inapplicable,
+                second == null ? SecondUnavailable : Variable(second.Globals.Find(graveyard), Count));
+            table.Rows[deathRow].Cells[0].ToolTipText =
+                "芭荻巢穴的 AR0809.BCS 檢查 C6DRIZZ2 的死亡狀態。此代號與 DRIZZT 分開記錄。";
 
-            var note = ReferenceUi.Caption("裝備列核對目前隊伍直接持有的物品，包含背包或裝備草稿。死亡計數僅代表各代存檔紀錄，無法據此判定擊殺者。");
+            var note = ReferenceUi.Caption("裝備列核對隊伍直接持有的物品，含草稿。芭荻巢穴另查墓園的 C6DRIZZ2。死亡計數不會跨代複製，也無法判定擊殺者。");
             note.ForeColor = ReferenceUi.Muted;
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             AddWide(layout, note, 3);
@@ -101,11 +110,12 @@ namespace ThreeRealms
             layout.SetColumnSpan(control, 2);
         }
 
-        private static void AddEncounter(DataGridView table, SaveData first, string unavailable, string caption, string key)
+        private static void AddEncounter(DataGridView table, SaveData save, string unavailable, string caption, string key,
+            bool secondGame = false)
         {
-            var rule = BgeeStory.Rules.First(r => r.Key == key);
-            int row = table.Rows.Add(caption, key,
-                first == null ? unavailable : Variable(first.Globals.Find(key), rule.Describe), Inapplicable);
+            var rule = (secondGame ? Bg2Story.Rules : BgeeStory.Rules).First(r => r.Key == key);
+            var text = save == null ? unavailable : Variable(save.Globals.Find(key), rule.Describe);
+            int row = table.Rows.Add(caption, key, secondGame ? Inapplicable : text, secondGame ? text : Inapplicable);
             table.Rows[row].Cells[0].ToolTipText = rule.Description + " 依據　" + rule.Sources;
         }
 

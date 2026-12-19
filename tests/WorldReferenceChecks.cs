@@ -12,7 +12,7 @@ namespace ThreeRealms
             if (!condition) throw new Exception(message);
         }
 
-        private static byte[] Script(string name, int opcode = 16399, int value = 0, int flags = 0)
+        private static byte[] Script(string name, int opcode = 16399, long value = 0, long flags = 0)
         {
             return Encoding.ASCII.GetBytes("SC\nCR\nCO\nTR\n" + opcode + " " + value + " " + flags + " 0 0 \"" + name +
                 "\" \"\" OB\n0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\nTR\nCO\nRS\nRS\nCR\nSC\n");
@@ -25,14 +25,15 @@ namespace ThreeRealms
                 numbers + "\"" + name + "\" \"\" AC\nRE\nRS\nCR\nSC\n");
         }
 
-        private static byte[] Dialogue(string script, bool invalidSize = false)
+        private static byte[] Dialogue(string script, bool invalidSize = false, int table = 0)
         {
             byte[] bytes = Encoding.ASCII.GetBytes(script);
             using (var data = new MemoryStream())
             using (var writer = new BinaryWriter(data))
             {
                 writer.Write(Encoding.ASCII.GetBytes("DLG V1.0"));
-                foreach (uint field in new uint[] { 0, 52, 0, 52, 52, 1, 60, 0, 60, 0, 0, 60,
+                foreach (uint field in new uint[] { 0, 52, 0, 52,
+                    52, table == 0 ? 1u : 0u, 52, table == 1 ? 1u : 0u, 52, table == 2 ? 1u : 0u, 0, 60,
                     invalidSize ? (uint)bytes.Length + 1 : (uint)bytes.Length }) writer.Write(field);
                 writer.Write(bytes);
                 return data.ToArray();
@@ -106,10 +107,13 @@ namespace ThreeRealms
                 string[] found = installed.Sources("BG1DrizztItem");
                 Console.WriteLine(String.Join(", ", found));
                 Expect(found.Contains("AR0602.BCS") && found.Contains("C6DRIZZ1.DLG"), "Missing installed-game references.");
-                CheckDetail(installed, "BG1DrizztItem", "AR0602.BCS", "判斷", 0, "= 0");
-                CheckDetail(installed, "BG1DrizztItem", "AR0602.BCS", "寫入", 1, "設為 1");
-                CheckDetail(installed, "BG1DrizztItem", "C6DRIZZ1.DLG", "判斷", 0, "= 0");
-                CheckDetail(installed, "BG1DrizztItem", "C6DRIZZ1.DLG", "判斷", 1, "= 1");
+                CheckChangedResult(CheckDetail(installed, "BG1DrizztItem", "AR0602.BCS", "判斷", 0, "= 0"), 0, 1, true);
+                CheckEvaluation(CheckDetail(installed, "BG1DrizztItem", "AR0602.BCS", "寫入", 1, "設為 1"), false, 1, null);
+                CheckChangedResult(CheckDetail(installed, "BG1DrizztItem", "C6DRIZZ1.DLG", "判斷", 0, "= 0"), 0, 1, true);
+                CheckChangedResult(CheckDetail(installed, "BG1DrizztItem", "C6DRIZZ1.DLG", "判斷", 1, "= 1"), 0, 1, false);
+                Expect(installed.KeysForSource("c6drizz1.dlg").Contains("DrizztFightBodhi", StringComparer.OrdinalIgnoreCase) &&
+                    installed.KeysForSource("ar0602.bcs").Contains("SPRITE_IS_DEADAataqahOgre", StringComparer.OrdinalIgnoreCase),
+                    "Missing related Drizzt state or indirect death record in the installed sources.");
                 CheckDetail(installed, "AerieRomanceActive", "AERIE.BCS", "判斷", 2, "= 2");
                 CheckDetail(installed, "AerieRomanceActive", "AERIE.DLG", "寫入", 1, "設為 1");
                 CheckDetail(installed, "ViconiaRomanceActive", "BAERIE.DLG", "判斷", 1, "≠ 1");
@@ -123,6 +127,11 @@ namespace ThreeRealms
                 CheckDetail(installed, "HelpDrizzt", "DRIZZT.DLG", "判斷", 0, "= 0");
                 CheckDetail(installed, "SPRITE_IS_DEADMULAHEY", "AR5404.BCS", "判斷", null, "死亡紀錄");
                 CheckDetail(installed, "SPRITE_IS_DEADNIMBUL", "RASAAD.DLG", "判斷", null, "死亡紀錄");
+                CheckChangedResult(CheckDetail(installed, "DrizztGnolls", "DRIZZT.DLG", "判斷", 12, "= 12"), 11, 12, false);
+                CheckEvaluation(CheckDetail(installed, "DrizztGnolls", "GNOLLDR.BCS", "增減", 1, "增加 1"), false, 12, null);
+                Expect(installed.KeysForSource("drizzt.dlg").Contains("HelpedDrizzt", StringComparer.OrdinalIgnoreCase) &&
+                    installed.KeysForSource("gnolldr.bcs").Contains("DrizztFight", StringComparer.OrdinalIgnoreCase),
+                    "Missing related Drizzt state in the installed sources.");
                 Expect(!installed.Sources("NashkelMinesQuest").Contains("AR5400.BCS"), "An area variable was mistaken for GLOBAL.");
                 return;
             }
@@ -137,6 +146,24 @@ namespace ThreeRealms
             File.WriteAllBytes(Path.Combine(loose,"Dice.BCS"),ActionScript("GLOBALDice",364,"2 0 0 8 1"));
             File.WriteAllBytes(Path.Combine(loose,"Range.BCS"),ActionScript("GLOBALRange",377,"5 0 0 15 0"));
             File.WriteAllBytes(Path.Combine(loose, "Compare.BCS"), Script("GLOBALCmp", 0x4034, -2, 1));
+            File.WriteAllBytes(Path.Combine(loose, "Equal.BCS"), Script("GLOBALNotEqual", 0x400f, Int32.MaxValue, 1));
+            File.WriteAllBytes(Path.Combine(loose, "Greater.BCS"), Script("GLOBALGreater", 0x4034, -10, 2));
+            File.WriteAllBytes(Path.Combine(loose, "Less.BCS"), Script("GLOBALLess", 0x4035, Int32.MaxValue));
+            File.WriteAllBytes(Path.Combine(loose, "NotLess.BCS"), Script("GLOBALBcsNotLess", 0x4035, Int32.MinValue, 1));
+            File.WriteAllBytes(Path.Combine(loose, "BadFlags.BCS"), Script("GLOBALBadFlags", 0x400f, 0, 4294967296L));
+            File.WriteAllBytes(Path.Combine(loose, "BadOperand.BCS"), Script("GLOBALBadOperand", 0x400f, 2147483648L));
+            File.WriteAllBytes(Path.Combine(loose, "Conditions.DLG"), Dialogue(
+                "!Global(\"NotEq\",\"GLOBAL\",0)\n" +
+                "GlobalGT(\"Greater\",\"GLOBAL\",-3)\n" +
+                "!GlobalGT(\"NotGreater\",\"GLOBAL\",2147483647)\n" +
+                "GlobalLT(\"Less\",\"GLOBAL\",-2147483648)\n" +
+                "Global(\"Symbolic\",\"GLOBAL\",SOME_ID)\n" +
+                "Global(\"BadOperand\",\"GLOBAL\",-2147483649)\n" +
+                "Global(\"MissingOperand\",\"GLOBAL\")\n" +
+                "Global(\"Eq\",\"GLOBAL\",+0)\n" +
+                "Global(\"eq\",\"global\",+0)"));
+            File.WriteAllBytes(Path.Combine(loose, "Transition.DLG"), Dialogue("Global(\"Transition\",\"GLOBAL\",0)", table: 1));
+            File.WriteAllBytes(Path.Combine(loose, "Actions.DLG"), Dialogue("Global(\"ActionText\",\"GLOBAL\",0)", table: 2));
             WorldReferences index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Sources("caseKEY").SequenceEqual(new[] { "Example.BCS", "Speech.DLG" }),
                 "Expected case-insensitive lookup to find both the override script and archived dialogue.");
@@ -169,6 +196,48 @@ namespace ThreeRealms
             CheckDetail(index, "SPRITE_IS_DEADNPC_TEST", "Speech.DLG", "判斷", null, "否定");
             Expect(index.Details("Guard").Length == 0 && index.Details("QuotedKey").Length == 0 &&
                 index.Details("LocalKey").Length == 0 && index.Details("CommentKey").Length == 0, "Unexpected detailed operation.");
+            CheckEvaluation(index, "CaseKey", "Speech.DLG", true, null, null);
+            CheckEvaluation(index, "CaseKey", "Speech.DLG", true, 0, false);
+            CheckEvaluation(index, "CaseKey", "Speech.DLG", true, 1, true);
+            CheckEvaluation(index, "CaseKey", "Example.BCS", true, 0, true);
+            CheckEvaluation(index, "NotEqual", "Equal.BCS", true, Int32.MaxValue, false);
+            CheckEvaluation(index, "NotEqual", "Equal.BCS", true, Int32.MinValue, true);
+            CheckEvaluation(index, "Greater", "Greater.BCS", true, -10, false);
+            CheckEvaluation(index, "Greater", "Greater.BCS", true, -9, true);
+            CheckEvaluation(index, "Cmp", "Compare.BCS", true, -2, true);
+            CheckEvaluation(index, "Cmp", "Compare.BCS", true, -1, false);
+            CheckEvaluation(index, "Less", "Less.BCS", true, Int32.MaxValue, false);
+            CheckEvaluation(index, "Less", "Less.BCS", true, Int32.MinValue, true);
+            CheckEvaluation(index, "BcsNotLess", "NotLess.BCS", true, Int32.MinValue, true);
+            CheckEvaluation(index, "NotEq", "Conditions.DLG", true, 0, false);
+            CheckEvaluation(index, "NotEq", "Conditions.DLG", true, 1, true);
+            CheckEvaluation(index, "Greater", "Conditions.DLG", true, -4, false);
+            CheckEvaluation(index, "Greater", "Conditions.DLG", true, -2, true);
+            CheckEvaluation(index, "NotGreater", "Conditions.DLG", true, Int32.MaxValue, true);
+            CheckEvaluation(index, "Less", "Conditions.DLG", true, Int32.MinValue, false);
+            CheckEvaluation(index, "NotLess", "Speech.DLG", true, -3, true);
+            CheckEvaluation(index, "NotLess", "Speech.DLG", true, -4, false);
+            CheckEvaluation(index, "Eq", "Conditions.DLG", true, 0, true);
+            CheckEvaluation(index, "Transition", "Transition.DLG", true, 0, true);
+            CheckEvaluation(index, "ActionText", "Actions.DLG", false, 0, null);
+            CheckEvaluation(index, "BadFlags", "BadFlags.BCS", false, 0, null);
+            CheckEvaluation(index, "BadOperand", "BadOperand.BCS", false, 0, null);
+            foreach (string name in new[] { "Symbolic", "BadOperand", "MissingOperand" })
+                CheckEvaluation(index, name, "Conditions.DLG", false, 0, null);
+            foreach (string name in new[] { "TimerKey", "Counter", "GlobalLeft", "SPRITE_IS_DEADNPC_TEST" })
+                CheckEvaluation(index, name, "Speech.DLG", false, 0, null);
+            CheckEvaluation(index, "ActionOnly", "Action.BCS", false, 1, null);
+
+            Expect(index.KeysForSource("cOnDiTiOnS.dLg").SequenceEqual(new[] {
+                "BadOperand", "Eq", "Greater", "Less", "MissingOperand", "NotEq", "NotGreater", "Symbolic"
+            }), "Expected distinct, sorted keys for the complete case-insensitive source name.");
+            Expect(index.KeysForSource("SPEECH.DLG").Contains("SPRITE_IS_DEADNPC_TEST") &&
+                index.Sources("SPRITE_IS_DEADNPC_TEST").Length == 0 && !index.Names.Contains("SPRITE_IS_DEADNPC_TEST"),
+                "Indirect death references belong to the source but must stay out of the direct index.");
+            Expect(index.KeysForSource("EXAMPLE.BCS").SequenceEqual(new[] { "casekey" }, StringComparer.OrdinalIgnoreCase),
+                "Source lookup exposed the superseded archive member.");
+            foreach (string absent in new[] { null, "", "Speech", "Speech.BCS", "data/Speech.DLG" })
+                Expect(index.KeysForSource(absent).Length == 0, "Partial or absent source names must not match.");
 
             File.WriteAllBytes(Path.Combine(loose, "Speech.DLG"), Dialogue("Global(\"Bogus\",\"GLOBAL\",1)", true));
             index = WorldReferences.Load(root, "zh_CN");
@@ -177,11 +246,16 @@ namespace ThreeRealms
                 "Unreadable loose resource should suppress the archive copy and never index truncated data.");
             Expect(index.Details("caseKEY").All(entry => entry.Source == "Example.BCS") && index.Details("Bogus").Length == 0,
                 "Detailed references from a suppressed archive copy leaked into results.");
+            Expect(index.KeysForSource("SPEECH.DLG").Length == 0, "Unreadable overrides must not expose any source keys.");
 
-            File.WriteAllBytes(Path.Combine(loose, "Broken.BCS"), Encoding.ASCII.GetBytes("SC\nCR\nCO\nTR\n16399 0 0 0 0 \"GLOBALBroken\nTR\nSC\n"));
+            string goodRecord = Encoding.ASCII.GetString(Script("GLOBALGoodBeforeBroken"));
+            File.WriteAllBytes(Path.Combine(loose, "Broken.BCS"), Encoding.ASCII.GetBytes(goodRecord.Substring(0, goodRecord.Length - 3) +
+                "TR\n16399 0 0 0 0 \"GLOBALBroken\nTR\nSC\n"));
             index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Warning.Contains("Broken.BCS") && index.Sources("Broken").Length == 0,
                 "An incomplete compiled record looked like a successful scan.");
+            Expect(index.KeysForSource("Broken.BCS").Length == 0 && index.Details("GoodBeforeBroken").Length == 0,
+                "Partially read compiled scripts must not expose valid records preceding damage.");
 
             index = WorldReferences.Load(Path.Combine(root, "missing"), "zh_CN");
             Expect(!index.Readable && index.Incomplete && index.Warning.Length > 0, "Missing installation looked like an empty scan.");
@@ -203,12 +277,31 @@ namespace ThreeRealms
             Console.WriteLine("World reference checks passed.");
         }
 
-        private static void CheckDetail(WorldReferences index, string name, string source, string kind, int? value, string clue)
+        private static void CheckEvaluation(WorldReferences index, string name, string source, bool known,
+            int? current, bool? expected)
         {
-            WorldReference[] details = index.Details(name);
-            Expect(details.Any(item => item.Source.Equals(source, StringComparison.OrdinalIgnoreCase) &&
-                item.Kind == kind && item.Value == value && item.Expression.Contains(clue)),
+            CheckEvaluation(index.Details(name).Single(item => item.Source == source), known, current, expected);
+        }
+
+        private static void CheckEvaluation(WorldReference detail, bool known, int? current, bool? expected)
+        {
+            Expect(detail.CanEvaluate == known && detail.Evaluate(current) == expected,
+                "Unexpected condition result for " + detail.Expression + " in " + detail.Source + " at " + current);
+        }
+
+        private static void CheckChangedResult(WorldReference detail, int before, int after, bool beforeMatches)
+        {
+            CheckEvaluation(detail, true, before, beforeMatches);
+            CheckEvaluation(detail, true, after, !beforeMatches);
+        }
+
+        private static WorldReference CheckDetail(WorldReferences index, string name, string source, string kind, int? value, string clue)
+        {
+            WorldReference detail = index.Details(name).FirstOrDefault(item => item.Source.Equals(source, StringComparison.OrdinalIgnoreCase) &&
+                item.Kind == kind && item.Value == value && item.Expression.Contains(clue));
+            Expect(detail != null,
                 "Missing detail for " + name + " in " + source + " with " + kind + " " + clue);
+            return detail;
         }
     }
 }

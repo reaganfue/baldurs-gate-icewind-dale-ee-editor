@@ -143,7 +143,9 @@ namespace ThreeRealms
                         "Revert left a pending write");
                     Bind(editor, "BGEE", new SaveSession(args[2]));
                     search.Text = "崔斯特";
-                    Check(grid.RowCount == 4 && grid.Rows.Cast<DataGridViewRow>().Any(r =>
+                    var encounter = grid.Rows.Cast<DataGridViewRow>().Select(r=>(string)r.Cells[1].Value).ToArray();
+                    Check(grid.RowCount == 5 && new[]{"HELPDRIZZT","DRIZZTFIGHT","DRIZZTGNOLLS","HELPEDDRIZZT"}
+                        .All(k=>encounter.Contains(k)) && grid.Rows.Cast<DataGridViewRow>().Any(r =>
                         (string)r.Cells[1].Value == "SPRITE_IS_DEADDRIZZT" && (string)r.Cells[3].Value == "1"), "NPC death evidence");
                     grid.CurrentCell = grid[0,grid.RowCount-1];
                     Check(Find<TextBox>(pages,"GlobalName").Text == (string)grid.CurrentRow.Cells[1].Value,
@@ -176,6 +178,10 @@ namespace ThreeRealms
                     Check(save.Enabled && two.Game.Globals.Find("BG1DRIZZTITEM").Value == 1, "Drizzt edit not pending");
                     tabs.SelectedIndex = 0;
                     search.Text = "崔斯特";
+                    Check(grid.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value=="SPRITE_IS_DEADC6DRIZZ2" &&
+                        ((string)r.Cells[0].Value).Contains("墓園") && (string)r.Cells[3].Value=="未記錄") &&
+                        grid.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value=="SPRITE_IS_DEADDRIZZT") &&
+                        two.Game.Globals.Find("SPRITE_IS_DEADC6DRIZZ2")==null,"Missing distinct BG2 graveyard counter in raw search");
                     groups.SelectedIndex = 2;
                     Check(grid.RowCount == 1 && (string)grid[1,0].Value == "BG1DRIZZTITEM", "Transfer not visible in draft");
                     typeof(EditorForm).GetMethod("MarkDirty",Private).Invoke(editor,null);

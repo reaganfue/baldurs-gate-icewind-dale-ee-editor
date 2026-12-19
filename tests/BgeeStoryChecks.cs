@@ -163,6 +163,100 @@ namespace ThreeRealms
             Expect(stages.All(key => firstGame.Contains(key) && !secondGame.Contains(key)),
                 "A follow-up stage is missing from BGEE or leaked into BG2EE.");
 
+            var roundSeven = new Dictionary<string, int[]> {
+                { "HELPEDDRIZZT", new[] { 0, 3 } },
+                { "HELPPHLYDIA", new[] { 0, 1 } },
+                { "FERGUS1", new[] { 0, 1, 2 } },
+                { "HELPBJORNIN", new[] { 0, 2, 1 } },
+                { "RUFIE", new[] { 0, 1, 2, 3 } },
+                { "HELPGAXIR", new[] { 0, 1, 2 } },
+                { "HELPORDULINIAN", new[] { 0, 1, 2 } },
+                { "HELPDRIENNE", new[] { 0, 1 } },
+                { "THERELLA", new[] { 0, 1, 2, 9 } },
+                { "LEFTCHICKEN", new[] { 0, 1, 2 } },
+                { "HELPTHALANTYR", new[] { 0, 1 } },
+                { "TRANSFORMEDCHICKEN", new[] { 0, 1, 2 } },
+                { "SPOKETOKHALID", new[] { 0, 1 } },
+                { "SPOKETOXZAR", new[] { 0, 1 } },
+                { "PIRATETREASURE", new[] { 0, 1, 2 } },
+                { "TALKTOBRANDILAR", new[] { 0, 1, 2 } },
+                { "TALKEDTOSCAR", new[] { 0, 1 } },
+                { "BROUGHTELTAN", new[] { 0, 1 } },
+                { "ELTANMOVE", new[] { 0, 1, 2 } },
+                { "TAMOKOMOVE", new[] { 0, 1, 2, 3, 4 } },
+                { "CULT1", new[] { 0, 1 } },
+                { "ADOY_MET_PARTY", new[] { 0, 1 } },
+                { "EKANDO_DEAD", new[] { 0, 1 } },
+                { "BURY_RILSA", new[] { 0, 1, 2, 3, 4 } },
+                { "NEERA_START", new[] { 0, 1 } },
+                { "DORNTARIS", new[] { 0, 1, 2, 3, 4 } },
+                { "KRYLLDEAD", new[] { 0, 1 } },
+                { "KRYLL_CONV", new[] { 0, 1, 2 } },
+                { "BD_AILEENS_HUSBAND", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_REFUGEES", new[] { 0, 1, 2, 3 } },
+                { "BD_ALERTED_CORWIN", new[] { 0, 1, 2 } },
+                { "BD_BF_ACTION_PLAN", new[] { 0, 1, 2, 3 } },
+                { "BD_FISTS_ATTACK", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_DEEPVEIN_TROOPS", new[] { 0, 1, 2 } },
+                { "BD_DOD_FIND_GURN", new[] { 0, 1, 2, 3 } },
+                { "BD_DOD_KILL_CLERICS", new[] { 0, 1 } },
+                { "BD_DOD_QUEST_DONE", new[] { 0, 1 } },
+                { "BD_DOD_SAVED_SEMAHL", new[] { 0, 1 } },
+                { "BD_OPHYLLIS_LEAVES", new[] { 0, 1, 2, 3, 4, 5 } },
+                { "BD_ATTACKED_OPHYLLIS", new[] { 0, 1 } },
+                { "BD_205_FORGE_CARAPACE", new[] { 0, 1, 2 } },
+                { "BD_205_FORGE_CARAPACE_ITEM", new[] { 0, 1, 2 } },
+                { "BD_205_MKHIIN_ARMOR", new[] { 0, 1, 2 } },
+                { "BD_VICONIA_JOIN", new[] { 0, 1, 2, 3 } },
+                { "BD_VICONIA_ROMANCEACTIVE", new[] { 0, 1, 2, 3 } },
+                { "BD_MINSC_JOIN", new[] { 0, 1 } },
+                { "BD_EDWIN_JOIN", new[] { 0, 1, 2 } },
+                { "BD_EDWIN_TALK", new[] { 0, 1, 2, 3 } },
+                { "BD_BAELOTH_INTRO", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_BAELOTH_JOIN", new[] { 0, 1 } },
+                { "BD_JAHEIRA_JOIN", new[] { -1, 0, 1 } },
+                { "BD_TALKED_TO_MIZHENA", new[] { 0, 1 } },
+                { "BD_OGREREINFORCEMENTS", new[] { 0, 1, 2 } },
+                { "BD_IMOEN_TRAPS", new[] { 0, 1 } },
+                { "BD_LIIA_TRAINS_IMMY", new[] { 0, 1 } },
+                { "BD_PC_WILLING_SURRENDER", new[] { 0, 1 } },
+                { "BD_WARRENS_HOSTILE", new[] { 0, 1 } },
+                { "BD_UGR_HOSTILE", new[] { 0, 1 } },
+                { "BD_THRIX_PLOT", new[] { 0, 1, 4, 5, 10, 15, 20 } }
+            };
+            string[] missingRoundSeven = roundSeven.Keys.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingRoundSeven.Length != 0)
+            {
+                Console.Error.WriteLine("Missing additional BGEE and SoD story rules ({0}): {1}",
+                    missingRoundSeven.Length, String.Join(", ", missingRoundSeven));
+                return 1;
+            }
+            foreach (var entry in roundSeven) ExpectStages(rules, entry.Key, entry.Value);
+            var icewindDale = StoryCatalog.Story("IWDEE").Select(rule => rule.Key).ToArray();
+            Expect(roundSeven.Keys.All(key => firstGame.Contains(key) && !secondGame.Contains(key) && !icewindDale.Contains(key)),
+                "An added story rule is missing from BGEE or leaked into another game.");
+            StoryRule spared = rules["HELPEDDRIZZT"];
+            ExpectSource(spared, "DRIZZT.DLG");
+            Expect(spared.Describe(3).Contains("饒命") && spared.Describe(1).Contains("未對照"),
+                "Drizzt's departure after sparing the party must remain distinct from his assistance flag.");
+            Expect(spared.Related.Contains("SPRITE_IS_DEADDRIZZT") &&
+                new[] { "HELPDRIZZT", "DRIZZTFIGHT", "DRIZZTGNOLLS" }.All(key =>
+                    spared.Related.Contains(key) && rules[key].Related.Contains(spared.Key)),
+                "Drizzt's departure rule must link to the encounter and his own death counter.");
+            Expect(rules["HELPBJORNIN"].Describe(2).Contains("已接") && rules["HELPBJORNIN"].Describe(1).Contains("回報"),
+                "Bjornin's assignment and turn-in values were swapped.");
+            Expect(rules["TRANSFORMEDCHICKEN"].Describe(2).Contains("收尾") &&
+                rules["TRANSFORMEDCHICKEN"].Related.Contains("SPRITE_IS_DEADMELICAMP"),
+                "Melicamp's outcome must distinguish the shared ending value from his actual death.");
+            Expect(rules["EKANDO_DEAD"].Related.Contains("SPRITE_IS_DEADNEEKANDO"),
+                "The quest latch must link to Ekandor's actual death code.");
+            Expect(rules["BD_BF_ACTION_PLAN"].Describe(2).Contains("談判") && rules["BD_BF_ACTION_PLAN"].Describe(3).Contains("進攻") &&
+                rules["BD_BF_ATTACK"].Related.Contains("BD_BF_ACTION_PLAN"),
+                "The Bridgefort plan must distinguish the player's choices from the actual battle route.");
+            Expect(rules["BD_DOD_QUEST_DONE"].Related.Contains("BD_DEEPVEIN_TROOPS") &&
+                rules["BD_DOD_QUEST_DONE"].Describe(1).Contains("結案"),
+                "The Dwarves of Dumathoin ending must distinguish quest resolution from allies arriving.");
+
             if (args.Length != 0)
             {
                 try { CheckInstalled(args[1], rules.Values); }
@@ -202,7 +296,9 @@ namespace ThreeRealms
 
             var catalog = ResourceCatalog.Open(root, "zh_CN");
             string[] deaths = { "SCAR", "SAREVOK", "ABELA", "RAMAZITH", "RAGEFAST", "VARCI",
-                "BDBARGHE", "BDPRITCH", "BDHALATA", "BDKHERR", "BDHEPHER" };
+                "BDBARGHE", "BDPRITCH", "BDHALATA", "BDKHERR", "BDHEPHER",
+                "RUFIE", "DALTON", "MELICAMP", "JHASSO", "TAMOKO", "NEEKANDO", "KRYLL",
+                "BDAILEEN", "BDCOLDH", "BDDEEP", "BDSEMAHL", "BAELOTH", "BDMIZHEN", "BDTHRIX" };
             foreach (string death in deaths)
             {
                 string key = StoryCatalog.Death + death;
@@ -210,7 +306,8 @@ namespace ThreeRealms
                 Expect(catalog.CreatureNames(death).Length != 0 && index.Details(key).Length != 0,
                     "Missing installed creature or death reference for " + death);
             }
-            Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes.",
+            Expect(catalog.CreatureNames("DRIZZT").Length != 0, "Missing installed creature for Drizzt's death code.");
+            Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes with direct references, plus Drizzt's creature code.",
                 references, checkedStages, deaths.Length);
         }
 
