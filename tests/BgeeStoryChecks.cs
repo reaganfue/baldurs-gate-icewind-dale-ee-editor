@@ -79,6 +79,40 @@ namespace ThreeRealms
             Expect(rules["BD_NEERA_ROMANCEACTIVE"].Describe(-1).Contains("未對照"), "A BGEE value leaked into the SoD rule.");
             Expect(!rules.ContainsKey("BG1DRIZZTITEM") && !rules.ContainsKey("DORN_ROMANCE_2"),
                 "A BG2 import variable leaked into the BGEE catalog.");
+
+            string[] additions = { "FOUNDNATHAN", "MAKEARMOR", "CHECKEDSEVENSUNS", "BRANWEN_FREED", "BD_PAMPHLET_RESPONSE" };
+            string[] missing = additions.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missing.Length != 0)
+            {
+                Console.Error.WriteLine("Missing BGEE story rules: " + String.Join(", ", missing));
+                return 1;
+            }
+            ExpectStages(rules, "FOUNDNATHAN", 0, 1);
+            ExpectSource(rules["FOUNDNATHAN"], "FARMBR.DLG");
+            Expect(rules["FOUNDNATHAN"].Related.Contains("BRUNQUEST"), "The report must link to the missing child request.");
+            ExpectStages(rules, "MAKEARMOR", 0, 1, 2);
+            ExpectSource(rules["MAKEARMOR"], "TAEROM.DLG");
+            Expect(rules["MAKEARMOR"].Describe(2).Contains("交付分支"), "Taerom's shared value must not be shown as proof of receipt.");
+            ExpectStages(rules, "CHECKEDSEVENSUNS", 0, 1, 2);
+            ExpectSource(rules["CHECKEDSEVENSUNS"], "SCAR.DLG");
+            ExpectSource(rules["CHECKEDSEVENSUNS"], "DOPMER.DLG");
+            ExpectStages(rules, "BRANWEN_FREED", 0, 1, 2);
+            ExpectSource(rules["BRANWEN_FREED"], "AR4900.BCS");
+            ExpectStages(rules, "BD_PAMPHLET_RESPONSE", 0, 1, 2);
+            ExpectSource(rules["BD_PAMPHLET_RESPONSE"], "BD0130.BCS");
+            ExpectSource(rules["BD_PAMPHLET_RESPONSE"], "BDFF1001.DLG");
+            ExpectStages(rules, "SAREVOKBEHAVIOR", 0, 1, 2, 3, 4, 10);
+            Expect(rules["SAREVOKBEHAVIOR"].Describe(9).Contains("未對照"), "An unverified palace stage was named.");
+            ExpectStages(rules, "BD_IMOEN_ITEMS", 0, 1, 2);
+            Expect(rules["BD_IMOEN_ITEMS"].Related.Contains("SOD_FROMIMPORT"), "The item handoff must link to the import condition.");
+
+            var firstGame = StoryCatalog.Story("BGEE").Select(rule => rule.Key).ToArray();
+            var secondGame = StoryCatalog.Story("BG2EE").Select(rule => rule.Key).ToArray();
+            Expect(firstGame.Distinct(StringComparer.OrdinalIgnoreCase).Count() == firstGame.Length,
+                "Duplicate name in the integrated BGEE story catalog.");
+            Expect(additions.All(key => firstGame.Contains(key) && !secondGame.Contains(key)),
+                "A new story rule is missing from BGEE or leaked into BG2EE.");
+
             Console.WriteLine("BGEE and SoD story rules passed ({0} rules).", rules.Count);
             return 0;
         }

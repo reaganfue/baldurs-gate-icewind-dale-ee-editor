@@ -38,7 +38,7 @@ internal static class WorldBuildChecks
         string settings = Path.Combine(root,"使用設定.xml");
         var assembly = Assembly.LoadFrom(Path.Combine(root,"Editor.exe"));
         var type = assembly.GetType("ThreeRealms.EditorForm",true);
-        for (int pass = 0; pass < 3; pass++)
+        for (int pass = 0; pass < 4; pass++)
         using (var editor = (Form)Activator.CreateInstance(type,true))
         {
             editor.ShowInTaskbar = false;
@@ -121,7 +121,7 @@ internal static class WorldBuildChecks
                     Need(isolated() && !save.Enabled && Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",
                         SearchOption.AllDirectories).Any(path=>File.ReadAllBytes(path).SequenceEqual(prior)),"Bad second backup");
                 }
-                else
+                else if (pass==2)
                 {
                     world.SelectedIndex = 2;
                     Get<TextBox>(editor,"StorySearch").Text = "DRIZZTGNOLLS";
@@ -131,6 +131,18 @@ internal static class WorldBuildChecks
                     Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="1" && !save.Enabled,"Death count not persisted");
                     VerifyComparison(editor,world,root,slot);
                     Need(!save.Enabled && isolated(),"Comparison changed the active slot");
+                    VerifyBatch(editor,world,root,slot,isolated);
+                }
+                else
+                {
+                    world.SelectedIndex=2;
+                    Get<TextBox>(editor,"StorySearch").Text="DRIZZTGNOLLS";
+                    Need((string)Get<DataGridView>(editor,"StoryList").CurrentRow.Cells[2].Value=="13" &&
+                        !Get<Button>(editor,"StoryRevertBatch").Enabled,"Old undo survived restart or lost batch value");
+                    world.SelectedIndex=3;
+                    Get<TextBox>(editor,"NpcSearch").Text="DRIZZT";
+                    Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="0" &&
+                        !save.Enabled && isolated(),"Imported zero missing after restart");
                 }
             }
             editor.Close();
@@ -138,7 +150,63 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, Save button, two backups, restarts, favorite, guided story, NPC count and comparison");
+        Console.WriteLine("PASS built editor, discovery, index, edit, three backups, four startups, favorite, guided story, NPC count, comparison and selected import");
+    }
+
+    static void VerifyBatch(Form editor,TabControl tabs,string root,string slot,Func<bool> isolated)
+    {
+        var before=File.ReadAllBytes(slot);
+        var wanted=(byte[])before.Clone();
+        int start=BitConverter.ToInt32(before,0x38), count=BitConverter.ToInt32(before,0x3c);
+        string[] keys={"DRIZZTGNOLLS","SPRITE_IS_DEADDRIZZT"};
+        for (int i=0;i<keys.Length;i++)
+        {
+            int offset=Enumerable.Range(0,count).Select(n=>start+n*84)
+                .Single(at=>System.Text.Encoding.ASCII.GetString(before,at,32).TrimEnd('\0')==keys[i]);
+            BitConverter.GetBytes(i==0?13:0).CopyTo(wanted,offset+0x28);
+        }
+        var source=Path.Combine(Directory.CreateDirectory(Path.Combine(root,"Reference")).FullName,"BALDUR.GAM");
+        File.WriteAllBytes(source,wanted);
+        var page=Get<UserControl>(editor,"WorldState");
+        page.GetType().GetMethod("SetComparison",BindingFlags.Instance|BindingFlags.NonPublic)
+            .Invoke(page,new object[]{source});
+        var save=Get<Button>(editor,"Save");
+        tabs.SelectedIndex=0;
+        Exception error=null;
+        using(var timer=new System.Windows.Forms.Timer {Interval=80})
+        {
+            timer.Tick+=delegate {
+                timer.Stop();
+                var modal=Application.OpenForms.Cast<Form>().Single(f=>f.Modal);
+                try
+                {
+                    var grid=Get<DataGridView>(modal,"ComparisonList");
+                    Need(grid.RowCount==2,"Unexpected extra difference");
+                    foreach(string key in keys)
+                    {
+                        var row=grid.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[2].Value==key);
+                        grid.CurrentCell=row.Cells[0];
+                        typeof(DataGridView).GetMethod("OnCellClick",BindingFlags.NonPublic|BindingFlags.Instance)
+                            .Invoke(grid,new object[]{new DataGridViewCellEventArgs(0,row.Index)});
+                    }
+                    Get<Button>(modal,"PreviewDifferences").PerformClick();
+                    Need(!save.Enabled && grid.RowCount==2,"Premature or incomplete batch");
+                    Get<Button>(modal,"ApplyDifferences").PerformClick();
+                    Need(modal.DialogResult==DialogResult.OK,"Failed to stage differences");
+                }
+                catch(Exception ex) { error=ex; modal.Close(); }
+            };
+            timer.Start();
+            Get<Button>(editor,"BringGlobals").PerformClick();
+            Need(!timer.Enabled,"Built comparison not available");
+        }
+        if(error!=null) throw error;
+        Need(isolated() && save.Enabled && File.ReadAllBytes(slot).SequenceEqual(before),"Write before Save");
+        save.PerformClick();
+        Need(isolated() && !save.Enabled && File.ReadAllBytes(slot).SequenceEqual(wanted) &&
+            File.ReadAllBytes(source).SequenceEqual(wanted) && Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",
+                SearchOption.AllDirectories).Any(file=>File.ReadAllBytes(file).SequenceEqual(before)),
+            "Saved batch, source or backup differs from expected bytes");
     }
 
     static void VerifyComparison(Form editor,TabControl tabs,string root,string slot)

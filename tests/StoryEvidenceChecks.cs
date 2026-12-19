@@ -82,8 +82,12 @@ namespace ThreeRealms
                     }
                     else
                     {
+                        Need(rows.Single(r=>r.Key=="MAZZYWONFIGHT").Related.Contains("SPRITE_IS_DEADGORF") &&
+                            rows.Single(r=>r.Key=="GORFWONFIGHT").Related.Contains("SPRITE_IS_DEADMAZZY"),
+                            "Duel outcome must link to the opponent's death record");
                         Branches(rows,1,"WORKINGFORBODHI","WORKINGFORARAN");
                         Branches(rows,1,"ANOMENISNOTKNIGHT","ANOMENISKNIGHT");
+                        Branches(rows,1,"MAZZYWONFIGHT","GORFWONFIGHT");
                         Branches(rows,2,"AERIEROMANCEACTIVE","ANOMENROMANCEACTIVE","JAHEIRAROMANCEACTIVE",
                             "VICONIAROMANCEACTIVE","HEXXATROMANCEACTIVE","NEERAROMANCEACTIVE","DORNROMANCEACTIVE","RASAADROMANCEACTIVE");
                     }

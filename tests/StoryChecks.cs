@@ -138,6 +138,17 @@ namespace ThreeRealms
                     Field<Button>(form,"UndoGlobal").PerformClick();
                     Need(!final.Game.Globals.HasChanges,"Cross-tab undo failed");
                     tabs.SelectedIndex=2;
+                    find.Text="BASSILUSDEAD";
+                    Need(key.Text=="BASSILUSDEAD","Missing bounty");
+                    string deaths=WorldEntry.Format(final.Game.Globals.Find("SPRITE_IS_DEADBASSILUS")==null ?
+                        null : final.Game.Globals.Find("SPRITE_IS_DEADBASSILUS").Value);
+                    JumpRelated(form,"SPRITE_IS_DEADBASSILUS",deaths);
+                    Need(tabs.SelectedIndex==3 && npcKey.Text=="SPRITE_IS_DEADBASSILUS","Wrong bounty death counter");
+                    string reward=WorldEntry.Format(final.Game.Globals.Find("BASSILUSDEAD")==null ?
+                        null : final.Game.Globals.Find("BASSILUSDEAD").Value);
+                    JumpRelated(form,"BASSILUSDEAD",reward);
+                    Need(tabs.SelectedIndex==2 && key.Text=="BASSILUSDEAD" && !final.Game.Globals.HasChanges,
+                        "Death record must link back without assuming bounty collection");
                     find.Text="章節";
                     Picture(world,args,"Chapter");
                     find.Text="崔斯特";
