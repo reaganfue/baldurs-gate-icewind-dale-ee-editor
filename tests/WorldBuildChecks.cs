@@ -826,6 +826,11 @@ internal static class WorldBuildChecks
             {
                 var world=Get<TabControl>(editor,"WorldPages");
                 VerifyNewAdventures(editor,world,slot,false);
+                VerifyPersonRoutes(editor,world,slot,"NEERA","NEERAROMANCEACTIVE","OHN_NEERASUMMONED");
+                VerifyPersonRoutes(editor,world,slot,"VICONIA","VICONIAVAMPIRE","VICONIASUMMONED");
+                VerifyQuestFlow(editor,world,slot,"YOSHIMOSUMMONED","FATESP.DLG");
+                VerifyQuestFlow(editor,world,slot,"BD_SOD_IMPORT_11","BDSODIMP.BCS");
+                VerifyQuestFlow(editor,world,slot,"ODRENRITUALDONE","AR3020.BCS");
                 VerifyQuestFlow(editor,world,slot,keys[0],"AR0602.BCS","C6DRIZZ1.DLG");
                 world.SelectedIndex=1;
             }

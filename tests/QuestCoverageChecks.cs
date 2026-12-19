@@ -28,11 +28,74 @@ namespace ThreeRealms
                 game,keys.Count,people.Length,flows.Length,flows.Sum(f=>f.Steps.Length));
         }
 
+        static void Transitions()
+        {
+            var flows=QuestFlow.For("BG2EE");
+            var amn=flows.Where(f=>f.Book==QuestBook.Main).SelectMany(f=>f.Steps).ToArray();
+            var throne=flows.Where(f=>f.Book==QuestBook.Expansion).SelectMany(f=>f.Steps).ToArray();
+            var dialogueErrors=new List<string>();
+            if(!amn.Any(s=>s.Key=="NEERALOVETALKS" && s.Value==2 && s.Title.Contains("主角")))
+                dialogueErrors.Add("Neera asks about the player");
+            if(!amn.Any(s=>s.Key=="KEEPPLOT" && s.Value==16 && s.Source=="KPROEN01.DLG" && s.Title.Contains("拒絕交城")) ||
+               !amn.Any(s=>s.Key=="KEEPPLOT" && s.Value==16 && s.Source=="KPROEN02.DLG" && s.Parent==0))
+                dialogueErrors.Add("Refusal and messenger both give 16");
+            if(!amn.Any(s=>s.Key=="OHN_BARAD_PLOT" && s.Value==2 && s.Note.Contains("考慮") && !s.Title.Contains("接受")))
+                dialogueErrors.Add("Considering the cats is not acceptance");
+            Need(dialogueErrors.Count==0,String.Join(" / ",dialogueErrors));
+            foreach(string key in new[]{"VICONIAKELDORNFIGHT","EDWINKELDORNFIGHT","ANOMENKELDORNFIGHT"})
+            {
+                var results=amn.Where(s=>s.Key==key && s.Value==2).ToArray();
+                Need(results.Select(s=>s.Source).Distinct().Count()==2 &&
+                    results.All(s=>s.Note.Contains("死亡") && s.Note.Contains("偵測")) &&
+                    results[0].Parent>0 && results[0].Parent==results[1].Parent,
+                    "Do not infer a death or a winner from "+key);
+            }
+            Need(amn.Where(s=>s.Key=="CHAPTER").Select(s=>s.Value.Value).Distinct().OrderBy(x=>x).SequenceEqual(Enumerable.Range(1,7)) &&
+                throne.Where(s=>s.Key=="CHAPTER").Select(s=>s.Value.Value).Distinct().OrderBy(x=>x).SequenceEqual(Enumerable.Range(8,3)),
+                "BG2 chapter boundaries");
+            var keep=flows.Single(f=>f.Book==QuestBook.Both && f.Steps.Any(s=>s.Key=="ODRENRITUALDONE")).Steps;
+            var warning=keep.Single(s=>s.Key=="DEMOGORGONWARNED" && s.Value==1);
+            Need(!warning.Note.Contains("首次開口") && warning.Note.Contains("封路警告"),
+                "First warning follows an earlier conversation");
+            Need(warning.Parent>0 && keep[warning.Parent-1].Key=="ODRENRITUALDONE" &&
+                keep.Any(s=>s.Key=="DEMOGORGONCHANGE" && s.Source=="GORDEMO.DLG") &&
+                keep.Any(s=>s.Key=="DEMOGORGONISDEAD" && s.Source=="AR3020.BCS"),"Watcher's Keep alternatives");
+            string[] destinations={"AR0808","AR0808","EDWIN","AR2200","AR2402","AR0701","AR0516","AR0700","AR0500","AR0400","AR1202"};
+            string[] targets={"Container 6","Container 6","艾德溫","UDDROW24","UDDOOR02","TARNOR",
+                "PBHUNT01","JAYES","BSHOP02","SLSHOP01","TAZOK"};
+            for(int i=0;i<destinations.Length;i++)
+            {
+                string key="BD_SOD_IMPORT_"+(i+1).ToString("00");
+                Need(amn.Any(s=>s.Key==key && s.Value==0 && s.Source=="BDSODIMP.BCS") &&
+                    amn.Any(s=>s.Key==key && s.Value==1 && s.Source=="BDSODIMP.BCS") &&
+                    amn.Any(s=>s.Key==key && s.Value==1 && s.Source==destinations[i]+".BCS" && s.Note.Contains("2")),
+                    "Missing individual import or destination check "+key);
+                Need(amn.Any(s=>s.Key==key && s.Source==destinations[i]+".BCS" && s.Note.Contains(targets[i])),
+                    "Missing recipient "+targets[i]+" for "+key);
+            }
+            Need(keep.Any(s=>s.Key=="DEMOGORGONCHANGE" && s.Source=="AR3020.BCS" && s.Note.Contains("死亡旗標")),
+                "Keep checks the recorded flag");
+            Need(amn.Any(s=>s.Key=="BG1PANTALOONS" && s.Value==1 && s.Source=="AR0602.BCS") &&
+                throne.Any(s=>s.Key=="PANTARMORDONE" && s.Value==1 && s.Source=="CUTPANTA.BCS"),
+                "Pantaloon import and forging");
+            var summons=throne.Where(s=>s.Key.EndsWith("SUMMONED",StringComparison.Ordinal) &&
+                s.Source=="FATESP.DLG" && s.Value==1 && s.Key!="IMOENSUMMONED").Select(s=>s.Key).Distinct().ToArray();
+            Need(summons.Length>=19 && summons.All(k=>throne.Any(s=>s.Key==k && s.Source=="AR4500.BCS" && s.Value==1)
+                && throne.Any(s=>s.Key==k && s.Source=="AR4000.BCS" && s.Value==2 && s.Parent==0) &&
+                throne.Any(s=>s.Key==k && s.Source.EndsWith(".DLG") && s.Value==2)),"Summons vs reunion or opening party");
+            Need(throne.Any(s=>s.Key=="OHH_HEXXATSPAWNPLANE" && s.Value==1 && s.Source=="AR4500.BCS") &&
+                throne.Any(s=>s.Key=="YOSHIMOSUMMONED" && s.Value==2 && s.Source=="FATESP.DLG") &&
+                !throne.Any(s=>s.Key=="YOSHIMOSUMMONED" && s.Value==1),"Yoshimo is an inquiry, not a summon");
+            Console.WriteLine("PASS BG2 chapter limits, shared keep, eleven item flags, forging and spirit requests");
+        }
+
         static int Main()
         {
             try
             {
                 Coverage("BGEE",542,228);
+                Transitions();
+                Coverage("BG2EE",455,234);
                 var flows=QuestFlow.For("BGEE");
                 var main=flows.Where(f=>f.Book==QuestBook.Main).SelectMany(f=>f.Steps).ToArray();
                 var siege=flows.Where(f=>f.Book==QuestBook.Expansion).SelectMany(f=>f.Steps).ToArray();

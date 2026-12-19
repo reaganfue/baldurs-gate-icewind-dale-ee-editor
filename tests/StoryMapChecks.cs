@@ -767,11 +767,9 @@ namespace ThreeRealms
         {
             string game=first ? "BGEE" : "BG2EE";
             var profiles=NpcPortrait.For(game);
-            if(first)
-            {
-                var mapped=QuestFlow.For(game).SelectMany(f=>f.Steps).Select(s=>s.Key).Distinct().ToArray();
-                Need(profiles.All(p=>p.Keys.All(k=>mapped.Contains(k))),"Unmapped first-game biography");
-            }
+            var flows=QuestFlow.For(game);
+            var mapped=flows.SelectMany(f=>f.Steps).Select(s=>s.Key).Distinct().ToArray();
+            Need(profiles.All(p=>p.Keys.All(k=>mapped.Contains(k))),"Unmapped biography in "+game);
             Need(profiles.Length>=(first ? 228 : 234),game+" story-linked profiles missing");
             var catalog=ResourceCatalog.Open(first ? args[3] : args[4],"zh_CN");
             var data=session.Game;
@@ -801,9 +799,33 @@ namespace ThreeRealms
             var draft=data.Bytes;
             world.SetContext(GameProfile.All[first ? 0 : 1],session,catalog);
             var pages=Get<TabControl>(host,"WorldPages");
+            pages.SelectedIndex=2;
+            Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
+                var search=Box(dialog,"FlowSearch");
+                var list=Get<ListBox>(dialog,"FlowList");
+                var total=Get<Label>(dialog,"FlowHits");
+                foreach(var p in profiles)
+                {
+                    var keys=p.Keys.Concat(stories.Where(r=>r.Related.Contains(StoryCatalog.Death+p.Script))
+                        .Select(r=>r.Key)).Distinct().ToArray();
+                    var expected=flows.Where(f=>f.Steps.Any(s=>keys.Contains(s.Key))).ToArray();
+                    int hits=expected.Sum(f=>f.Steps.Count(s=>keys.Contains(s.Key)));
+                    search.Text="@"+p.Script;
+                    Need(hits>0 && list.Items.Cast<QuestFlow>().SequenceEqual(expected) &&
+                        total.Text.EndsWith(" / "+hits) && keys.Contains(Box(dialog,"FlowKey").Text),
+                        "Missing or unrelated route for "+p.Script);
+                }
+                Console.WriteLine("PASS {0} exact route sets and hit counts for {1} profiles",game,profiles.Length);
+            });
             pages.SelectedIndex=3;
             Box(host,"NpcSearch").Text=first ? "DRIZZT" : "C6DRIZZ2";
             if(first) BrowsePerson(host,"DORN","DORN_AMBUSH","BD_DORN_JOIN",args);
+            else
+            {
+                BrowsePerson(host,"NEERA","OHN_PLOT","OHN_NEERASUMMONED",args);
+                BrowsePerson(host,"VICONIA","VICONIAMOVE","VICONIASUMMONED",args);
+                SwitchPerson(host,"HURGISF","HURGISR");
+            }
             Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
                 var search=Box(dialog,"ProfileSearch");
                 var scope=Get<ComboBox>(dialog,"ProfileScope");
@@ -899,6 +921,22 @@ namespace ThreeRealms
                 }
             }
             var steps=flows.SelectMany(f=>f.Steps).ToArray();
+            if(game=="BG2EE")
+            {
+                foreach(var step in steps.Where(s=>s.Key.StartsWith("BD_SOD_IMPORT_") &&
+                    s.Source!="BDSODIMP.BCS" && s.Value==1))
+                {
+                    var local=index.Details(step.Key).Where(r=>String.Equals(r.Source,step.Source,StringComparison.OrdinalIgnoreCase));
+                    Need(local.Any(r=>r.Evaluate(1)==true) && local.Any(r=>r.Kind=="寫入" && r.Value==2),
+                        "Destination must check 1 and set 2 for "+step.Key);
+                }
+                foreach(var step in steps.Where(s=>s.Key.EndsWith("SUMMONED") && s.Value>0))
+                {
+                    var local=index.Details(step.Key).Where(r=>String.Equals(r.Source,step.Source,StringComparison.OrdinalIgnoreCase));
+                    Need(step.Source=="AR4500.BCS" ? local.Any(r=>r.Evaluate(1)==true) :
+                        local.Any(r=>r.Kind=="寫入" && r.Value==step.Value),"Summon stage provenance "+step.Key+" "+step.Source);
+                }
+            }
             var speakers=NpcPortrait.For(game).Where(p=>p.Dialogue!=null).ToArray();
             Need(speakers.Length>=(game=="BGEE" ? 41 : 69),"Missing dialogue profiles");
             foreach(var speaker in speakers)
