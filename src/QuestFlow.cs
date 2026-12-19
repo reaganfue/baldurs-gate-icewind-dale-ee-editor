@@ -22,19 +22,29 @@ namespace ThreeRealms
         }
     }
 
+    internal enum QuestBook { Main, Expansion, Both }
+
     internal sealed class QuestFlow
     {
         internal readonly string Title,Summary;
         internal readonly QuestStep[] Steps;
+        internal readonly QuestBook Book;
         internal QuestFlow(string title,string summary,params QuestStep[] steps)
+            : this(QuestBook.Main,title,summary,steps) {}
+        internal QuestFlow(QuestBook book,string title,string summary,params QuestStep[] steps)
         {
+            Book=book;
             Title=title;
             Summary=summary;
             Steps=steps;
         }
         internal static QuestFlow[] For(string game)
         {
-            return game=="BGEE" ? BgeeQuestFlows.All : game=="BG2EE" ? Bg2QuestFlows.All : new QuestFlow[0];
+            if(game=="BGEE") return BgeeQuestFlows.All.Concat(BgeeAdventureFlows.All)
+                .Concat(CampaignAdventureFlows.Siege).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
+            if(game=="BG2EE") return Bg2QuestFlows.All.Concat(Bg2AdventureFlows.All)
+                .Concat(CampaignAdventureFlows.Throne).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();
+            return new QuestFlow[0];
         }
         internal bool Shared(QuestStep step)
         {

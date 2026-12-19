@@ -156,7 +156,7 @@ namespace ThreeRealms
                 new QuestStep(5,"結果","完成救援後會談","PLANARPRISON",2,"RAELIS.DLG",
                     "蕾莉絲的謝別對話寫入。符合職業與據點條件的分支可交付劇院和劇院文書 MISC8F，實際接手另查據點旗標。")
             ),
-            new QuestFlow("觀察者堡壘｜深淵魔王與奧德倫", "從最後封印查交易、反悔或交戰，以及地區封閉與對話結算。",
+            new QuestFlow(QuestBook.Both, "觀察者堡壘｜深淵魔王與奧德倫", "從最後封印查交易、反悔或交戰，以及地區封閉與對話結算。",
                 new QuestStep(0,"起點","奧德倫開啟圓頂大門","ZGARODR1JOB",2,"GORODR1.DLG",
                     "警戒騎士團的委託進到堡壘大門開啟過場。"),
                 new QuestStep(1,"前置","轉輪開啟最後封印","WHEELCANTURNFINALSEAL",2,"FSWHEEL.BCS",
@@ -172,7 +172,7 @@ namespace ThreeRealms
                 new QuestStep(2,"獎勵","奧德倫告別並結算經驗","CLOSEDEMOGORGONTEMPLE",2,"GORODR1.DLG",
                     "另一條告別分支同時執行 PLOT01D 經驗結算與寫入值 2。")
             ),
-            new QuestFlow("巴爾王座｜沙洛佛克的復活提案", "初到袖珍位面，可由主角或愛蒙提供靈魂，兩條過場共用復活旗標。",
+            new QuestFlow(QuestBook.Expansion, "巴爾王座｜沙洛佛克的復活提案", "初到袖珍位面，可由主角或愛蒙提供靈魂，兩條過場共用復活旗標。",
                 new QuestStep(0,"起點","初次回答沙洛佛克","TALKEDTOSAREVOK",1,"SAREV25A.DLG",
                     "主角初次回覆後記錄會面。聽完提案與啟動過場仍各有條件。"),
                 new QuestStep(1,"進展","聽完復活提案","SAREVOKTOLDPROPOSAL",1,"SAREV25A.DLG",
@@ -188,7 +188,7 @@ namespace ThreeRealms
                 new QuestStep(6,"分支","招募時要求效忠誓言","SAREVOKOATH",1,"SAREV25A.DLG",
                     "同意同行時可以要求誓言，也可以直接邀請，實際在隊另查隊伍。")
             ),
-            new QuestFlow("巴爾王座｜雅加－蘇拉與兩顆心臟", "從薩拉都什圍城到妮阿莉的儀式與戰後，心臟、儀式、撤退和勝負各有不同紀錄。",
+            new QuestFlow(QuestBook.Expansion, "巴爾王座｜雅加－蘇拉與兩顆心臟", "從薩拉都什圍城到妮阿莉的儀式與戰後，心臟、儀式、撤退和勝負各有不同紀錄。",
                 new QuestStep(0,"起點","接受梅麗珊的圍城委託","MELISSANJOB",1,"SARMEL01.DLG",
                     "梅麗珊請主角在圍城中採取行動，後續依格羅姆尼爾的狀態發展。"),
                 new QuestStep(1,"進展","格羅姆尼爾死後過場","DEATHOFGROMNIR",1,"BALDUR25.BCS",
@@ -210,7 +210,7 @@ namespace ThreeRealms
                 new QuestStep(3,"獎勵","城陷後約定再會","SARADUSHSACKED",1,"SARMEL01.DLG",
                     "戰後與梅麗珊約定在阿姆凱薩再會，對話也有經驗結算和地圖揭露。")
             ),
-            new QuestFlow("巴爾王座｜馬洛與瑪拉的靈魂", "阿姆凱薩的墓穴交易保留了告知與隱瞞兩條路線，還魂與瑪拉遇害須另查。",
+            new QuestFlow(QuestBook.Expansion, "巴爾王座｜馬洛與瑪拉的靈魂", "阿姆凱薩的墓穴交易保留了告知與隱瞞兩條路線，還魂與瑪拉遇害須另查。",
                 new QuestStep(0,"起點","答應馬洛救援瑪拉","MARLOWEJOB",1,"MARLOWE.DLG",
                     "答應去墓地洞穴找巫妖馮格瑟。馬洛隨後讓守衛允許隊伍入內。"),
                 new QuestStep(1,"分支","接受巫妖的交換條件","LICHJOB",1,"AMLICH01.DLG",

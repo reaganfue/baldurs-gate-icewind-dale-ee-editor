@@ -109,6 +109,7 @@ internal static class WorldBuildChecks
                     Func<string,bool> intact = file=>otherFiles.All(pair=>
                         File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(file),pair.Key)).SequenceEqual(pair.Value));
                     world.SelectedIndex = 2;
+                    VerifyNewAdventures(editor,world,slot,true);
                     VerifyQuestFlow(editor,world,slot,"DRIZZTGNOLLS","GNOLLDR.BCS","DRIZZT.DLG");
                     var choices = Get<ComboBox>(editor,"StoryChoice");
                     choices.SelectedItem = choices.Items.Cast<object>().Single(c=>c.ToString().StartsWith("12 "));
@@ -248,6 +249,38 @@ internal static class WorldBuildChecks
             File.ReadAllBytes(slot).SequenceEqual(before) && File.ReadAllBytes(sav).SequenceEqual(areas),
             "Profile changed the slot, draft or NPC destination for "+key);
         Console.WriteLine("PASS built NPC profile for "+key+" with death value "+(deathValue=="未記錄" ? "absent" : deathValue));
+    }
+
+    static void VerifyNewAdventures(Form editor,TabControl world,string slot,bool first)
+    {
+        string main=first ? "HELPFIREBEAD" : "AERIETRANSFORM";
+        string expansion=first ? "BD_TO_THE_BANK" : "SENDAICUTSCENE1";
+        var before=File.ReadAllBytes(slot);
+        var companion=File.ReadAllBytes(Path.ChangeExtension(slot,"SAV"));
+        world.SelectedIndex=2;
+        Get<TextBox>(editor,"StorySearch").Text=main;
+        InspectModal(editor,"StoryFlow",flow=>{
+            Need(flow.Controls.Find("FlowBook",true).OfType<ComboBox>().Count()==1,"Missing campaign selector");
+            var book=Get<ComboBox>(flow,"FlowBook");
+            var key=Get<TextBox>(flow,"FlowKey");
+            Need(key.Text==main && book.SelectedIndex==0,"No selected main route "+main);
+            book.SelectedIndex=1;
+            Get<TextBox>(flow,"FlowSearch").Text=expansion;
+            Need(key.Text=="" && !Get<Button>(flow,"OpenFlowRecord").Enabled,"Wrong chapter selected");
+            book.SelectedIndex=2;
+            Need(key.Text==expansion && Get<Button>(flow,"FlowNextHit").Enabled,"Missing expansion route "+expansion);
+            var title=Get<Label>(flow,"FlowStepTitle");
+            string old=title.Text;
+            Get<Button>(flow,"FlowNextHit").PerformClick();
+            Need(key.Text==expansion && title.Text!=old,"Did not move to next condition");
+            Get<Button>(flow,"FlowPreviousHit").PerformClick();
+            Need(title.Text==old,"Previous condition not restored");
+            Get<Button>(flow,"OpenFlowRecord").PerformClick();
+        });
+        Need(world.SelectedIndex==2 && Get<TextBox>(editor,"StoryKey").Text==expansion &&
+            !Get<Button>(editor,"Save").Enabled && File.ReadAllBytes(slot).SequenceEqual(before) &&
+            File.ReadAllBytes(Path.ChangeExtension(slot,"SAV")).SequenceEqual(companion),"Changed slot or wrong destination");
+        Console.WriteLine("PASS built adventure from "+main+" to "+expansion);
     }
 
     static void VerifyQuestFlow(Form editor,TabControl world,string slot,string key,params string[] sources)
@@ -704,6 +737,7 @@ internal static class WorldBuildChecks
             if(pass==1)
             {
                 var world=Get<TabControl>(editor,"WorldPages");
+                VerifyNewAdventures(editor,world,slot,false);
                 VerifyQuestFlow(editor,world,slot,keys[0],"AR0602.BCS","C6DRIZZ1.DLG");
                 world.SelectedIndex=1;
             }

@@ -10,6 +10,17 @@ namespace ThreeRealms
     {
         readonly TextBox query=new TextBox {Name="FlowSearch",AccessibleName="搜尋任務、變數或出處",Dock=DockStyle.Fill};
         readonly ComboBox scope=BagLayout.Choices("流程範圍");
+        readonly ComboBox book=BagLayout.Choices("遊戲篇章");
+        readonly Button previousHit=ReferenceUi.Button("上一筆","FlowPreviousHit"),
+            nextHit=ReferenceUi.Button("下一筆","FlowNextHit");
+        readonly Label hitCount=ReferenceUi.Caption("");
+        sealed class Hit
+        {
+            internal QuestFlow Flow;
+            internal int Position;
+            internal string Key { get {return Flow.Steps[Position].Key;} }
+        }
+        readonly List<Hit> hits=new List<Hit>();
         readonly ListBox list=new ListBox {Name="FlowList",AccessibleName="任務清單",Dock=DockStyle.Fill,
             BorderStyle=BorderStyle.None,IntegralHeight=false,DrawMode=DrawMode.OwnerDrawFixed};
         readonly QuestChart chart=new QuestChart();
@@ -25,13 +36,13 @@ namespace ThreeRealms
         readonly GlobalVariables variables,other;
         readonly WorldReferences index;
         readonly bool canRead;
-        bool binding;
+        bool binding,cancelled;
         int at=-1;
         QuestFlow Current { get { return list.SelectedItem as QuestFlow; } }
         internal string SelectedName { get; private set; }
         internal bool SourcesRequested { get; private set; }
 
-        internal QuestFlowDialog(Font font,QuestFlow[] flows,StoryRule[] rules,string anchor,string slot,string comparison,
+        internal QuestFlowDialog(Font font,string game,QuestFlow[] flows,StoryRule[] rules,string anchor,string slot,string comparison,
             GlobalVariables variables,GlobalVariables other,bool canRead,WorldReferences index)
         {
             this.flows=flows;
@@ -58,20 +69,31 @@ namespace ThreeRealms
             panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,24));
             panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,44));
             panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,32));
-            var library=Stack(29,34,35,0,30);
+            var library=Stack(29,34,34,34,0,28,35);
             library.Padding=new Padding(1,4,8,0);
             library.Controls.Add(ReferenceUi.Caption("搜尋任務、代碼或來源"),0,0);
             library.Controls.Add(query,0,1);
+            book.Name="FlowBook";
+            book.Items.AddRange(game=="BGEE" ? new[]{"全部篇章","一代本篇","龍矛圍城"} :
+                new[]{"全部篇章","二代本篇","巴爾王座"});
+            book.SelectedIndex=0;
+            library.Controls.Add(book,0,2);
             scope.Name="FlowScope";
-            scope.Items.AddRange(new[]{"全部流程","有紀錄","有草稿變更"});
+            scope.Items.AddRange(new[]{"全部流程","有紀錄","有草稿變更","數值相符"});
             if(other!=null) scope.Items.Add("與對照有差異");
             scope.SelectedIndex=0;
-            library.Controls.Add(scope,0,2);
+            library.Controls.Add(scope,0,3);
             list.ItemHeight=Math.Max(45,Font.Height*2+8);
             list.DrawItem+=DrawFlow;
-            library.Controls.Add(list,0,3);
+            library.Controls.Add(list,0,4);
             total.ForeColor=ReferenceUi.Muted;
-            library.Controls.Add(total,0,4);
+            library.Controls.Add(total,0,5);
+            var browse=ReferenceUi.Table(2);
+            browse.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            browse.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            browse.Controls.Add(previousHit,0,0);
+            browse.Controls.Add(nextHit,1,0);
+            library.Controls.Add(browse,0,6);
             panes.Controls.Add(library,0,0);
 
             var middle=Stack(35,61,0,38);
@@ -111,17 +133,24 @@ namespace ThreeRealms
             read.Controls.Add(buttons,0,4);
             panes.Controls.Add(read,2,0);
             body.Controls.Add(panes,0,1);
-            var footer=ReferenceUi.Table(2);
+            var footer=ReferenceUi.Table(3);
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,202));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));
             status.Name="FlowStatus";
             status.ForeColor=ReferenceUi.Muted;
             status.AutoEllipsis=true;
-            footer.Controls.Add(status,0,0);
+            hitCount.Name="FlowHits";
+            hitCount.BackColor=ReferenceUi.Paper;
+            hitCount.TextAlign=ContentAlignment.MiddleCenter;
+            footer.Controls.Add(hitCount,0,0);
+            footer.Controls.Add(status,1,0);
             var close=ReferenceUi.Button("關閉","CloseFlow");
             close.DialogResult=DialogResult.Cancel;
+            close.Click+=delegate {cancelled=true;};
+            FormClosing+=delegate {if(DialogResult!=DialogResult.OK) cancelled=true;};
             CancelButton=close;
-            footer.Controls.Add(close,1,0);
+            footer.Controls.Add(close,2,0);
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             chart.Pick+=SelectStep;
@@ -137,6 +166,9 @@ namespace ThreeRealms
                 }
             };
             query.TextChanged+=delegate {Filter(null);};
+            book.SelectedIndexChanged+=delegate {Filter(at<0 ? null : Current.Steps[at].Key);};
+            previousHit.Click+=delegate {MoveHit(-1);};
+            nextHit.Click+=delegate {MoveHit(1);};
             scope.SelectedIndexChanged+=delegate {Filter(at<0 ? null : Current.Steps[at].Key);};
             list.SelectedIndexChanged+=delegate { if(!binding) Display(null); };
             open.Click+=delegate {Finish(false);};
@@ -180,7 +212,8 @@ namespace ThreeRealms
             {
                 case 1: return row!=null && row.Value.HasValue;
                 case 2: return row!=null && row.Changed;
-                case 3: return WorldEntry.Different(row,other.Find(step.Key));
+                case 3: return row!=null && row.ReadOnlyReason==null && step.Value.HasValue && row.Value==step.Value;
+                case 4: return other!=null && WorldEntry.Different(row,other.Find(step.Key));
                 default: return true;
             }
         }
@@ -198,35 +231,72 @@ namespace ThreeRealms
             try
             {
                 list.Items.Clear();
+                hits.Clear();
                 foreach(var flow in flows)
-                    if(flow.Steps.Any(Includes) && (text.Length==0 || flow.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
-                        flow.Summary.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 || flow.Steps.Any(s=>Matches(s,text))))
-                        list.Items.Add(flow);
-                var first=list.Items.Cast<QuestFlow>().FirstOrDefault(f=>f.Steps.Any(s=>s.Key==anchor));
-                if(list.Items.Count>0) list.SelectedItem=first ?? (previous!=null && list.Items.Contains(previous) ? previous : list.Items[0]);
+                {
+                    if(book.SelectedIndex==1 && flow.Book==QuestBook.Expansion ||
+                        book.SelectedIndex==2 && flow.Book==QuestBook.Main) continue;
+                    bool whole=text.Length==0 || flow.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
+                        flow.Summary.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0;
+                    int before=hits.Count;
+                    for(int i=0;i<flow.Steps.Length;i++)
+                    {
+                        var step=flow.Steps[i];
+                        if(Includes(step) && (whole || Matches(step,text))) hits.Add(new Hit {Flow=flow,Position=i});
+                    }
+                    if(hits.Count>before) list.Items.Add(flow);
+                }
+                var exact=hits.FirstOrDefault(h=>h.Key==anchor || String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase));
+                if(list.Items.Count>0)
+                    list.SelectedItem=previous!=null && list.Items.Contains(previous) &&
+                        (exact==null || hits.Any(h=>h.Flow==previous && h.Key==exact.Key)) ? previous :
+                        exact!=null ? exact.Flow : list.Items[0];
             }
             finally {list.EndUpdate();binding=false;}
             total.Text="顯示 "+list.Items.Count+" / "+flows.Length+" 條流程";
-            Display(anchor);
+            Display(anchor,anchor!=null && Current==previous ? at : -1);
         }
-        void Display(string anchor)
+
+        void Display(string anchor,int preferred=-1)
         {
             var flow=Current;
             chart.SetRoute(flow,variables);
             title.Text=flow==null ? "  找不到相符的任務" : "  "+flow.Title+"　·　"+flow.Steps.Length+" 個節點";
-            summary.Text=flow==null ? "請縮短搜尋字詞或切換為「全部流程」。" : flow.Summary;
-            int pos=-1;
+            summary.Text=flow==null ? "請縮短搜尋字詞或放寬篇章、紀錄篩選。" : flow.Summary;
             string text=StoryCatalog.Query(query.Text);
-            if(flow!=null)
-            {
-                pos=Array.FindIndex(flow.Steps,s=>s.Key==anchor);
-                if(pos<0 && text.Length!=0) pos=Array.FindIndex(flow.Steps,s=>s.Key==text.ToUpperInvariant());
-                if(pos<0 && text.Length!=0) pos=Array.FindIndex(flow.Steps,s=>Matches(s,text));
-                if(pos<0) pos=Array.FindIndex(flow.Steps,Includes);
-            }
-            SelectStep(pos);
-            if(anchor!=null && flow!=null && !flow.Steps.Any(s=>s.Key==anchor))
+            var matches=hits.Where(h=>h.Flow==flow);
+            var found=matches.FirstOrDefault(h=>h.Position==preferred) ??
+                matches.FirstOrDefault(h=>h.Key==anchor) ??
+                matches.FirstOrDefault(h=>String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase)) ??
+                matches.FirstOrDefault();
+            SelectStep(found==null ? -1 : found.Position);
+            if(anchor!=null && flow!=null && !flows.Any(f=>f.Steps.Any(s=>s.Key==anchor)))
                 status.Text="清單未收錄目前選擇的 "+anchor+"，可改查其他任務。連線僅供查閱。";
+        }
+
+        void MoveHit(int direction)
+        {
+            if(hits.Count==0 || Current==null) return;
+            int n=hits.FindIndex(h=>h.Flow==Current && h.Position==at);
+            if(n<0)
+            {
+                // Browsing a parent or sibling is allowed even outside the current search.
+                n=direction>0 ? hits.FindIndex(h=>h.Flow==Current && h.Position>at) :
+                    hits.FindLastIndex(h=>h.Flow==Current && h.Position<at);
+                if(n<0) n=direction>0 ? hits.FindLastIndex(h=>h.Flow==Current)+1 :
+                    hits.FindIndex(h=>h.Flow==Current)-1;
+            }
+            else n+=direction;
+            var hit=hits[(n+hits.Count)%hits.Count];
+            if(hit.Flow!=Current)
+            {
+                binding=true;
+                try {list.SelectedItem=hit.Flow;}
+                finally {binding=false;}
+                Display(hit.Key,hit.Position);
+                return;
+            }
+            SelectStep(hit.Position);
         }
         void SelectStep(int position)
         {
@@ -234,6 +304,10 @@ namespace ThreeRealms
             chart.Highlight(at);
             var flow=Current;
             var step=at<0 ? null : flow.Steps[at];
+            int match=hits.FindIndex(h=>h.Flow==flow && h.Position==at);
+            hitCount.Text=match<0 ? (hits.Count==0 ? "無符合節點" : "查看上下游　符合 "+hits.Count+" 筆") :
+                "符合節點　"+(match+1)+" / "+hits.Count;
+            previousHit.Enabled=nextHit.Enabled=hits.Count>(match<0 ? 0 : 1);
             open.Enabled=step!=null;
             sources.Enabled=step!=null && canRead;
             parent.Enabled=step!=null && step.Parent>0;
@@ -258,7 +332,10 @@ namespace ThreeRealms
         }
         void Finish(bool browse)
         {
-            if(at<0 || Current==null || DialogResult==DialogResult.Cancel) return;
+            // Late WinForms button events can reset DialogResult before invoking Click.
+            if(cancelled) {DialogResult=DialogResult.Cancel;return;}
+            if(SelectedName!=null) {DialogResult=DialogResult.OK;return;}
+            if(at<0 || Current==null) return;
             SourcesRequested=browse;
             SelectedName=Current.Steps[at].Key;
             DialogResult=DialogResult.OK;
