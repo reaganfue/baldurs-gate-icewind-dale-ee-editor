@@ -115,7 +115,7 @@ internal static class WorldBuildChecks
                     Need(!save.Enabled,"Preview dirtied the slot");
                     Get<Button>(editor,"StoryApply").PerformClick();
                     world.SelectedIndex = 3;
-                    Get<TextBox>(editor,"NpcSearch").Text = "崔斯特";
+                    VerifyNpcProfile(editor,world,slot,"DRIZZT","未記錄","12",true);
                     Get<ComboBox>(editor,"NpcChoice").SelectedIndex = 2;
                     Get<Button>(editor,"NpcApply").PerformClick();
                     world.SelectedIndex = 0;
@@ -146,6 +146,7 @@ internal static class WorldBuildChecks
                     world.SelectedIndex = 3;
                     Get<TextBox>(editor,"NpcSearch").Text = "崔斯特";
                     Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="1" && !save.Enabled,"Death count not persisted");
+                    VerifyNpcProfile(editor,world,slot,"DRIZZT","1","12",false);
                     VerifyComparison(editor,world,root,slot);
                     Need(!save.Enabled && isolated(),"Comparison changed the active slot");
                     VerifyBatch(editor,world,root,slot,isolated);
@@ -189,7 +190,64 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, six backups, seven startups, favorite, guided story, NPC count, progress review, script verdicts, comparison, selected import, related changes and Drizzt dialogue");
+        Console.WriteLine("PASS built editor, discovery, index, edit, six backups, seven startups, favorite, guided story, NPC profile and count, progress review, script verdicts, comparison, selected import, related changes and Drizzt dialogue");
+    }
+
+    static void VerifyNpcProfile(Form editor,TabControl world,string slot,string npcId,string deathValue,
+        string encounterValue,bool navigate)
+    {
+        const string deathPrefix="SPRITE_IS_DEAD";
+        string key=deathPrefix+npcId;
+        byte[] before=File.ReadAllBytes(slot);
+        string sav=Path.ChangeExtension(slot,"SAV");
+        byte[] areas=File.ReadAllBytes(sav);
+        var save=Get<Button>(editor,"Save");
+        bool hadDraft=save.Enabled;
+        world.SelectedIndex=3;
+        Get<TextBox>(editor,"NpcSearch").Text=npcId;
+        var npcRows=Get<DataGridView>(editor,"NpcList");
+        npcRows.CurrentCell=npcRows.Rows.Cast<DataGridViewRow>().Single(row=>
+            (string)row.Cells[1].Value==npcId).Cells[0];
+        Need(Get<TextBox>(editor,"NpcKey").Text==key,"Wrong NPC page selection for "+key);
+        Need(editor.Controls.Find("NpcProfile",true).OfType<Button>().Count()==1,
+            "Built NPC page has no NpcProfile button for "+key);
+        InspectModal(editor,"NpcProfile",profile=>{
+            Need(profile.Name=="NpcProfileDialog" && Get<TextBox>(profile,"ProfileId").Text==key,
+                "Profile did not inherit NPC "+key);
+            var records=Get<DataGridView>(profile,"ProfileRecords");
+            var death=records.Rows.Cast<DataGridViewRow>().Single(row=>(string)row.Tag==key);
+            Need(records.ReadOnly && records.CurrentRow==death &&
+                Get<TextBox>(profile,"ProfileKey").Text==key,"Wrong initial death record for "+key);
+            Need((string)death.Cells[1].Value==deathValue && (string)death.Cells[2].Value==deathValue &&
+                (string)death.Cells[3].Value=="未選對照","Unexpected death values for "+key);
+            if(deathValue=="1")
+                Need(Get<TextBox>(profile,"ProfileValues").Text.Contains("記錄一次死亡"),"Missing death status for "+key);
+            if(encounterValue!=null)
+            {
+                var encounter=records.Rows.Cast<DataGridViewRow>().Single(row=>(string)row.Tag=="DRIZZTGNOLLS");
+                Need((string)encounter.Cells[1].Value==(hadDraft ? "未記錄" : encounterValue) &&
+                    (string)encounter.Cells[2].Value==encounterValue,
+                    "Profile did not distinguish saved and draft encounter counts");
+                records.CurrentCell=encounter.Cells[0];
+                Need(Get<TextBox>(profile,"ProfileKey").Text=="DRIZZTGNOLLS","Wrong encounter selection");
+            }
+            else
+            {
+                string other=deathPrefix+(npcId=="DRIZZT" ? "C6DRIZZ2" : "DRIZZT");
+                Need(!records.Rows.Cast<DataGridViewRow>().Any(row=>(string)row.Tag==other),
+                    "Profile merged separate BG2 death keys");
+            }
+            if(navigate)
+            {
+                records.CurrentCell=death.Cells[0];
+                Get<Button>(profile,"ProfileOpen").PerformClick();
+                Need(profile.DialogResult==DialogResult.OK,"Profile did not request the selected death record");
+            }
+        });
+        Need(world.SelectedIndex==3 && Get<TextBox>(editor,"NpcKey").Text==key && save.Enabled==hadDraft &&
+            File.ReadAllBytes(slot).SequenceEqual(before) && File.ReadAllBytes(sav).SequenceEqual(areas),
+            "Profile changed the slot, draft or NPC destination for "+key);
+        Console.WriteLine("PASS built NPC profile for "+key+" with death value "+(deathValue=="未記錄" ? "absent" : deathValue));
     }
 
     static void VerifyQuestFlow(Form editor,TabControl world,string slot,string key,params string[] sources)
@@ -651,6 +709,13 @@ internal static class WorldBuildChecks
             }
             if (pass>=2)
             {
+                if(pass==2)
+                {
+                    var world=Get<TabControl>(editor,"WorldPages");
+                    VerifyNpcProfile(editor,world,slot,"DRIZZT","未記錄",null,false);
+                    VerifyNpcProfile(editor,world,slot,"C6DRIZZ2","1",null,false);
+                    world.SelectedIndex=1;
+                }
                 InspectModal(editor,"ViewDrizztDetails",window=>{
                     var list=Get<DataGridView>(window,"DrizztDetailsList");
                     foreach (var key in encounter)

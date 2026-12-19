@@ -69,7 +69,8 @@ namespace ThreeRealms
             npcPage.Controls.Add(npcs);
             pages.TabPages.Add(storyPage);
             pages.TabPages.Add(npcPage);
-            stories.ShowFlow+=ShowQuestFlow;
+            stories.Browse+=ShowQuestFlow;
+            npcs.Browse+=ShowNpcProfile;
             foreach (var view in new[] { stories,npcs })
             {
                 view.Changed += AfterChange;
@@ -164,6 +165,24 @@ namespace ThreeRealms
             InspectionInvalidated+=cancel;
             try { return dialog.ShowDialog(owner); }
             finally { InspectionInvalidated-=cancel; }
+        }
+        void ShowNpcProfile(string key)
+        {
+            if(target==null || rules.Length==0) return;
+            var before=target;
+            var source=comparisonSession;
+            var game=profile;
+            var resources=catalog;
+            string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
+            using(var dialog=new NpcProfileDialog(Font,game.Id,npcs.AllRules(),rules,key,slot,otherSlot,
+                before.Game.Globals,comparison==null ? null : comparison.Globals,resources!=null && !scanning))
+            {
+                if(Inspect(dialog,this)!=DialogResult.OK || target!=before || source!=comparisonSession ||
+                    profile!=game || catalog!=resources || dialog.SelectedName==null) return;
+                if(dialog.FlowRequested) { ShowQuestFlow(dialog.SelectedName); return; }
+                GoToRecord(dialog.SelectedName);
+                if(dialog.SourcesRequested && FocusedVariable()==dialog.SelectedName) LoadIndex(true);
+            }
         }
         void ShowQuestFlow(string key)
         {

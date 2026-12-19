@@ -57,6 +57,108 @@ namespace ThreeRealms
             return path;
         }
         const string Counter="DRIZZTGNOLLS", Help="HELPDRIZZT";
+        static void Profiles(Form host,WorldStateView world,string[] args,string root)
+        {
+            const string id="SPRITE_IS_DEADDRIZZT", mod="SPRITE_IS_DEADMODONLY";
+            var data=SaveData.Parse(Slot.ReadGam(args[0]));
+            data.Globals.Set(id,1);
+            data.Globals.Set(Help,1);
+            data.Globals.Set(Counter,0);
+            var original=data.Bytes;
+            var path=Fixture(root,"000000031-目前",original);
+            var session=new SaveSession(path);
+            session.Game.Globals.Set(Counter,12);
+            session.Game.Globals.Remove(Help);
+            var draft=session.Game.Bytes;
+            data.Globals.Set(id,0);
+            data.Globals.Set(Counter,77);
+            data.Globals.Set(mod,2);
+            var compared=data.Bytes;
+            var other=Fixture(root,"000000032-對照",compared);
+            world.SetContext(GameProfile.All[0],session,null);
+            world.SetComparison(other);
+            var pages=Get<TabControl>(host,"WorldPages");
+            pages.SelectedIndex=3;
+            Box(host,"NpcSearch").Text="崔斯特瑞姆";
+            Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
+                var grid=Get<DataGridView>(dialog,"ProfileRecords");
+                var search=Box(dialog,"ProfileSearch");
+                var key=Box(dialog,"ProfileKey");
+                var detail=Box(dialog,"ProfileDetail");
+                var values=Box(dialog,"ProfileValues");
+                var scope=Get<ComboBox>(dialog,"ProfileScope");
+                Need(Box(dialog,"ProfileId").Text==id && key.Text==id && (string)grid[1,0].Value=="1" &&
+                    (string)grid[3,0].Value=="0" && detail.Text.Contains("擊殺者") && !Btn(dialog,"ProfileSources").Enabled,
+                    "No-catalog identity or stored death count");
+                Need(grid.RowCount>=5 && !Btn(dialog,"ProfileFlow").Enabled,"Missing Drizzt records or false route");
+                search.Text="FIREB1";
+                Need(key.Text==StoryCatalog.Death+"FIREB1" && grid.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Tag=="HELPFIREBEAD"),
+                    "Missing Candlekeep portrait without a catalog or death flag");
+                search.Text="FIREBE";
+                Need(key.Text==StoryCatalog.Death+"FIREBE" && !grid.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Tag=="HELPFIREBEAD"),
+                    "Beregost and Candlekeep records merged");
+                search.Text="DRIZZT";
+                grid.CurrentCell=grid.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Tag==Help).Cells[0];
+                Need(values.Text.Contains("待刪除"),"Deletion hidden");
+                search.Text="豺狼人計數";
+                Need(key.Text==Counter,"Event title search left the cursor on the death row");
+                search.Text=Counter.ToLowerInvariant();
+                Need(key.Text==Counter && values.Text.Contains("已存　0") && values.Text.Contains("草稿　12") &&
+                    values.Text.Contains("77  ·  未對照") && Btn(dialog,"ProfileFlow").Enabled,"Missing record search or draft");
+                Picture(dialog,args[2],"ProfileChange");
+                search.Text="modonly";
+                Need(key.Text==mod && grid.RowCount==1 && (string)grid[2,0].Value=="未記錄" &&
+                    (string)grid[3,0].Value=="2" && !Btn(dialog,"ProfileFlow").Enabled,"Unknown comparison record");
+                scope.SelectedItem="有草稿變更";
+                Need(grid.RowCount==0 && key.Text=="" && detail.Text=="" && Box(dialog,"ProfileId").Text=="" &&
+                    !Btn(dialog,"ProfileOpen").Enabled && !Btn(dialog,"ProfileSources").Enabled,"Stale actions after empty filter");
+                search.Text="崔斯特瑞姆";
+                Need(key.Text==id,"Death alias or draft scope");
+                scope.SelectedItem="與對照有差異";
+                search.Text=Counter;
+                Btn(dialog,"ProfileOpen").PerformClick();
+            });
+            Need(pages.SelectedIndex==2 && Box(host,"StoryKey").Text==Counter,"Profile failed to navigate by key");
+            pages.SelectedIndex=3;
+            foreach(bool windowClose in new[]{false,true})
+            {
+                Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
+                    Box(dialog,"ProfileSearch").Text=Counter;
+                    if(windowClose) dialog.Close();
+                    else Btn(dialog,"CloseProfile").PerformClick();
+                    Need(dialog.DialogResult==DialogResult.Cancel,"Close was not a cancellation");
+                    Btn(dialog,"ProfileOpen").PerformClick();
+                    Need(dialog.DialogResult==DialogResult.Cancel && ((NpcProfileDialog)dialog).SelectedName==null,
+                        "Late action after "+(windowClose ? "window" : "button")+" close: "+dialog.DialogResult);
+                });
+                Need(pages.SelectedIndex==3 && Box(host,"NpcKey").Text==id,"Cancellation navigated away");
+            }
+            Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
+                world.SetComparison(null);
+                Need(dialog.DialogResult==DialogResult.Cancel,"Old profile after comparison cleared");
+            });
+            Need(draft.SequenceEqual(session.Game.Bytes) && original.SequenceEqual(File.ReadAllBytes(path)) &&
+                compared.SequenceEqual(File.ReadAllBytes(other)),"Profile changed drafts or files");
+            Box(host,"NpcSearch").Text="MISSING-CHARACTER";
+            Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
+                Box(dialog,"ProfileSearch").Text=id;
+                Need(Box(dialog,"ProfileKey").Text==id && Box(dialog,"ProfileValues").Text.Contains("未選對照"),
+                    "Profile lost roster without initial selection");
+                world.SetContext(GameProfile.All[0],new SaveSession(path),null);
+                Need(dialog.DialogResult==DialogResult.Cancel,"Old profile after slot change");
+            });
+            data.Globals.Set("SECONDENTRY1",5);
+            var dup=data.Bytes;
+            Encoding.ASCII.GetBytes("drizztgnolls").CopyTo(dup,SaveData.Parse(dup).Globals.Find("SECONDENTRY1").Offset);
+            var ambiguous=new SaveSession(Fixture(root,"000000033-重名人物",dup));
+            world.SetContext(GameProfile.All[0],ambiguous,null);
+            pages.SelectedIndex=3;
+            Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
+                Box(dialog,"ProfileSearch").Text=Counter;
+                Need(Box(dialog,"ProfileValues").Text.Contains("無法判讀"),"Chose arbitrary duplicate");
+            });
+            Console.WriteLine("PASS NPC search, current, draft, deletion, comparison, custom ID, duplicate, empty, invalidation and no writes");
+        }
         static void First(Form host,WorldStateView world,string[] args,string root)
         {
             var data=SaveData.Parse(Slot.ReadGam(args[0]));
@@ -150,7 +252,7 @@ namespace ThreeRealms
                 Need(Box(dialog,"FlowValues").Text.Contains("同名") && !Box(dialog,"FlowValues").Text.Contains("77"),
                     "Duplicate value was treated as evidence");
             });
-            world.SetContext(GameProfile.All[0],session,ResourceCatalog.Open(args[3],"zh_CN"));
+            InstalledProfiles(host,world,session,args,true);
             pages.SelectedIndex=0;
             Application.DoEvents();
             var scan=Btn(host,"ScanGlobals");
@@ -182,6 +284,12 @@ namespace ThreeRealms
                 });
             }
             Need(reached && draft.SequenceEqual(session.Game.Bytes),"Source jump changed the draft or lost its record");
+            pages.SelectedIndex=3;
+            FromProfile(host,"QuestFlowDialog","ProfileFlow",true);
+            FromProfile(host,"ReferenceDialog","ProfileSources",false);
+            Need(Box(host,"StoryKey").Text==Counter && draft.SequenceEqual(session.Game.Bytes) &&
+                original.SequenceEqual(File.ReadAllBytes(path)),"Jump from profile changed draft or slot");
+            Console.WriteLine("PASS installed NPC profile to quest chart and sources");
             Console.WriteLine("PASS BGEE flow anchor, branch search, labels, click, return, invalidation, ambiguous rows and unchanged files");
         }
         static void Second(Form host,WorldStateView world,string[] args,string root)
@@ -214,7 +322,101 @@ namespace ThreeRealms
                 Need(Get<ListBox>(dialog,"FlowList").Items.Count==0,"First campaign leaked into second");
             });
             Need(data.Bytes.SequenceEqual(session.Game.Bytes),"Viewing BG2 changed a value");
+            InstalledProfiles(host,world,session,args,false);
             Console.WriteLine("PASS BG2 shared outcomes, no cross-game leakage");
+        }
+        static void InstalledProfiles(Form host,WorldStateView world,SaveSession session,string[] args,bool first)
+        {
+            string game=first ? "BGEE" : "BG2EE";
+            var profiles=first ? BgeeNpcProfiles.All : Bg2NpcProfiles.All;
+            var catalog=ResourceCatalog.Open(first ? args[3] : args[4],"zh_CN");
+            var data=session.Game;
+            var roster=StoryCatalog.Npcs(game,data,catalog,null).ToArray();
+            var stories=StoryCatalog.Story(game).ToArray();
+            var histories=NpcHistory.For(roster,stories,profiles,data.Globals,null);
+            Need(!profiles.Any(p=>!catalog.CreatureScripts.Contains(p.Script,StringComparer.OrdinalIgnoreCase)),
+                game+" missing installed profile code");
+            var offline=StoryCatalog.Npcs(game,data,null,null).Select(r=>r.Key).ToArray();
+            Need(profiles.All(p=>offline.Contains(StoryCatalog.Death+p.Script)),game+" offline roster missing portraits");
+            Need(histories.Length==roster.Length && histories.Count(h=>h.Portrait!=null)==profiles.Length,
+                game+" lost a roster member or profile");
+            foreach(var h in histories)
+            {
+                var linked=stories.Where(s=>s.Related.Contains(h.Person.Key,StringComparer.OrdinalIgnoreCase)).Select(s=>s.Key);
+                var curated=h.Portrait==null ? new string[0] : h.Portrait.Keys;
+                var expected=new[]{h.Person.Key}.Concat(curated).Concat(linked).Distinct(StringComparer.OrdinalIgnoreCase);
+                Need(h.Records.Select(r=>r.Key).SequenceEqual(expected),h.Script+" unknown or duplicate key or foreign record");
+                Need(h.Records.Count(r=>r.Key.StartsWith(StoryCatalog.Death))==1,h.Script+" linked a different death record");
+                if(h.Portrait!=null) Need(h.Portrait.Summary.Length>0 && h.Portrait.Title.Length>0 && curated.Length!=0 &&
+                    curated.Distinct().Count()==curated.Length,h.Script+" bad portrait");
+            }
+            Console.WriteLine("PASS {0} {1} roster, {2} portraits, {3} curated links, {4} histories with {5} combined links",
+                game,histories.Length,profiles.Length,profiles.Sum(p=>p.Keys.Length),histories.Count(h=>h.Records.Length>1),
+                histories.Sum(h=>h.Records.Length-1));
+            var draft=data.Bytes;
+            world.SetContext(GameProfile.All[first ? 0 : 1],session,catalog);
+            var pages=Get<TabControl>(host,"WorldPages");
+            pages.SelectedIndex=3;
+            Box(host,"NpcSearch").Text=first ? "DRIZZT" : "C6DRIZZ2";
+            Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
+                var search=Box(dialog,"ProfileSearch");
+                var scope=Get<ComboBox>(dialog,"ProfileScope");
+                var rosterBox=Get<ListBox>(dialog,"ProfilePeople");
+                string id=first ? "SPRITE_IS_DEADDRIZZT" : "SPRITE_IS_DEADC6DRIZZ2";
+                Need(Box(dialog,"ProfileId").Text==id && Btn(dialog,"ProfileSources").Enabled,"Missing profile or sources "+id);
+                scope.SelectedItem="人物專題";
+                Need(rosterBox.Items.Count==profiles.Length && Box(dialog,"ProfileId").Text==id,"Portrait selection shifted");
+                if(first)
+                {
+                    search.Text=Counter;
+                    Need(Box(dialog,"ProfileKey").Text==Counter,"No route to Drizzt");
+                    dialog.Size=dialog.MinimumSize;
+                    Picture(dialog,args[2],"ProfileSmall");
+                }
+                else
+                {
+                    Need(Box(dialog,"ProfileDetail").Text.Contains("共用"),"Shared graveyard code was not explained");
+                    var rows=Get<DataGridView>(dialog,"ProfileRecords");
+                    rows.CurrentCell=rows.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Tag=="BG1DRIZZTITEM").Cells[0];
+                    var origin=Box(dialog,"ProfileDetail").Text;
+                    Need(rows.CurrentRow.Cells[0].Value.ToString().Contains("延伸"),"Equipment needs a visible context label");
+                    Need(origin.Contains("劇情頁相關紀錄") && !origin.Contains("人物專題"),"Misattributed equipment to graveyard");
+                    search.Text="崔斯特瑞姆";
+                    foreach(string script in new[]{"DRIZZT","C6DRIZZ","C6DRIZZ2"})
+                        Need(rosterBox.Items.Cast<NpcHistory>().Any(h=>h.Script==script),"Missing Drizzt script "+script);
+                    search.Text="C6DRIZZ";
+                    Need(Box(dialog,"ProfileId").Text=="SPRITE_IS_DEADC6DRIZZ","Prefix took over original script");
+                    Picture(dialog,args[2],"ProfileReunion");
+                    scope.SelectedIndex=0;
+                    search.Text="AMMERC04";
+                    Need(Box(dialog,"ProfileId").Text==StoryCatalog.Death+"AMMERC04","Wrong mercenary");
+                    search.Text="AMMERC03";
+                    Btn(dialog,"ProfileOpen").PerformClick();
+                }
+            });
+            if(!first) Need(Box(host,"NpcKey").Text=="SPRITE_IS_DEADAMMERC03","Similar names merged");
+            Need(draft.SequenceEqual(session.Game.Bytes),"Roster changed active slot");
+        }
+        static void FromProfile(Form host,string target,string action,bool flow)
+        {
+            bool reached=false;
+            using(var timer=new Timer {Interval=40})
+            {
+                timer.Tick+=delegate {
+                    var next=Application.OpenForms[target];
+                    if(next==null) return;
+                    timer.Stop();
+                    reached=flow ? Box(next,"FlowKey").Text==Counter : next.Text.ToUpperInvariant().Contains(Counter);
+                    next.Close();
+                };
+                Inspect(host,"NpcProfile","NpcProfileDialog",dialog=>{
+                    Box(dialog,"ProfileSearch").Text=Counter;
+                    Need(Btn(dialog,action).Enabled,"Disabled "+action);
+                    timer.Start();
+                    Btn(dialog,action).PerformClick();
+                });
+            }
+            Need(reached,"Incorrect profile target "+target);
         }
         static void VerifyRoutes(string game,string install)
         {
@@ -266,6 +468,7 @@ namespace ThreeRealms
                     host.Shown+=delegate {
                         try
                         {
+                            Profiles(host,world,args,root);
                             First(host,world,args,root);
                             Second(host,world,args,root);
                         }
