@@ -161,6 +161,262 @@ namespace ThreeRealms
             Need(stage==3,"Missing filtered return to "+to);
             Console.WriteLine("PASS exact search change, matching profile and branch return "+from+" -> "+to);
         }
+        static void Choose(Form form,string control,string contains)
+        {
+            var choices=Get<ComboBox>(form,control);
+            var target=choices.Items.Cast<object>().SingleOrDefault(o=>o.ToString().Contains(contains));
+            Need(target!=null,"No "+contains+" in "+control);
+            choices.SelectedItem=target;
+        }
+
+        static void Relations(Form host,WorldStateView world,string[] args,string root)
+        {
+            const string vic="VICONIAKELDORNFIGHT",ed="EDWINKELDORNFIGHT",an="ANOMENKELDORNFIGHT";
+            var data=SaveData.Parse(Slot.ReadGam(args[1]));
+            data.Globals.Set(vic,1);
+            data.Globals.Set(ed,0);
+            data.Globals.Set(an,2);
+            data.Globals.Set("AERIEROMANCEACTIVE",2);
+            data.Globals.Set("HAERDALISROMANCEACTIVE",3);
+            data.Globals.Set("VICONIAROMANCEACTIVE",2);
+            data.Globals.Set("MAZZYWONFIGHT",1);
+            data.Globals.Set("GORFWONFIGHT",1);
+            data.Globals.Set("ANOMENFINALFIGHT",1);
+            data.Globals.Set("ANOMENCOR",2);
+            data.Globals.Set("ANOMENSAERK",0);
+            var path=Fixture(root,"000000041-關係圖",data.Bytes);
+            var original=File.ReadAllBytes(path);
+            var session=new SaveSession(path);
+            session.Game.Globals.Set(vic,2);
+            session.Game.Globals.Set(ed,97);
+            session.Game.Globals.Remove(an);
+            var draft=(byte[])session.Game.Bytes.Clone();
+            data.Globals.Set(vic,0);
+            string other=Fixture(root,"000000042-比較關係",data.Bytes);
+            var compared=File.ReadAllBytes(other);
+            world.SetContext(GameProfile.All[1],session,null);
+            world.SetComparison(other);
+            Get<TabControl>(host,"WorldPages").SelectedIndex=3;
+            Action<string,Action<Form>> browse=(script,check)=>{
+                Inspect(host,"NpcProfile","NpcProfileDialog",profile=>{
+                    Box(profile,"ProfileSearch").Text=script;
+                    Need(Box(profile,"ProfileId").Text==StoryCatalog.Death+script,"Wrong profile "+script);
+                    Inspect(profile,"ProfileRelations","NpcRelationDialog",check);
+                    if(profile.DialogResult==DialogResult.None)
+                        Need(Box(profile,"ProfileId").Text==StoryCatalog.Death+script,"Moved profile on cancel");
+                });
+            };
+            browse("KELDORN",map=>{
+                var targets=Get<ComboBox>(map,"RelationTarget");
+                var detail=Box(map,"RelationDetail");
+                var node=Get<ComboBox>(map,"RelationNode");
+                Need(targets.Items.Count==3 && detail.ReadOnly,"Missing Keldorn links");
+                Choose(map,"RelationTarget","維康妮亞");
+                Need(detail.Text.Contains(vic) && detail.Text.Contains("已存　1") && detail.Text.Contains("草稿　2") &&
+                    detail.Text.Contains("對照　0") && detail.Text.Contains("無法判定誰死亡") &&
+                    detail.Text.Contains("SPRITE_IS_DEADKELDORN") && detail.Text.Contains("SPRITE_IS_DEADVICONIA"),
+                    "Conflated conflict, comparison or death: "+detail.Text);
+                Need(!Btn(map,"RelationFlow").Enabled,"Guessed one side of the settlement");
+                Choose(map,"RelationNode","KELVSVIC.BCS");
+                Need(Btn(map,"RelationFlow").Enabled,"No link to evidence");
+                map.Size=map.MinimumSize;
+                Picture(map,args[2],"RelationSmall");
+                var graph=Get<Control>(map,"RelationMap");
+                graph.GetType().GetMethod("OnMouseClick",System.Reflection.BindingFlags.NonPublic|
+                    System.Reflection.BindingFlags.Instance).Invoke(graph,new object[]{
+                        new MouseEventArgs(MouseButtons.Left,1,graph.Width*3/4,graph.Height/2+12,0)});
+                Need(targets.Text.Contains("艾德溫"),"Graph card didn't change the target");
+                Need(detail.Text.Contains(ed) && detail.Text.Contains("97  ·  未對照") &&
+                    !node.Text.Contains("VIC") && !Btn(map,"RelationFlow").Enabled,"Unknown value or stale evidence");
+                Choose(map,"RelationTarget","阿諾門");
+                Need(detail.Text.Contains(an) && detail.Text.Contains("待刪除"),"Deleted value mapped to zero");
+                Choose(map,"RelationKind","戀愛");
+                Need(targets.Items.Count==0 && !Btn(map,"RelationFlow").Enabled && !detail.Text.Contains(an),
+                    "Stale relation on empty filter");
+                Btn(map,"RelationClose").PerformClick();
+            });
+            browse("AERIE",map=>{
+                Choose(map,"RelationTarget","海爾達利");
+                string note=Box(map,"RelationDetail").Text;
+                Need(note.Contains("HAERDALISROMANCEACTIVE") && note.Contains("草稿　3"),"Companion romance");
+                Need(!note.Contains("同時標記"),"NPC romance counted as player relationship");
+                Choose(map,"RelationTarget","主角");
+                Need(Box(map,"RelationDetail").Text.Contains("AERIEROMANCEACTIVE") &&
+                    Box(map,"RelationDetail").Text.Contains("草稿　2"),"Player romance");
+                Need(Box(map,"RelationDetail").Text.Contains("同時標記") &&
+                    Box(map,"RelationDetail").Text.Contains("維康妮亞"),"No overlapping player flags");
+                Btn(map,"RelationPivot").PerformClick();
+                Need(Get<Label>(map,"RelationTitle").Text.Contains("主角") &&
+                    Get<ComboBox>(map,"RelationTarget").Items.Count==8,"BG2 player hub");
+                Picture(map,args[2],"RelationRomance");
+            });
+            browse("MAZZY",map=>{
+                Choose(map,"RelationTarget","扁人王");
+                Need(Box(map,"RelationDetail").Text.Contains("都標記為決鬥勝方"),"Two duel winners went unnoticed");
+            });
+            browse("ANOMEN",map=>{
+                foreach(string person in new[]{"寇爾","塞爾克"})
+                {
+                    Choose(map,"RelationTarget",person);
+                    string info=Box(map,"RelationDetail").Text;
+                    Need(info.Contains("共用交戰紀錄") && info.Contains("ANOMENFINALFIGHT") &&
+                        info.Contains(person=="寇爾" ? "草稿　2" : "草稿　0") &&
+                        !Get<ComboBox>(map,"RelationRecord").Items.Cast<object>().Any(r=>r.ToString().Contains("ANOMENFINALFIGHT")),
+                        "Shared family battle treated as one rival's flag: "+person);
+                }
+            });
+            foreach(var route in new[]{"維康妮亞 VICVSKEL.BCS "+vic,"艾德溫 KELVSED.BCS "+ed,"阿諾門 KELVSAN.BCS "+an})
+            {
+                string[] parts=route.Split(' ');
+                bool reached=false;
+                using(var timer=new Timer {Interval=45})
+                {
+                    timer.Tick+=delegate {
+                        var flow=Application.OpenForms["QuestFlowDialog"] as QuestFlowDialog;
+                        if(flow==null || !flow.Visible) return;
+                        timer.Stop();
+                        reached=flow.Selection!=null && flow.Selection.Key==parts[2] && flow.Selection.Source==parts[1];
+                        flow.Close();
+                    };
+                    browse("KELDORN",map=>{
+                        Choose(map,"RelationTarget",parts[0]);
+                        Choose(map,"RelationNode",parts[1]);
+                        timer.Start();
+                        Btn(map,"RelationFlow").PerformClick();
+                    });
+                }
+                Need(reached,"Wrong conflict source "+route);
+            }
+            // Move through an existing bookmark and choose a different source with the same key and value.
+            Exception routeError=null;
+            int phase=0;
+            using(var timer=new Timer {Interval=55})
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                    if(form==null) return;
+                    timer.Stop();
+                    try
+                    {
+                        phase++;
+                        if(phase==1)
+                        {
+                            Need(((QuestFlowDialog)form).Selection.Source=="VICVSKEL.BCS","Wrong first bookmark");
+                            timer.Start();
+                            Btn(form,"FlowPeople").PerformClick();
+                        }
+                        else if(phase==2)
+                        {
+                            Inspect(form,"ProfileRelations","NpcRelationDialog",map=>{
+                                Choose(map,"RelationCenter","KELDORN");
+                                Choose(map,"RelationTarget","維康妮亞");
+                                Choose(map,"RelationNode","KELVSVIC.BCS");
+                                Btn(map,"RelationFlow").PerformClick();
+                            });
+                            timer.Start();
+                        }
+                        else
+                        {
+                            var step=((QuestFlowDialog)form).Selection;
+                            Need(step.Key==vic && step.Value==2 && step.Source=="KELVSVIC.BCS","Reused former bookmark");
+                            form.Close();
+                        }
+                    }
+                    catch(Exception ex) {routeError=ex; timer.Stop(); form.Close();}
+                };
+                browse("KELDORN",map=>{
+                    Choose(map,"RelationTarget","維康妮亞");
+                    Choose(map,"RelationNode","VICVSKEL.BCS");
+                    timer.Start();
+                    Btn(map,"RelationFlow").PerformClick();
+                });
+            }
+            if(routeError!=null) throw routeError;
+            Need(phase==3,"Lost second bookmark");
+            browse("KELDORN",map=>{
+                Choose(map,"RelationTarget","維康妮亞");
+                Choose(map,"RelationNode","VICVSKEL.BCS");
+                world.SetComparison(null);
+                Btn(map,"RelationFlow").PerformClick();
+                Need(map.DialogResult!=DialogResult.OK,"Stale navigation after comparison change");
+            });
+            Inspect(host,"NpcProfile","NpcProfileDialog",profile=>{
+                Box(profile,"ProfileSearch").Text="KELDORN";
+                bool opened=false;
+                using(var timer=new Timer {Interval=40})
+                {
+                    timer.Tick+=delegate {
+                        var stale=Application.OpenForms["NpcRelationDialog"];
+                        if(stale!=null) { opened=true; stale.Close(); }
+                    };
+                    timer.Start();
+                    world.SetComparison(other);
+                    Btn(profile,"ProfileRelations").PerformClick();
+                    Need(!opened,"Stale relationship graph opened after comparison change");
+                }
+            });
+            Need(draft.SequenceEqual(session.Game.Bytes) && original.SequenceEqual(File.ReadAllBytes(path)) &&
+                compared.SequenceEqual(File.ReadAllBytes(other)),"Relation map changed data");
+            var duplicate=(byte[])original.Clone();
+            int offset=SaveData.Parse(duplicate).Globals.Find(ed).Offset;
+            Array.Clear(duplicate,offset,32);
+            System.Text.Encoding.ASCII.GetBytes(vic).CopyTo(duplicate,offset);
+            var next=new SaveSession(Fixture(root,"000000044-重名關係",duplicate));
+            browse("KELDORN",map=>{
+                Choose(map,"RelationTarget","維康妮亞");
+                Choose(map,"RelationNode","VICVSKEL.BCS");
+                world.SetContext(GameProfile.All[1],next,null);
+                Btn(map,"RelationFlow").PerformClick();
+                Need(map.DialogResult!=DialogResult.OK && draft.SequenceEqual(session.Game.Bytes) &&
+                    duplicate.SequenceEqual(next.Game.Bytes),"Old selection survived a slot change");
+            });
+            browse("KELDORN",map=>{
+                Choose(map,"RelationTarget","維康妮亞");
+                Need(Box(map,"RelationDetail").Text.Contains("無法判讀") &&
+                    !Btn(map,"RelationFlow").Enabled,"Duplicate treated as a matched relationship");
+            });
+            var bg1=SaveData.Parse(Slot.ReadGam(args[0]));
+            bg1.Globals.Set("NEERA_ROMANCE",-1);
+            bg1.Globals.Set("RASAAD_ROMANCE",4);
+            if(bg1.Globals.Find("BD_RASAAD_ROMANCEACTIVE")!=null) bg1.Globals.Remove("BD_RASAAD_ROMANCEACTIVE");
+            bg1.Globals.Set("BD_NEERA_ROMANCEACTIVE",2);
+            bg1.Globals.Set("BD_VICONIA_ROMANCEACTIVE",2);
+            var first=new SaveSession(Fixture(root,"000000043-一代關係",bg1.Bytes));
+            world.SetContext(GameProfile.All[0],first,null);
+            browse("RASAAD",map=>{
+                var graph=Get<Control>(map,"RelationMap");
+                Need(graph.AccessibleDescription!=null && graph.AccessibleDescription.Contains("本篇 4") &&
+                    graph.AccessibleDescription.Contains("龍矛 未記錄") && Box(map,"RelationDetail").Text.Contains("已存　4"),
+                    "Only the missing Siege record was shown");
+                Picture(map,args[2],"RelationBase");
+            });
+            browse("NEERA",map=>{
+                Choose(map,"RelationTarget","主角");
+                Choose(map,"RelationRecord","NEERA_ROMANCE　");
+                Need(Box(map,"RelationDetail").Text.Contains("已存　-1"),"BG1 stopped romance");
+                Choose(map,"RelationRecord","BD_NEERA_ROMANCEACTIVE");
+                Need(Box(map,"RelationDetail").Text.Contains("已存　2"),"Siege romance");
+                Need(Box(map,"RelationDetail").Text.Contains("同時標記") &&
+                    Box(map,"RelationDetail").Text.Contains("維康妮亞"),"Missing eighth Siege relationship");
+            });
+            browse("BDSCHAEL",map=>{
+                Need(Get<ComboBox>(map,"RelationTarget").Items.Count==0 &&
+                    !Btn(map,"RelationFlow").Enabled,"Matched city Corwin to companion");
+                Choose(map,"RelationCenter","主角");
+                Need(Get<ComboBox>(map,"RelationTarget").Items.Count==8,"BG1 player hub");
+                var graph=Get<Control>(map,"RelationMap");
+                var targets=Get<ComboBox>(map,"RelationTarget");
+                Need(graph.TabStop && graph.Focus() && targets.SelectedIndex==0,"Graph unreachable by keyboard");
+                graph.GetType().GetMethod("OnKeyDown",System.Reflection.BindingFlags.NonPublic|
+                    System.Reflection.BindingFlags.Instance).Invoke(graph,new object[]{new KeyEventArgs(Keys.Down)});
+                Need(targets.SelectedIndex==1 && Box(map,"RelationDetail").Text.Contains("BD_DORN_ROMANCEACTIVE"),
+                    "Keyboard did not move to the second link");
+                map.Size=map.MinimumSize;
+                Picture(map,args[2],"RelationCoast");
+            });
+            Console.WriteLine("PASS relationship graph, player vs companion romance, comparison, three exact settlement sources and read-only return");
+        }
+
         static void Profiles(Form host,WorldStateView world,string[] args,string root)
         {
             const string id="SPRITE_IS_DEADDRIZZT", mod="SPRITE_IS_DEADMODONLY";
@@ -921,6 +1177,22 @@ namespace ThreeRealms
                 }
             }
             var steps=flows.SelectMany(f=>f.Steps).ToArray();
+            var relations=NpcRelation.For(game);
+            var actors=NpcPortrait.For(game).Select(p=>p.Script).Concat(new[]{NpcRelation.Player}).ToArray();
+            Need(relations.Length==(game=="BGEE" ? 14 : 16) &&
+                relations.Select(l=>String.Join("/",new[]{l.Left,l.Right}.OrderBy(z=>z))).Distinct().Count()==relations.Length,
+                "Missing or duplicated relationship");
+            foreach(var link in relations)
+            {
+                Need(actors.Contains(link.Left) && actors.Contains(link.Right) && link.Left!=link.Right &&
+                    link.Other(link.Right)==link.Left && link.Other(link.Left)==link.Right,"Broken pair "+link.Right);
+                foreach(string key in link.Keys)
+                    Need(steps.Any(s=>s.Key==key) && rules.ContainsKey(key),"No evidence for "+key);
+            }
+            var relationKeys=relations.SelectMany(l=>l.Keys).Distinct().ToArray();
+            Need(rules.Keys.Where(k=>k.EndsWith("ROMANCEACTIVE")).All(relationKeys.Contains),"Missing romance");
+            Console.WriteLine("PASS "+game+" relations "+relations.Length+", flags "+relationKeys.Length+
+                ", nodes "+steps.Count(s=>relationKeys.Contains(s.Key)));
             int missing=0, fallback=0, located=0, multiple=0, partial=0, derived=0;
             foreach(var step in steps)
             {
@@ -1001,6 +1273,7 @@ namespace ThreeRealms
                         try
                         {
                             SpeakerProfiles();
+                            Relations(host,world,args,root);
                             Profiles(host,world,args,root);
                             First(host,world,args,root);
                             Second(host,world,args,root);

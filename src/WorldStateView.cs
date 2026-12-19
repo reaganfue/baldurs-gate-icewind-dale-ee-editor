@@ -194,12 +194,19 @@ namespace ThreeRealms
                     using(var dialog=new NpcProfileDialog(Font,game.Id,roster,rules,person,slot,otherSlot,
                         before.Game.Globals,other,available,previous==null ? null : previous.Key))
                     {
-                        if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
+                        dialog.InspectRelation=map=>current() ? Inspect(map,dialog) : DialogResult.Cancel;
+                        InspectionInvalidated+=dialog.InvalidateProfile;
+                        try
+                        {
+                            if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
+                        }
+                        finally { InspectionInvalidated-=dialog.InvalidateProfile; }
                         key=dialog.SelectedName;
                         if(dialog.FlowRequested)
                         {
                             person=dialog.SelectedPerson;
                             filterScript=dialog.FilterScript;
+                            if(dialog.RelationLocation!=null) previous=dialog.RelationLocation;
                             if(filterScript!=null) previous=null;
                             people=false;
                             continue;

@@ -121,6 +121,7 @@ internal static class WorldBuildChecks
                     Need(!save.Enabled,"Preview dirtied the slot");
                     Get<Button>(editor,"StoryApply").PerformClick();
                     world.SelectedIndex = 3;
+                    VerifyNpcRelations(editor,world,slot,false);
                     VerifyNpcProfile(editor,world,slot,"DRIZZT","未記錄","12",true);
                     Get<ComboBox>(editor,"NpcChoice").SelectedIndex = 2;
                     Get<Button>(editor,"NpcApply").PerformClick();
@@ -254,6 +255,85 @@ internal static class WorldBuildChecks
             File.ReadAllBytes(slot).SequenceEqual(before) && File.ReadAllBytes(sav).SequenceEqual(areas),
             "Profile changed the slot, draft or NPC destination for "+key);
         Console.WriteLine("PASS built NPC profile for "+key+" with death value "+(deathValue=="未記錄" ? "absent" : deathValue));
+    }
+
+    static void VerifyNpcRelations(Form editor,TabControl world,string slot,bool secondGame)
+    {
+        string npc=secondGame ? "KELDORN" : "KIVAN";
+        string center=secondGame ? "凱東" : "齊馮";
+        string other=secondGame ? "艾德溫" : "維康妮亞";
+        string key=secondGame ? "EDWINKELDORNFIGHT" : "KIVANFIGHT";
+        string source=secondGame ? "EDVSKEL.BCS" : "KIVAN.BCS";
+        string folder=Path.GetDirectoryName(slot);
+        var previousFiles=Directory.GetFiles(folder).ToDictionary(file=>file,File.ReadAllBytes);
+        var save=Get<Button>(editor,"Save");
+        bool hadDraft=save.Enabled;
+        world.SelectedIndex=3;
+        Get<TextBox>(editor,"NpcSearch").Text=npc;
+        var list=Get<DataGridView>(editor,"NpcList");
+        list.CurrentCell=list.Rows.Cast<DataGridViewRow>().Single(row=>(string)row.Cells[1].Value==npc).Cells[0];
+        string personKey="SPRITE_IS_DEAD"+npc;
+        Need(Get<TextBox>(editor,"NpcKey").Text==personKey,"Wrong person selected for relations: "+npc);
+        Exception flowError=null;
+        bool visitedFlow=false;
+        using (var timer=new System.Windows.Forms.Timer {Interval=65})
+        {
+            timer.Tick+=delegate {
+                timer.Stop();
+                var flow=Application.OpenForms["QuestFlowDialog"];
+                try
+                {
+                    Need(flow!=null && flow.Visible && Application.OpenForms["NpcProfileDialog"]==null &&
+                        Application.OpenForms["NpcRelationDialog"]==null,"Source did not close both NPC windows and open a quest flow");
+                    Need(Get<TextBox>(flow,"FlowKey").Text==key &&
+                        Get<TextBox>(flow,"FlowDetail").Text.Contains(source),"Quest flow opened the wrong node for "+key);
+                    visitedFlow=true;
+                }
+                catch(Exception error) { flowError=error; }
+                finally { if(flow!=null) flow.Close(); }
+            };
+            InspectModal(editor,"NpcProfile",profile=>{
+                Need(Get<TextBox>(profile,"ProfileId").Text==personKey,"Profile did not inherit "+npc);
+                Need(profile.Controls.Find("ProfileRelations",true).OfType<Button>().Any(b=>b.Enabled),
+                    "Built NPC profile has no relation button for "+npc);
+                string previousKey=Get<TextBox>(profile,"ProfileKey").Text;
+                InspectModal(profile,"ProfileRelations",relations=>{
+                    Need(relations.Name=="NpcRelationDialog" && Get<Label>(relations,"RelationTitle").Text.Contains(center),
+                        "Relation graph did not inherit "+npc);
+                    var targets=Get<ComboBox>(relations,"RelationTarget");
+                    targets.SelectedItem=targets.Items.Cast<object>().Single(item=>item.ToString().Contains(other));
+                    var detail=Get<TextBox>(relations,"RelationDetail");
+                    Need(detail.ReadOnly && new[]{key,"已存","草稿","對照"}.All(detail.Text.Contains),
+                        "Relation details omit the selected flag or its three values for "+key);
+                    var nodes=Get<ComboBox>(relations,"RelationNode");
+                    if(secondGame)
+                        Need(nodes.Items.Cast<object>().Any(item=>item.ToString().Contains("KELVSED.BCS")),
+                            "The other script for the same result is missing");
+                    nodes.SelectedItem=nodes.Items.Cast<object>().Single(item=>item.ToString().Contains(source));
+                    if(secondGame)
+                    {
+                        timer.Start();
+                        Get<Button>(relations,"RelationFlow").PerformClick();
+                        Need(relations.DialogResult==DialogResult.OK,"Relation source did not request navigation");
+                    }
+                    else
+                    {
+                        Get<Button>(relations,"RelationClose").PerformClick();
+                        Need(relations.DialogResult==DialogResult.Cancel,"Closing the relation graph did not cancel");
+                    }
+                });
+                if(!secondGame)
+                    Need(profile.Visible && Get<TextBox>(profile,"ProfileId").Text==personKey &&
+                        Get<TextBox>(profile,"ProfileKey").Text==previousKey,"Cancel changed the original NPC profile");
+            });
+        }
+        if(flowError!=null) throw flowError;
+        Need(!secondGame || visitedFlow,"The selected relation source was never displayed");
+        Need(world.SelectedIndex==3 && Get<TextBox>(editor,"NpcKey").Text==personKey && save.Enabled==hadDraft &&
+            Directory.GetFiles(folder).Length==previousFiles.Count && previousFiles.All(pair=>
+                File.Exists(pair.Key) && File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value)),
+            "Relation browsing changed the NPC selection, draft or slot files for "+npc);
+        Console.WriteLine("PASS built NPC relation graph for "+key+(secondGame ? " and exact source "+source : " and cancel"));
     }
 
     static void VerifyNewAdventures(Form editor,TabControl world,string slot,bool first)
@@ -993,6 +1073,7 @@ internal static class WorldBuildChecks
             if(pass==1)
             {
                 var world=Get<TabControl>(editor,"WorldPages");
+                VerifyNpcRelations(editor,world,slot,true);
                 VerifyNewAdventures(editor,world,slot,false);
                 VerifyPersonRoutes(editor,world,slot,"NEERA","NEERAROMANCEACTIVE","OHN_NEERASUMMONED");
                 VerifyPersonRoutes(editor,world,slot,"VICONIA","VICONIAVAMPIRE","VICONIASUMMONED");

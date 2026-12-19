@@ -31,6 +31,10 @@ namespace ThreeRealms
         internal string SelectedName { get; private set; }
         internal string SelectedPerson { get; private set; }
         internal bool FlowRequested { get; private set; }
+        internal QuestFlowDialog.Bookmark RelationLocation { get; private set; }
+        internal Func<Form,DialogResult> InspectRelation;
+        // A queued button click may reset DialogResult before FormClosing is raised.
+        internal void InvalidateProfile() { cancelled=true; }
         internal string FilterScript { get; private set; }
         internal bool SourcesRequested { get; private set; }
 
@@ -108,23 +112,25 @@ namespace ThreeRealms
             dossier.Controls.Add(read,0,4);
             panes.Controls.Add(dossier,1,0);
             body.Controls.Add(panes,0,1);
-            var footer=ReferenceUi.Table(6);
+            var footer=ReferenceUi.Table(7);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(int width in new[]{109,109,109,109,83}) footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,width));
+            foreach(int width in new[]{98,109,109,109,109,83}) footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,width));
             status.ForeColor=ReferenceUi.Muted;
             status.Name="ProfileStatus";
             status.AutoEllipsis=true;
             footer.Controls.Add(status,0,0);
-            footer.Controls.Add(allFlows,1,0);
-            footer.Controls.Add(flow,2,0);
-            footer.Controls.Add(sources,3,0);
-            footer.Controls.Add(open,4,0);
+            var relations=ReferenceUi.Button("關係圖…","ProfileRelations");
+            footer.Controls.Add(relations,1,0);
+            footer.Controls.Add(allFlows,2,0);
+            footer.Controls.Add(flow,3,0);
+            footer.Controls.Add(sources,4,0);
+            footer.Controls.Add(open,5,0);
             var close=ReferenceUi.Button("關閉","CloseProfile");
             close.DialogResult=DialogResult.Cancel;
             close.Click+=delegate {cancelled=true;};
             FormClosing+=delegate {if(DialogResult!=DialogResult.OK) cancelled=true;};
             CancelButton=close;
-            footer.Controls.Add(close,5,0);
+            footer.Controls.Add(close,6,0);
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             search.TextChanged+=delegate {Filter(null);};
@@ -135,6 +141,22 @@ namespace ThreeRealms
             sources.Click+=delegate {Finish(sources);};
             flow.Click+=delegate {Finish(flow);};
             allFlows.Click+=delegate {Finish(allFlows);};
+            relations.Click+=delegate {
+                var person=Current;
+                Func<bool> active=()=>!cancelled && !IsDisposed && Visible && DialogResult==DialogResult.None &&
+                    SelectedName==null && person==Current;
+                if(person==null || !active() || InspectRelation==null) return;
+                using(var map=new NpcRelationDialog(Font,game,person.Script,all,story,local,other,slot,comparison,active))
+                {
+                    if(InspectRelation(map)!=DialogResult.OK || !active() || map.LocationSelected==null) return;
+                    RelationLocation=map.LocationSelected;
+                    SelectedName=RelationLocation.Key;
+                    SelectedPerson=map.PersonKey;
+                    FlowRequested=true;
+                    DialogResult=DialogResult.OK;
+                }
+            };
+            people.SelectedIndexChanged+=delegate {relations.Enabled=Current!=null;};
             Filter(anchor);
         }
         static TextBox Readout(string name,string caption)
