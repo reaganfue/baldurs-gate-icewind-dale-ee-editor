@@ -9,6 +9,12 @@ namespace ThreeRealms
     internal sealed class SectionDialog : Form
     {
         readonly ComboBox picker=BagLayout.Choices("條件段落");
+        readonly TabControl pages=new TabControl {Name="SectionPages",Dock=DockStyle.Fill};
+        readonly TabPage responses=new TabPage("腳本動作");
+        readonly DataGridView actions=BagLayout.Grid("腳本動作",
+            new[]{"回應","變數代碼","可能執行的動作","已存","草稿","同代對照"},new[]{7,24,35,11,11,12});
+        readonly Label note=ReferenceUi.Caption(""), hint=ReferenceUi.Caption("");
+        readonly Button adjust=ReferenceUi.Button("調整本段條件…","EditSection",true);
         readonly DataGridView list=BagLayout.Grid("同段條件",
             new[]{"變數代碼","判斷內容","已存","草稿","同代對照"},new[]{24,37,13,13,13});
         readonly TextBox detail=new TextBox { Name="SectionDetail",Dock=DockStyle.Fill,Multiline=true,
@@ -16,15 +22,18 @@ namespace ThreeRealms
         readonly Button open=ReferenceUi.Button("前往選定紀錄","OpenSectionVariable",true),
             right=ReferenceUi.Button("前往右側變數","OpenSectionRight");
         readonly Func<string,WorldEntry> lookup;
+        readonly Func<string,StoryRule> findRule;
         readonly WorldReference focus;
         readonly ReferenceSection[] sections;
         bool binding;
         internal string SelectedName { get; private set; }
 
         internal SectionDialog(Font font,ReferenceSection[] sections,WorldReference focus,
-            Func<string,WorldEntry> lookup,string slot,string comparison)
+            Func<string,WorldEntry> lookup,string slot,string comparison,
+            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit)
         {
             this.lookup=lookup;
+            this.findRule=findRule;
             this.sections=sections;
             this.focus=focus;
             Name="SectionDialog";
@@ -32,8 +41,8 @@ namespace ThreeRealms
             Font=font;
             StartPosition=FormStartPosition.CenterParent;
             MinimizeBox=false;
-            ClientSize=new Size(952,498);
-            MinimumSize=new Size(750,425);
+            ClientSize=new Size(964,552);
+            MinimumSize=new Size(760,470);
             BackColor=Color.White;
             ForeColor=ReferenceUi.Ink;
             var body=ReferenceUi.Table();
@@ -65,31 +74,70 @@ namespace ThreeRealms
             list.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
             list.RowTemplate.MinimumHeight=31;
             list.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
-            body.Controls.Add(list,0,2);
+            actions.Name="SectionActions";
+            actions.Columns[5].Visible=comparison!=null;
+            actions.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+            actions.RowTemplate.MinimumHeight=31;
+            actions.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
+            var triggers=new TabPage("條件判斷");
+            triggers.Controls.Add(list);
+            responses.Controls.Add(actions);
+            pages.TabPages.Add(triggers);
+            body.Controls.Add(pages,0,2);
             body.Controls.Add(detail,0,3);
-            var note=ReferenceUi.Caption("只列出同一條件段內可辨識的變數判斷。各列獨立核對，可能另有「或」、持有物品或人物狀態等條件。\r\n"+
-                "「—」表示無法直接求值。即使每列都符合，也無法保證觸發事件。");
             note.ForeColor=ReferenceUi.Muted;
             body.Controls.Add(note,0,4);
-            var footer=ReferenceUi.Table(4);
+            var footer=ReferenceUi.Table(5);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(int w in new[]{151,151,110}) footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,w));
-            footer.Controls.Add(ReferenceUi.Caption("查閱和前往不會更改草稿。"),0,0);
+            foreach(int w in new[]{147,147,152,110}) footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,w));
+            hint.AutoEllipsis=true;
+            footer.Controls.Add(hint,0,0);
             footer.Controls.Add(open,1,0);
             footer.Controls.Add(right,2,0);
             var back=ReferenceUi.Button("返回引用","BackToReferences");
             back.DialogResult=DialogResult.Cancel;
             CancelButton=back;
-            footer.Controls.Add(back,3,0);
+            footer.Controls.Add(adjust,3,0);
+            footer.Controls.Add(back,4,0);
             body.Controls.Add(footer,0,5);
             Controls.Add(body);
             picker.SelectedIndexChanged+=delegate { Populate(); };
             list.CurrentCellChanged+=delegate { if(!binding) Describe(); };
+            actions.CurrentCellChanged+=delegate { if(!binding) Describe(); };
+            pages.SelectedIndexChanged+=delegate { if(!binding) Describe(); };
+            adjust.Click+=delegate {
+                var rule=EditableRule();
+                if (rule==null || ViewingActions) return;
+                string selected=edit(this,ActiveSection,rule);
+                if (selected==null || DialogResult==DialogResult.Cancel) return;
+                SelectedName=selected;
+                DialogResult=DialogResult.OK;
+            };
             open.Click+=delegate { Navigate(false); };
             right.Click+=delegate { Navigate(true); };
             picker.SelectedIndex=0;
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && responses.Parent==null) responses.Dispose();
+            base.Dispose(disposing);
+        }
+        internal static string[] Keys(ReferenceSection section)
+        {
+            return section.Conditions.SelectMany(c=>c.Instruction.IsPair ?
+                new[]{c.Instruction.LeftKey,c.Instruction.RightKey} : new[]{c.Name})
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        ReferenceSection ActiveSection { get { return sections[picker.SelectedIndex]; } }
+        bool ViewingActions { get { return pages.SelectedTab==responses; } }
+        StoryRule EditableRule()
+        {
+            var current=Current;
+            var first=current==null ? null : findRule(current.Name);
+            if(first!=null && first.Choices.Length>0) return first;
+            return Keys(ActiveSection).Select(findRule).FirstOrDefault(r=>r!=null && r.Choices.Length>0);
+        }
         SectionCondition Current { get { return list.CurrentRow==null ? null : list.CurrentRow.Tag as SectionCondition; } }
         void Populate()
         {
@@ -98,7 +146,7 @@ namespace ThreeRealms
             {
                 list.Rows.Clear();
                 int selected=0;
-                foreach(var condition in sections[picker.SelectedIndex].Conditions)
+                foreach(var condition in ActiveSection.Conditions)
                 {
                     var rule=condition.Instruction;
                     var entry=lookup(condition.Name);
@@ -110,6 +158,25 @@ namespace ThreeRealms
                     if (result.Differs) row.Cells[4].Style.BackColor=Color.FromArgb(219,237,249);
                 }
                 if (list.RowCount>0) list.CurrentCell=list[0,selected];
+                actions.Rows.Clear();
+                int response=0;
+                foreach(var action in ActiveSection.Actions)
+                {
+                    var entry=lookup(action.Name);
+                    var row=actions.Rows[actions.Rows.Add(action.Response,entry.Name,action.Instruction.Expression,
+                        entry.OriginalText,entry.ValueText,entry.ComparisonText)];
+                    row.Tag=action;
+                    if (entry.Changed) row.Cells[4].Style.BackColor=ReferenceUi.Gold;
+                    if (entry.Differs) row.Cells[5].Style.BackColor=Color.FromArgb(219,237,249);
+                    if (action.Instruction==focus) response=row.Index;
+                }
+                if(actions.RowCount>0)
+                {
+                    responses.Text="腳本動作（"+actions.RowCount+"）";
+                    if(!pages.TabPages.Contains(responses)) pages.TabPages.Add(responses);
+                    actions.CurrentCell=actions[0,response];
+                }
+                else if(pages.TabPages.Contains(responses)) pages.TabPages.Remove(responses);
             }
             finally { binding=false; }
             Describe();
@@ -124,6 +191,21 @@ namespace ThreeRealms
         }
         void Describe()
         {
+            adjust.Visible=right.Visible=!ViewingActions;
+            if(ViewingActions)
+            {
+                var action=actions.CurrentRow==null ? null : actions.CurrentRow.Tag as SectionAction;
+                detail.Text=action==null ? "" : Values(action.Name)+"\r\n回應 "+action.Response+"　"+action.Instruction.Expression;
+                open.Enabled=action!=null;
+                open.Text=open.AccessibleName="前往動作變數";
+                note.Text="只列出這條腳本規則中可辨識的全域變數寫入。不同回應可能擇一執行，同一回應可多次改動同一變數。\r\n已存及草稿是目前的值。查閱動作不會執行腳本，也不會套用其結果。";
+                hint.Text="腳本動作僅供查閱。";
+                return;
+            }
+            adjust.Enabled=EditableRule()!=null;
+            hint.Text=adjust.Enabled ? "可逐列調整有中文選項的條件。" : "本段沒有中文選項，可前往變數查閱。";
+            note.Text="只列出同一條件段內可辨識的變數判斷。各列獨立核對，可能另有「或」、持有物品或人物狀態等條件。\r\n"+
+                "「—」表示無法直接求值。即使每列都符合，也無法保證觸發事件。";
             var row=Current;
             bool pair=row!=null && row.Instruction.IsPair;
             open.Enabled=row!=null;
@@ -134,6 +216,13 @@ namespace ThreeRealms
         }
         void Navigate(bool toRight)
         {
+            if(ViewingActions)
+            {
+                if(actions.CurrentRow==null || toRight) return;
+                SelectedName=lookup(((SectionAction)actions.CurrentRow.Tag).Name).Name;
+                DialogResult=DialogResult.OK;
+                return;
+            }
             var row=Current;
             if (row==null || toRight && !row.Instruction.IsPair) return;
             SelectedName=lookup(toRight ? row.Instruction.RightKey : row.Name).Name;

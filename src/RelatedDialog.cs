@@ -17,6 +17,12 @@ namespace ThreeRealms
             internal readonly string Title, Before, Reason;
             readonly int? initialValue;
             internal int? Projected { get { return Selected==null ? initialValue : Selected.After; } }
+            internal bool MatchesForecast(GlobalVariables variables)
+            {
+                var current=variables.Find(Entry.Name);
+                return current==Entry.Local &&
+                    (current==null || current.ReadOnlyReason!=null ? null : current.Value)==initialValue;
+            }
             internal ComparisonChange Selected;
             internal Item(WorldEntry entry,StoryRule rule,GlobalVariables variables)
             {
@@ -36,6 +42,7 @@ namespace ThreeRealms
         readonly Func<string,string> itemEvidence;
         bool ItemFlags { get { return itemEvidence!=null; } }
         readonly bool drizzt;
+        readonly ReferenceSection section;
         readonly List<Item> items=new List<Item>();
         readonly DataGridView table=BagLayout.Grid("相關紀錄",
             new[] { "條件","變數代碼","原值","目前草稿","對照","預計調整" },new[] { 24,25,10,12,10,25 });
@@ -55,13 +62,17 @@ namespace ThreeRealms
         internal Func<ComparisonBatch,string> Commit;
 
         internal RelatedDialog(Font font,StoryRule rule,Func<string,StoryRule> lookup,GlobalVariables variables,
-            GlobalVariables comparison,string slot,Func<string,string> itemEvidence=null,string[] drizztKeys=null)
+            GlobalVariables comparison,string slot,Func<string,string> itemEvidence=null,string[] drizztKeys=null,
+            ReferenceSection section=null)
         {
             this.variables=variables;
+            this.section=section;
             this.itemEvidence=itemEvidence;
             drizzt=drizztKeys!=null;
             Name="RelatedDialog";
-            string caption=ItemFlags ? "調整二代物品標記" : drizzt ?
+            if (section!=null) heading.Name="SectionForecast";
+            string caption=section!=null ? "調整本段條件　"+section.Conditions[0].Instruction.Source+"　"+section.Label :
+                ItemFlags ? "調整二代物品標記" : drizzt ?
                 (drizztKeys.Contains("HELPDRIZZT") ? "崔斯特・一代紀錄" : "崔斯特・二代紀錄") : rule.Title;
             Text=ItemFlags ? caption : "相關紀錄　｜　"+caption;
             StartPosition=FormStartPosition.CenterParent;
@@ -69,12 +80,12 @@ namespace ThreeRealms
             MinimizeBox=false;
             BackColor=Color.White;
             ForeColor=ReferenceUi.Ink;
-            ClientSize=new Size(948,ItemFlags ? 650 : 530);
+            ClientSize=new Size(948,ItemFlags ? 650 : section!=null ? 590 : 530);
             MinimumSize=new Size(760,466);
             var body=ReferenceUi.Table();
             body.Padding=new Padding(12);
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(int height in new[]{34,34,0,39,ItemFlags ? 111 : 75,48,37})
+            foreach(int height in new[]{34,section!=null ? 50 : 34,0,39,ItemFlags || section!=null ? 111 : 75,48,37})
                 body.RowStyles.Add(height==0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,height));
             var title=ReferenceUi.Caption("  "+caption+"　　　目前槽　"+slot);
             title.AutoEllipsis=true;
@@ -83,7 +94,8 @@ namespace ThreeRealms
             body.Controls.Add(title,0,0);
             body.Controls.Add(heading,0,1);
 
-            var related=ItemFlags ? new[]{"BD_HAVE_SOD"}.Concat(ImportItem.Rules.Select(i=>i.Variable)) :
+            var related=section!=null ? SectionDialog.Keys(section) :
+                ItemFlags ? new[]{"BD_HAVE_SOD"}.Concat(ImportItem.Rules.Select(i=>i.Variable)) :
                 drizztKeys ?? StoryCatalog.RelatedKeys(rule);
             foreach(string key in new[]{rule.Key}.Concat(related).Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -148,7 +160,7 @@ namespace ThreeRealms
             try
             {
                 editor.Visible=preview.Visible=!review;
-                open.Visible=!review && !ItemFlags && !drizzt;
+                open.Visible=!review && !ItemFlags && !drizzt && section==null;
                 back.Visible=apply.Visible=review;
                 ((TableLayoutPanel)editor.Parent).RowStyles[3].Height=review ? 0 : 39;
                 heading.Text=review ? "請核對本次調整。只改目前槽的全域變數，不會移轉角色、物品或日誌。" :
@@ -210,6 +222,27 @@ namespace ThreeRealms
             Describe();
         }
 
+        string Forecast(Item selected)
+        {
+            var values=items.ToDictionary(i=>i.Entry.Name,i=>i.Projected,StringComparer.OrdinalIgnoreCase);
+            var lines=new List<string>();
+            int yes=0, no=0;
+            foreach(var condition in section.Conditions)
+            {
+                var rule=condition.Instruction;
+                bool? matches=rule.IsPair ? rule.EvaluatePair(values[rule.LeftKey],values[rule.RightKey]) :
+                    rule.Evaluate(values[condition.Name]);
+                if(matches==true) yes++;
+                if(matches==false) no++;
+                if(selected!=null && (String.Equals(condition.Name,selected.Entry.Name,StringComparison.OrdinalIgnoreCase) ||
+                    String.Equals(rule.RightKey,selected.Entry.Name,StringComparison.OrdinalIgnoreCase)))
+                    lines.Add(condition.Name+"　"+rule.Expression+"　→　"+(matches==null ? "無法判讀" : matches.Value ? "符合" : "不符合"));
+            }
+            heading.Text="預計逐項判斷　符合 "+yes+"　不符合 "+no+"　無法判讀 "+(section.Conditions.Length-yes-no)+
+                "\r\n只改選定條件，不會執行腳本。各列可能有「或」及其他前置，無法據此判定事件必然觸發。";
+            return String.Join("\r\n",lines);
+        }
+
         void Describe()
         {
             var item=Current;
@@ -217,7 +250,7 @@ namespace ThreeRealms
             var proposed=changes.ToDictionary(c=>c.Name,c=>c.After.Value,StringComparer.OrdinalIgnoreCase);
             var warnings=changes.Select(c=>StoryCatalog.Overlap(c.Name,c.After,variables,proposed))
                 .Where(s=>s!=null).Distinct().ToArray();
-            open.Enabled=!ItemFlags && !drizzt && !reviewing && changes.Length==0 && item!=null && item!=items[0];
+            open.Enabled=!ItemFlags && !drizzt && section==null && !reviewing && changes.Length==0 && item!=null && item!=items[0];
             preview.Enabled=!reviewing && changes.Length!=0;
             apply.Enabled=reviewing && changes.Length!=0;
             close.Text=changes.Length==0 ? "關閉" : "取消";
@@ -227,7 +260,7 @@ namespace ThreeRealms
                 " 筆　取代 "+changes.Count(c=>c.Pending)+" 筆草稿　"+
                 (reviewing ? "套用後可復原最近一批。" : "選「維持原狀」可取消該列調整。")+
                 (warnings.Length==0 ? "" : "\r\n請核對　"+String.Join("。",warnings));
-            if (drizzt && changes.Length==0) status.Text="請逐列選擇新值，再按「預覽變更」。未選的紀錄不會調整。";
+            if ((drizzt || section!=null) && changes.Length==0) status.Text="請逐列選擇新值，再按「預覽變更」。未選的紀錄不會調整。";
             int resets=changes.Count(c=>ImportItem.Processed(c.Name,c.Before) || ImportItem.Processed(c.Name,c.Entry.Original));
             if (ItemFlags)
             {
@@ -248,7 +281,7 @@ namespace ThreeRealms
             }
             if(item==null) { detail.Clear(); return; }
             var entry=item.Entry;
-            string held=ItemFlags ? itemEvidence(entry.Name) : null;
+            string held=section!=null ? Forecast(item) : ItemFlags ? itemEvidence(entry.Name) : null;
             string before=item.Rule!=null && entry.Local!=null && entry.Local.ReadOnlyReason==null && entry.Value.HasValue ?
                 item.Rule.Describe(entry.Value) : item.Before;
             detail.Text=item.Title+"　"+before+
@@ -264,7 +297,10 @@ namespace ThreeRealms
         {
             if(!reviewing || Commit==null) return;
             var batch=new ComparisonBatch(variables,items.Where(i=>i.Selected!=null).Select(i=>i.Selected));
-            string error=Commit(batch);
+            // The forecast also depends on operands the player chose to leave alone.
+            var stale=section==null ? null : items.FirstOrDefault(i=>!i.MatchesForecast(variables));
+            string error=stale==null ? Commit(batch) :
+                "本段條件 "+stale.Entry.Name+" 已變更，整批未套用。請關閉視窗重新核對。";
             if(error!=null)
             {
                 status.ForeColor=Color.Firebrick;
@@ -273,6 +309,7 @@ namespace ThreeRealms
                 return;
             }
             Applied=batch;
+            if(section!=null) SelectedName=items.First(i=>i.Selected!=null).Entry.Name;
             DialogResult=DialogResult.OK;
         }
     }

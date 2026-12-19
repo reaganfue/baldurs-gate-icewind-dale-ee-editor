@@ -439,9 +439,9 @@ internal static class WorldBuildChecks
         byte[] baseline=File.ReadAllBytes(slot), areas=File.ReadAllBytes(sav);
         string[] keys={"BG1DRIZZTITEM","BD_HAVE_SOD","BD_SOD_IMPORT_11"};
         string[] encounter={"SPRITE_IS_DEADC6DRIZZ2","DRIZZTFIGHTBODHI"};
-        byte[] afterFlags=null;
+        byte[] afterFlags=null, afterSection=null;
         var type=Assembly.LoadFrom(Path.Combine(root,"Editor.exe")).GetType("ThreeRealms.EditorForm",true);
-        for(int pass=0; pass<3; pass++)
+        for(int pass=0; pass<4; pass++)
         using(var editor=(Form)Activator.CreateInstance(type,true))
         {
             editor.ShowInTaskbar=false;
@@ -459,7 +459,7 @@ internal static class WorldBuildChecks
             Get<TabControl>(editor,"WorldPages").SelectedIndex=1;
             var save=Get<Button>(editor,"Save");
             Need(!save.Enabled,"Unexpected existing draft");
-            if (pass==2)
+            if (pass>=2)
             {
                 InspectModal(editor,"ViewDrizztDetails",window=>{
                     var list=Get<DataGridView>(window,"DrizztDetailsList");
@@ -471,6 +471,67 @@ internal static class WorldBuildChecks
                 });
                 Need(isolated() && !save.Enabled && File.ReadAllBytes(sav).SequenceEqual(areas),
                     "Reopened player slot or unexpected side effects");
+                if(pass==2)
+                {
+                    byte[] original=File.ReadAllBytes(slot);
+                    Get<TabControl>(editor,"WorldPages").SelectedIndex=0;
+                    var scan=Get<Button>(editor,"ScanGlobals");
+                    scan.PerformClick();
+                    WaitFor(()=>scan.Enabled,"No BG2 script index for the section editor");
+                    Get<TextBox>(editor,"GlobalSearch").Text="BD_HAVE_SOD";
+                    InspectModal(editor,"GlobalSources",window=>{
+                        Get<TextBox>(window,"ReferenceSearch").Text="AR0808.BCS";
+                        Get<ComboBox>(window,"ReferenceKind").SelectedItem="判斷";
+                        Need(Get<DataGridView>(window,"ReferenceList").RowCount==1,"Expected one common prerequisite");
+                        InspectModal(window,"ShowSection",section=>{
+                            Need(section.Controls.Find("EditSection",true).Length==1,"No supported section editing in this build");
+                            var pages=Get<TabControl>(section,"SectionPages");
+                            pages.SelectedIndex=1;
+                            var actions=Get<DataGridView>(section,"SectionActions");
+                            Need((string)actions[1,0].Value=="BD_SOD_IMPORT_01" &&
+                                actions[2,0].Value.ToString().Contains("設為 2"),"Unexpected sword action");
+                            pages.SelectedIndex=0;
+                            InspectModal(section,"EditSection",plan=>{
+                                var rows=Get<DataGridView>(plan,"RelatedList");
+                                Need(rows.RowCount==2,"Other rules offered for an isolated section");
+                                rows.CurrentCell=rows.Rows.Cast<DataGridViewRow>().Single(r=>
+                                    (string)r.Cells[1].Value=="BD_SOD_IMPORT_01").Cells[0];
+                                var choices=Get<ComboBox>(plan,"RelatedChoice");
+                                choices.SelectedItem=choices.Items.Cast<object>().Single(c=>c.ToString().StartsWith("1 "));
+                                Get<Button>(plan,"PreviewRelated").PerformClick();
+                                Need(rows.RowCount==1 && !save.Enabled && isolated() &&
+                                    Get<Label>(plan,"SectionForecast").Text.Contains("符合 2"),"Built preview changed slot or lost condition");
+                                Get<Button>(plan,"ApplyRelated").PerformClick();
+                            });
+                        });
+                    });
+                    Need(save.Enabled && isolated() && original.SequenceEqual(File.ReadAllBytes(slot)) &&
+                        Get<TextBox>(editor,"StoryKey").Text=="BD_SOD_IMPORT_01","Section lost navigation or wrote too soon");
+                    save.PerformClick();
+                    Need(!save.Enabled && isolated(),"Section did not reload the same slot");
+                    var backups=Directory.GetFiles(Path.Combine(root,"備份","BG2EE"),"BALDUR.GAM",SearchOption.AllDirectories);
+                    Need(backups.Length==3 && backups.Any(file=>File.ReadAllBytes(file).SequenceEqual(original) &&
+                        File.ReadAllBytes(Path.ChangeExtension(file,"SAV")).SequenceEqual(areas)),"Missing full section backup");
+                    afterSection=File.ReadAllBytes(slot);
+                    int previous=BitConverter.ToInt32(original,0x38), n=BitConverter.ToInt32(original,0x3c);
+                    int next=BitConverter.ToInt32(afterSection,0x38), added=next+n*84;
+                    Need(BitConverter.ToInt32(afterSection,0x3c)==n+1 &&
+                        afterSection.Skip(next).Take(n*84).SequenceEqual(original.Skip(previous).Take(n*84)) &&
+                        System.Text.Encoding.ASCII.GetString(afterSection,added,32).TrimEnd('\0')=="BD_SOD_IMPORT_01" &&
+                        BitConverter.ToInt32(afterSection,added+0x28)==1 && areas.SequenceEqual(File.ReadAllBytes(sav)),
+                        "A script action was applied, or a sibling record or area changed");
+                }
+                else
+                {
+                    Need(afterSection.SequenceEqual(File.ReadAllBytes(slot)),"Section bytes changed on reopen");
+                    InspectModal(editor,"ViewImportItems",items=>{
+                        var list=Get<DataGridView>(items,"ImportItemsList");
+                        var sword=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[3].Value=="BD_SOD_IMPORT_01");
+                        var hammer=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[3].Value=="BD_SOD_IMPORT_02");
+                        Need((string)sword.Cells[5].Value=="1" && (string)hammer.Cells[5].Value=="未記錄",
+                            "Reopened sword/hammer markers were not independent");
+                    });
+                }
                 editor.Close();
                 Application.DoEvents();
                 continue;
@@ -570,6 +631,7 @@ internal static class WorldBuildChecks
         }
         Console.WriteLine("PASS built BG2 item flag preview, three writes, complete backup, unchanged SAV and restart");
         Console.WriteLine("PASS same-section judgments, BG2 Drizzt and Bodhi writes, second backup and independent death on reopen");
+        Console.WriteLine("PASS built section edit, read-only response, third backup and sword-only marker on fourth open");
     }
     [STAThread]
     public static int Main(string[] args)

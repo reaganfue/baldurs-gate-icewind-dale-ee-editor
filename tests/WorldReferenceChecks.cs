@@ -28,9 +28,24 @@ namespace ThreeRealms
 
         private static byte[] ActionScript(string name, int action=30,string numbers="1 0 0 0 0")
         {
+            return Encoding.ASCII.GetBytes("SC\r\nCR\nCO\nCO\nRS\nRE\n100" + Action(name, action, numbers) + "RE\nRS\nCR\nSC\n");
+        }
+
+        private static string Action(string name, int opcode = 30, string numbers = "1 0 0 0 0", string second = "")
+        {
             const string obj = "0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\n";
-            return Encoding.ASCII.GetBytes("SC\r\nCR\nCO\nCO\nRS\nRE\n100AC\n"+action+"OB\n" + obj + "OB\n" + obj + "OB\n" + obj +
-                numbers + "\"" + name + "\" \"\" AC\nRE\nRS\nCR\nSC\n");
+            return "AC\n" + opcode + "OB\n" + obj + "OB\n" + obj + "OB\n" + obj +
+                numbers + "\"" + name + "\" \"" + second + "\" AC\n";
+        }
+
+        private static string Rule(string triggers, string responses)
+        {
+            return "CR\nCO\n" + triggers + "CO\nRS\n" + responses + "RS\nCR\n";
+        }
+
+        private static string Response(string actions, int weight = 100)
+        {
+            return "RE\n" + weight + actions + "RE\n";
         }
 
         private static byte[] Dialogue(string script, bool invalidSize = false, int table = 0)
@@ -187,6 +202,9 @@ namespace ThreeRealms
                     "Missing related Drizzt state in the installed sources.");
                 Expect(!installed.Sources("NashkelMinesQuest").Contains("AR5400.BCS"), "An area variable was mistaken for GLOBAL.");
                 CheckSectionLabels(installed, CheckDetail(installed, "HelpDrizzt", "GNOLLDR.BCS", "寫入", 1, "設為 1"));
+                CheckInstalledWriting(installed, "HelpDrizzt", "GNOLLDR.BCS", 1, 0, "腳本條件 3", "HelpDrizzt");
+                Expect(installed.WritingSections(CheckDetail(installed, "DrizztGnolls", "GNOLLDR.BCS", "增減", 1, "增加 1")).Length == 0,
+                    "GNOLLDR rule 1 does not contain a recognized GLOBAL condition.");
                 Expect(installed.Sections(CheckDetail(installed, "DrizztGnolls", "DRIZZT.DLG", "判斷", 12, "= 12")).Length > 0,
                     "Missing BGEE dialogue sections.");
                 return;
@@ -264,6 +282,27 @@ namespace ThreeRealms
             File.WriteAllBytes(Path.Combine(loose, "Sections.BCS"), Encoding.ASCII.GetBytes("SC\nCR\nCO\n" +
                 first + "CO\nRS\nRS\nCR\nCR\nCO\nCO\nRS\n" + Trigger("GLOBALOutside") +
                 "RS\nCR\nCR\nCO\n" + last + "CO\nRS\nRS\nCR\nSC\n"));
+            string repeated = Action("GLOBALAdvance");
+            File.WriteAllBytes(Path.Combine(loose, "RuleActions.BCS"), Encoding.ASCII.GetBytes("SC\n" +
+                Rule(Trigger("GLOBALFirstGate") + Trigger("GLOBALReady", 0x4040),
+                    Response(Action("", 36) + repeated + Action("GLOBALReadGold", 141) + repeated +
+                        Action("GLOBALClock", 115, "30 0 0 0 0") + Action("LOCALSLocal") +
+                        Action("GLOBAL Overflow Name") + Action("GLOBALOverflow", 30, "2147483648 0 0 0 0"), 40) +
+                    Response(Action("", 36), 10) +
+                    Response("", 10) +
+                    Response(Action("GLOBALAdvance", 109, "-2 0 0 0 0") +
+                        Action("AddTarget", 255, second: "ReadOperand") +
+                        Action("GLOBALOnce", 446, "7 0 0 0 0", "GLOBALAccumulated") +
+                        Action("GLOBALRandomClock", 377, "5 0 0 15 0"), 40)) +
+                Rule("", Response(Action("GLOBALUnconditional"))) +
+                Rule(Trigger("GLOBALSiblingGate"), Response(repeated)) + "SC\n"));
+            File.WriteAllBytes(Path.Combine(loose, "InvalidRuleActions.BCS"), Encoding.ASCII.GetBytes("SC\n" +
+                Rule(Trigger("GLOBALOutsideGate"), Action("GLOBALOutsideResponse")) +
+                Rule(Trigger("GLOBALBadGate"),
+                    Response(Action("GLOBALIncompleteResponse")).Replace(" AC\nRE\n", " AC\n")) +
+                Rule(Trigger("GLOBALBrokenActionGate"),
+                    Response(Action("GLOBALBeforeBrokenAction") + "AC\nnot-a-compiled-action\n" + Action("GLOBALAfterBrokenAction"))) +
+                Rule(Trigger("GLOBALGoodGate"), Response(Action("GLOBALGoodAfterBad"))) + "SC\n"));
             WorldReferences index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Sources("caseKEY").SequenceEqual(new[] { "Example.BCS", "Speech.DLG" }),
                 "Expected case-insensitive lookup to find both the override script and archived dialogue.");
@@ -329,6 +368,7 @@ namespace ThreeRealms
             CheckEvaluation(index, "ActionOnly", "Action.BCS", false, 1, null);
             CheckPairs(index);
             CheckSections(index);
+            CheckSectionActions(index);
 
             Expect(index.KeysForSource("cOnDiTiOnS.dLg").SequenceEqual(new[] {
                 "BadOperand", "Eq", "Greater", "Less", "MissingOperand", "NotEq", "NotGreater", "Symbolic"
@@ -429,6 +469,51 @@ namespace ThreeRealms
                 CheckSectionLabels(index, index.Details(name).Single(), "腳本條件 3");
         }
 
+        private static void CheckSectionActions(WorldReferences index)
+        {
+            const string source = "RuleActions.BCS";
+            var firstGate = index.Details("FirstGate").Single();
+            var first = CheckSectionLabels(index, firstGate, "腳本條件 1").Single();
+            CheckConditionNames(first, "FirstGate", "Ready");
+            var actions = first.Actions;
+            Expect(actions.Select(action => action.Name).SequenceEqual(new[] {
+                "Advance", "Advance", "Clock", "Advance", "AddTarget", "Once", "Accumulated", "RandomClock"
+            }), "Actions must retain the execution order of recognized GLOBAL writes, including repeat instructions.");
+            Expect(actions.Select(action => action.Response).SequenceEqual(new[] { 1, 1, 1, 4, 4, 4, 4, 4 }),
+                "Response indices must include responses without recognized writes.");
+            foreach (var action in actions)
+            {
+                var instruction = action.Instruction;
+                Expect(index.Details(action.Name).Contains(instruction) && index.Sections(instruction).Length == 0,
+                    "Writing actions must share the Details instance and stay out of the condition lookup.");
+            }
+
+            var repeated = CheckDetail(index, "Advance", source, "寫入", 1, "設為 1");
+            Expect(index.Details("Advance").Length == 2 &&
+                actions[0].Instruction == repeated && actions[1].Instruction == repeated,
+                "Duplicate executions must retain a single Details entry.");
+            var linked = index.WritingSections(repeated);
+            Expect(linked.SequenceEqual(new[] { first, index.Sections(index.Details("SiblingGate").Single()).Single() }) &&
+                linked[1].Label == "腳本條件 3" && linked[1].Actions.Length == 1 && linked[1].Actions[0].Response == 1,
+                "The same write should link to both rules and must not mix their responses.");
+            Expect(index.WritingSections(CheckDetail(index, "Advance", source, "增減", -2, "減少 2")).SequenceEqual(new[] { first }),
+                "The increment should only link to the first rule.");
+            Expect(index.WritingSections(null).Length == 0, "Null instruction should return an empty array.");
+            foreach (string key in new[] { "Ready", "ReadGold", "ReadOperand", " Overflow Name", "Overflow",
+                "Unconditional", "OutsideResponse", "IncompleteResponse", "BeforeBrokenAction", "AfterBrokenAction", "BadGate" })
+                Expect(index.WritingSections(index.Details(key).Single()).Length == 0, "Unexpected writing section for " + key);
+            Expect(index.Details("Local").Length == 0, "A LOCALS action must not surface as a GLOBAL reference.");
+            Expect(index.Sections(index.Details("BadGate").Single()).Single().Actions.Length == 0,
+                "Incomplete response must not attach writes to earlier conditions.");
+            Expect(index.WritingSections(index.Details("GoodAfterBad").Single()).SequenceEqual(
+                index.Sections(index.Details("GoodGate").Single())), "An incomplete response crossed into the next rule.");
+
+            var dlg = index.Details("Shared").Single(detail => detail.Kind == "判斷");
+            Expect(index.Sections(dlg).All(section => section.Actions.Length == 0) &&
+                index.WritingSections(index.Details("Shared").Single(detail => detail.Kind == "寫入")).Length == 0,
+                "Dialogue condition and action tables do not identify script responses.");
+        }
+
         private static void CheckInstalledSections(WorldReferences index)
         {
             var ar0602 = CheckDetail(index, "BG1DrizztItem", "AR0602.BCS", "判斷", 0, "= 0");
@@ -438,6 +523,8 @@ namespace ThreeRealms
             CheckConditionNames(CheckSectionLabels(index, death, "腳本條件 8").Single(), "SPRITE_IS_DEADAataqahOgre");
             var ar0808 = CheckDetail(index, "BD_SOD_IMPORT_01", "AR0808.BCS", "判斷", 1, "= 1");
             CheckConditionNames(CheckSectionLabels(index, ar0808, "腳本條件 8").Single(), "BD_HAVE_SOD", "BD_SOD_IMPORT_01");
+            CheckInstalledWriting(index, "BD_SOD_IMPORT_01", "AR0808.BCS", 2, 1, "腳本條件 8", "BD_HAVE_SOD", "BD_SOD_IMPORT_01");
+            CheckInstalledWriting(index, "EdwinTalkedAboutScroll", "EDWIN.BCS", 3, 2, "腳本條件 19", "EdwinTalkedAboutScroll");
             var importPrerequisite = CheckDetail(index, "BD_HAVE_SOD", "BDSODIMP.BCS", "判斷", 1, "= 1");
             var allImports = CheckSectionLabels(index, importPrerequisite,
                 Enumerable.Range(1, 11).Select(number => "腳本條件 " + number).ToArray());
@@ -447,6 +534,20 @@ namespace ThreeRealms
             CheckConditionNames(CheckSectionLabels(index, reunion, "對話狀態條件 3").Single(), "BG1DrizztItem");
             var bodhi = CheckDetail(index, "WorkingForBodhi", "C6DRIZZ1.DLG", "判斷", 1, "= 1");
             CheckSectionLabels(index, bodhi, "對話回應條件 47", "對話回應條件 81");
+            Expect(index.Sections(bodhi).All(section => section.Actions.Length == 0), "Dialogue actions were assigned to conditions.");
+        }
+
+        private static void CheckInstalledWriting(WorldReferences index, string name, string source, int written, int checkedValue,
+            string label, params string[] names)
+        {
+            var read = CheckDetail(index, name, source, "判斷", checkedValue, "");
+            var write = CheckDetail(index, name, source, "寫入", written, "");
+            var sections = index.WritingSections(write);
+            Expect(sections.Length == 1 && sections[0].Label == label && index.Sections(read).Contains(sections[0]),
+                "Missing installed writing section for " + name + " in " + source);
+            CheckConditionNames(sections[0], names);
+            Expect(sections[0].Actions.Count(action => action.Name.Equals(name, StringComparison.OrdinalIgnoreCase) &&
+                action.Instruction == write && action.Response == 1) == 1, "Unexpected installed writing response for " + name);
         }
 
         private static void CheckEvaluation(WorldReferences index, string name, string source, bool known,

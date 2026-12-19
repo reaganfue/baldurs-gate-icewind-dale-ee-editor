@@ -719,9 +719,23 @@ namespace ThreeRealms
                     source==null ? null : source.Game.Globals.Find(key),rules.Length!=0,catalog);
             };
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
-            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect))
-                return Inspect(dialog,owner)==DialogResult.OK && before==target && source==comparisonSession &&
-                    currentIndex==index ? dialog.SelectedName : null;
+            var game=profile;
+            Func<bool> current=()=>before==target && source==comparisonSession && currentIndex==index && game==profile;
+            Func<Form,ReferenceSection,StoryRule,string> edit=(window,section,rule)=>{
+                if (!current()) return null;
+                using (var plan=new RelatedDialog(Font,rule,FindRule,before.Game.Globals,
+                    source==null ? null : source.Game.Globals,slot,section:section))
+                {
+                    plan.Commit=batch=>current() && plan.DialogResult!=DialogResult.Cancel ?
+                        batch.ApplyRelated(before) : "存檔或索引已切換，請重新查閱條件。";
+                    if (Inspect(plan,window)!=DialogResult.OK || plan.Applied==null || !current()) return null;
+                    lastBatch=plan.Applied;
+                    AfterChange(plan.SelectedName);
+                    return plan.SelectedName;
+                }
+            };
+            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit))
+                return Inspect(dialog,owner)==DialogResult.OK && current() ? dialog.SelectedName : null;
         }
     }
 }
