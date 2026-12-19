@@ -404,11 +404,16 @@ internal static class WorldBuildChecks
 
     static void VerifyPersonRoutes(Form editor,TabControl world,string slot,string script,string main,string expansion)
     {
-        var original=File.ReadAllBytes(slot);
-        string sav=Path.ChangeExtension(slot,"SAV");
-        var companion=File.ReadAllBytes(sav);
+        string folder=Path.GetDirectoryName(slot);
+        var original=Directory.GetFiles(folder).ToDictionary(file=>file,File.ReadAllBytes);
+        var save=Get<Button>(editor,"Save");
+        bool hadDraft=save.Enabled;
+        Need(!hadDraft && File.Exists(slot) && File.Exists(Path.ChangeExtension(slot,"SAV")),
+            "Expected clean GAM and SAV before viewing "+script);
         world.SelectedIndex=3;
         Get<TextBox>(editor,"NpcSearch").Text=script;
+        var npcKey=Get<TextBox>(editor,"NpcKey");
+        string selectedNpc=npcKey.Text;
         Exception problem=null;
         bool reached=false;
         using(var timer=new System.Windows.Forms.Timer {Interval=60})
@@ -420,12 +425,42 @@ internal static class WorldBuildChecks
                 try
                 {
                     var book=Get<ComboBox>(chart,"FlowBook");
-                    Need(Get<TextBox>(chart,"FlowSearch").Text=="@"+script,"Missing person filter");
+                    var search=Get<TextBox>(chart,"FlowSearch");
+                    var scope=Get<ComboBox>(chart,"FlowScope");
+                    var list=Get<ListBox>(chart,"FlowList");
+                    var title=Get<Label>(chart,"FlowStepTitle");
+                    var key=Get<TextBox>(chart,"FlowKey");
+                    Need(search.Text=="@"+script,"Missing person filter");
+                    book.SelectedIndex=1;
+                    string firstTitle=title.Text;
+                    var nextHit=Get<Button>(chart,"FlowNextHit");
+                    Need(nextHit.Enabled,"Missing next main-book hit for "+script);
+                    nextHit.PerformClick();
+                    var originalRoute=list.SelectedItem;
+                    string originalTitle=title.Text, originalKey=key.Text, originalSearch=search.Text;
+                    int originalScope=scope.SelectedIndex;
+                    Need(originalRoute!=null && originalKey.Length>0 && originalTitle!=firstTitle,
+                        "Could not select a non-first main-book hit for "+script);
+
+                    var otherBook=chart.Controls.Find("FlowOtherBook",true).OfType<Button>().SingleOrDefault();
+                    Need(otherBook!=null && otherBook.Visible && otherBook.Enabled,"Missing cross-book action for "+script);
+                    otherBook.PerformClick();
+                    Need(book.SelectedIndex==2 && search.Text==originalSearch && scope.SelectedIndex==originalScope &&
+                        list.SelectedItem!=null && key.Text.Length>0,"Did not open an expansion hit for "+script);
+                    var expansionRoutes=list.Items.Cast<object>().ToArray();
+                    Need(otherBook.Visible && otherBook.Enabled && otherBook.Text=="回原分支","Missing return action for "+script);
+                    otherBook.PerformClick();
+                    Need(book.SelectedIndex==1 && Equals(list.SelectedItem,originalRoute) && title.Text==originalTitle &&
+                        key.Text==originalKey && search.Text==originalSearch && scope.SelectedIndex==originalScope,
+                        "Did not restore the original main-book hit for "+script);
+
                     for(int i=1;i<=2;i++)
                     {
                         book.SelectedIndex=i;
                         string wanted=i==1 ? main : expansion;
-                        var list=Get<ListBox>(chart,"FlowList");
+                        if(i==2)
+                            Need(list.Items.Cast<object>().SequenceEqual(expansionRoutes),
+                                "Cross-book action and manual selection disagreed for "+script);
                         bool found=false;
                         for(int j=0;j<list.Items.Count && !found;j++)
                         {
@@ -448,10 +483,11 @@ internal static class WorldBuildChecks
             });
         }
         if(problem!=null) throw problem;
-        Need(reached && world.SelectedIndex==3 && !Get<Button>(editor,"Save").Enabled &&
-            File.ReadAllBytes(slot).SequenceEqual(original) && File.ReadAllBytes(sav).SequenceEqual(companion),
-            "Profile browsing changed the draft or either file");
-        Console.WriteLine("PASS built all routes for "+script+" across both books and cancel");
+        Need(reached && world.SelectedIndex==3 && npcKey.Text==selectedNpc && save.Enabled==hadDraft &&
+            Directory.GetFiles(folder).Length==original.Count && original.All(pair=>
+                File.Exists(pair.Key) && File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value)),
+            "Profile browsing changed the NPC selection, draft state or slot files for "+script);
+        Console.WriteLine("PASS built all routes for "+script+" across both books, return and cancel");
     }
 
     static void VerifyQuestFlow(Form editor,TabControl world,string slot,string key,params string[] sources)

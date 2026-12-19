@@ -209,6 +209,8 @@ namespace ThreeRealms
                         {
                             person=dialog.SelectedPerson;
                             filterScript=dialog.FilterScript;
+                            // A shared event can be reopened through a different person's biography.
+                            if(previous!=null && !previous.MatchesPerson(person)) previous=null;
                             if(dialog.RelationLocation!=null) previous=dialog.RelationLocation;
                             if(filterScript!=null) previous=null;
                             people=false;

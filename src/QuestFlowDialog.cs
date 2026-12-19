@@ -11,6 +11,9 @@ namespace ThreeRealms
         readonly TextBox query=new TextBox {Name="FlowSearch",AccessibleName="搜尋任務、變數或出處",Dock=DockStyle.Fill};
         readonly ComboBox scope=BagLayout.Choices("流程範圍");
         readonly ComboBox book=BagLayout.Choices("遊戲篇章");
+        readonly Button otherBook=ReferenceUi.Button("跨篇查看","FlowOtherBook");
+        QuestFlow firstMain,firstExpansion;
+        Bookmark origin;
         readonly Button previousHit=ReferenceUi.Button("上一筆","FlowPreviousHit"),
             nextHit=ReferenceUi.Button("下一筆","FlowNextHit");
         readonly Label hitCount=ReferenceUi.Caption("");
@@ -68,6 +71,12 @@ namespace ThreeRealms
             internal QuestFlow Flow;
             internal int Position,Book,Scope;
             internal string Search;
+            internal Bookmark Origin;
+            internal bool MatchesPerson(string personKey)
+            {
+                var actor=ActorQuery(StoryCatalog.Query(Search ?? ""));
+                return actor==null || String.Equals(StoryCatalog.Death+actor,personKey,StringComparison.OrdinalIgnoreCase);
+            }
             internal string Key { get {return Flow.Steps[Position].Key;} }
         }
         internal Bookmark ProfileLocation { get; private set; }
@@ -98,7 +107,20 @@ namespace ThreeRealms
             body.Padding=new Padding(12);
             var header=ReferenceUi.Caption("   任務流程　　　目前槽　"+slot+(comparison==null ? "" : "　　　同代對照　"+comparison));
             Header(header);
-            body.Controls.Add(header,0,0);
+            var banner=ReferenceUi.Table(2);
+            banner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            banner.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            banner.BackColor=ReferenceUi.Plum;
+            banner.Controls.Add(header,0,0);
+            otherBook.Margin=new Padding(4,2,3,2);
+            otherBook.Width=135;
+            otherBook.FlatStyle=FlatStyle.Flat;
+            otherBook.FlatAppearance.BorderSize=0;
+            otherBook.BackColor=ReferenceUi.Gold;
+            otherBook.ForeColor=ReferenceUi.Plum;
+            otherBook.Dock=DockStyle.Right;
+            banner.Controls.Add(otherBook,1,0);
+            body.Controls.Add(banner,0,0);
             var panes=ReferenceUi.Table(3);
             panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,24));
             panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,44));
@@ -168,11 +190,11 @@ namespace ThreeRealms
             panes.Controls.Add(read,2,0);
             body.Controls.Add(panes,0,1);
             var footer=ReferenceUi.Table(7);
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,202));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,163));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,124));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,109));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,109));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,86));
             status.Name="FlowStatus";
@@ -244,17 +266,23 @@ namespace ThreeRealms
                 book.SelectedIndex=resume.Book;
                 scope.SelectedIndex=resume.Scope;
                 query.Text=resume.Search;
+                origin=resume.Origin;
             }
             else
             {
                 resume=null;
                 if(script!=null) query.Text="@"+script;
             }
-            query.TextChanged+=delegate {Filter(null);};
-            book.SelectedIndexChanged+=delegate {Filter(at<0 ? null : Current.Steps[at].Key);};
+            query.TextChanged+=delegate {origin=null; Filter(null);};
+            book.SelectedIndexChanged+=delegate {
+                if(binding) return;
+                origin=null;
+                Filter(at<0 ? null : Current.Steps[at].Key);
+            };
+            otherBook.Click+=delegate {ChangeBook();};
             previousHit.Click+=delegate {MoveHit(-1);};
             nextHit.Click+=delegate {MoveHit(1);};
-            scope.SelectedIndexChanged+=delegate {Filter(at<0 ? null : Current.Steps[at].Key);};
+            scope.SelectedIndexChanged+=delegate {if(!binding) Filter(at<0 ? null : Current.Steps[at].Key);};
             list.SelectedIndexChanged+=delegate { if(!binding) Display(null); };
             open.Click+=delegate {Finish(open);};
             sources.Click+=delegate {Finish(sources);};
@@ -312,7 +340,36 @@ namespace ThreeRealms
         {
             return text.StartsWith("@",StringComparison.Ordinal) ? text.Substring(1).Trim() : null;
         }
-        void Filter(string anchor,Bookmark resume=null)
+        Bookmark LocationInBook()
+        {
+            return new Bookmark {Flow=Current,Position=at,Search=query.Text,Book=book.SelectedIndex,
+                Scope=scope.SelectedIndex,Origin=origin};
+        }
+        QuestFlow Destination()
+        {
+            if(Current==null || at<0) return null;
+            if(Current.Book==QuestBook.Main) return firstExpansion;
+            if(Current.Book==QuestBook.Expansion) return firstMain;
+            return null;
+        }
+        void ChangeBook()
+        {
+            if(cancelled || binding || SelectedName!=null) return;
+            var back=origin;
+            var destination=Destination();
+            if(back==null && destination==null) return;
+            // Preserve the exact node, even for multiple branches sharing one key and value.
+            origin=back==null ? LocationInBook() : null;
+            binding=true;
+            try
+            {
+                book.SelectedIndex=back!=null ? back.Book : destination.Book==QuestBook.Main ? 1 : 2;
+                if(back!=null) scope.SelectedIndex=back.Scope;
+            }
+            finally {binding=false;}
+            Filter(back==null ? null : back.Key,back,destination);
+        }
+        void Filter(string anchor,Bookmark resume=null,QuestFlow destination=null)
         {
             var previous=Current;
             string text=StoryCatalog.Query(query.Text);
@@ -323,10 +380,12 @@ namespace ThreeRealms
             {
                 list.Items.Clear();
                 hits.Clear();
+                firstMain=firstExpansion=null;
                 foreach(var flow in flows)
                 {
-                    if(book.SelectedIndex==1 && flow.Book==QuestBook.Expansion ||
-                        book.SelectedIndex==2 && flow.Book==QuestBook.Main) continue;
+                    bool hidden=book.SelectedIndex==1 && flow.Book==QuestBook.Expansion ||
+                        book.SelectedIndex==2 && flow.Book==QuestBook.Main;
+                    if(hidden && (actor==null || (flow.Book==QuestBook.Main ? firstMain : firstExpansion)!=null)) continue;
                     bool whole=text.Length==0 || flow.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
                         flow.Summary.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0;
                     int before=hits.Count;
@@ -337,12 +396,20 @@ namespace ThreeRealms
                         List<string> scripts;
                         bool matches=actor==null ? whole || Matches(step,text) :
                             peopleByKey.TryGetValue(step.Key,out scripts) && scripts.Contains(actor,StringComparer.OrdinalIgnoreCase);
-                        if(matches) hits.Add(new Hit {Flow=flow,Position=i});
+                        if(!matches) continue;
+                        if(actor!=null)
+                        {
+                            if(flow.Book==QuestBook.Main && firstMain==null) firstMain=flow;
+                            if(flow.Book==QuestBook.Expansion && firstExpansion==null) firstExpansion=flow;
+                        }
+                        if(hidden) break;
+                        hits.Add(new Hit {Flow=flow,Position=i});
                     }
                     if(hits.Count>before) list.Items.Add(flow);
                 }
                 var exact=hits.FirstOrDefault(h=>h.Key==anchor || String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase));
                 if(resume!=null && list.Items.Contains(resume.Flow)) list.SelectedItem=resume.Flow;
+                else if(destination!=null && list.Items.Contains(destination)) list.SelectedItem=destination;
                 else if(list.Items.Count>0)
                     list.SelectedItem=previous!=null && list.Items.Contains(previous) &&
                         (exact==null || hits.Any(h=>h.Flow==previous && h.Key==exact.Key)) ? previous :
@@ -350,12 +417,11 @@ namespace ThreeRealms
             }
             finally {list.EndUpdate();binding=false;}
             total.Text="顯示 "+list.Items.Count+" / "+flows.Length+" 條流程";
-            Display(anchor,anchor!=null && Current==previous ? at : -1);
             // The player may have followed an upstream step outside the current search hits.
-            if(resume!=null && resume.Flow==Current) SelectStep(resume.Position);
+            Display(anchor,anchor!=null && Current==previous ? at : -1,resume);
         }
 
-        void Display(string anchor,int preferred=-1)
+        void Display(string anchor,int preferred=-1,Bookmark resume=null)
         {
             var flow=Current;
             chart.SetRoute(flow,variables);
@@ -367,7 +433,7 @@ namespace ThreeRealms
                 matches.FirstOrDefault(h=>h.Key==anchor) ??
                 matches.FirstOrDefault(h=>String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase)) ??
                 matches.FirstOrDefault();
-            SelectStep(found==null ? -1 : found.Position);
+            SelectStep(resume!=null && resume.Flow==flow ? resume.Position : found==null ? -1 : found.Position);
             if(anchor!=null && flow!=null && !flows.Any(f=>f.Steps.Any(s=>s.Key==anchor)))
                 status.Text="清單未收錄目前選擇的 "+anchor+"，可改查其他任務。連線僅供查閱。";
         }
@@ -403,6 +469,10 @@ namespace ThreeRealms
             chart.Highlight(at);
             var flow=Current;
             var step=at<0 ? null : flow.Steps[at];
+            var destination=Destination();
+            otherBook.Visible=origin!=null || destination!=null;
+            otherBook.AccessibleName=otherBook.Text=origin!=null ? "回原分支" :
+                destination==null ? "跨篇查看" : "看"+book.Items[destination.Book==QuestBook.Main ? 1 : 2];
             int match=hits.FindIndex(h=>h.Flow==flow && h.Position==at);
             hitCount.Text=match<0 ? (hits.Count==0 ? "無符合節點" : "查看上下游　符合 "+hits.Count+" 筆") :
                 "符合節點　"+(match+1)+" / "+hits.Count;
@@ -416,7 +486,7 @@ namespace ThreeRealms
             diagnose.Enabled=plan.Enabled=guide.Enabled=step!=null && canDiagnose && !diagnosing;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
-            status.Text="連線供查閱。數值相符無法證明走過該分支或領過獎勵。";
+            status.Text="數值相符不代表已選過該分支或領過獎勵。";
             if(step==null)
             {
                 stepTitle.Text=keyText.Text=values.Text=detail.Text="";
@@ -445,8 +515,7 @@ namespace ThreeRealms
             SelectedName=Current.Steps[at].Key;
             if(action==people)
             {
-                ProfileLocation=new Bookmark {Flow=Current, Position=at, Search=query.Text,
-                    Book=book.SelectedIndex, Scope=scope.SelectedIndex};
+                ProfileLocation=LocationInBook();
                 string actor=ActorQuery(StoryCatalog.Query(query.Text));
                 List<string> linked;
                 if(actor!=null && peopleByKey.TryGetValue(SelectedName,out linked))
