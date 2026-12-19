@@ -104,8 +104,12 @@ internal static class WorldBuildChecks
                 if (pass == 1)
                 {
                     var prior = File.ReadAllBytes(slot);
+                    var otherFiles = Directory.GetFiles(Path.GetDirectoryName(slot)).Where(path=>!String.Equals(path,slot,StringComparison.OrdinalIgnoreCase))
+                        .ToDictionary(path=>Path.GetFileName(path),File.ReadAllBytes);
+                    Func<string,bool> intact = file=>otherFiles.All(pair=>
+                        File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(file),pair.Key)).SequenceEqual(pair.Value));
                     world.SelectedIndex = 2;
-                    Get<TextBox>(editor,"StorySearch").Text = "DRIZZTGNOLLS";
+                    VerifyQuestFlow(editor,world,slot,"DRIZZTGNOLLS","GNOLLDR.BCS","DRIZZT.DLG");
                     var choices = Get<ComboBox>(editor,"StoryChoice");
                     choices.SelectedItem = choices.Items.Cast<object>().Single(c=>c.ToString().StartsWith("12 "));
                     Need(!save.Enabled,"Preview dirtied the slot");
@@ -121,7 +125,17 @@ internal static class WorldBuildChecks
                     Need(save.Enabled && isolated() && File.ReadAllBytes(slot).SequenceEqual(prior),"Inspection saved changes");
                     save.PerformClick();
                     Need(isolated() && !save.Enabled && Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",
-                        SearchOption.AllDirectories).Any(path=>File.ReadAllBytes(path).SequenceEqual(prior)),"Bad second backup");
+                        SearchOption.AllDirectories).Any(path=>File.ReadAllBytes(path).SequenceEqual(prior) && intact(path)),"Bad second backup");
+                    var after = File.ReadAllBytes(slot);
+                    int oldStart = BitConverter.ToInt32(prior,0x38), count = BitConverter.ToInt32(prior,0x3c);
+                    int newStart = BitConverter.ToInt32(after,0x38);
+                    Need(intact(slot) && BitConverter.ToInt32(after,0x3c)==count+2 &&
+                        prior.Skip(oldStart).Take(count*84).SequenceEqual(after.Skip(newStart).Take(count*84)),
+                        "Quest save affected unrelated variables or slot files");
+                    var added = Enumerable.Range(count,2).Select(i=>newStart+i*84).ToDictionary(
+                        at=>System.Text.Encoding.ASCII.GetString(after,at,32).TrimEnd('\0'),at=>BitConverter.ToInt32(after,at+40));
+                    Need(added["DRIZZTGNOLLS"]==12 && added["SPRITE_IS_DEADDRIZZT"]==1,"Wrong quest additions");
+                    Console.WriteLine("PASS quest save, "+count+" unchanged GLOBAL records and "+otherFiles.Count+" companions including backup");
                 }
                 else if (pass==2)
                 {
@@ -176,6 +190,44 @@ internal static class WorldBuildChecks
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
         Console.WriteLine("PASS built editor, discovery, index, edit, six backups, seven startups, favorite, guided story, NPC count, progress review, script verdicts, comparison, selected import, related changes and Drizzt dialogue");
+    }
+
+    static void VerifyQuestFlow(Form editor,TabControl world,string slot,string key,params string[] sources)
+    {
+        var original=File.ReadAllBytes(slot);
+        var sav=Path.ChangeExtension(slot,"SAV");
+        var originalSav=File.ReadAllBytes(sav);
+        var save=Get<Button>(editor,"Save");
+        Need(!save.Enabled,"Expected a clean slot before opening the quest flow");
+        world.SelectedIndex=2;
+        string anchor=key=="DRIZZTGNOLLS" ? "HELPDRIZZT" : key;
+        Get<TextBox>(editor,"StorySearch").Text=anchor;
+        Need(Get<TextBox>(editor,"StoryKey").Text==anchor,"Wrong story selected for "+anchor);
+        Need(editor.Controls.Find("StoryFlow",true).OfType<Button>().Count()==1,
+            "Built story page has no StoryFlow button for "+key);
+        Form opened=null;
+        InspectModal(editor,"StoryFlow",flow=>{
+            opened=flow;
+            Need(flow.Name=="QuestFlowDialog","Opened the wrong window for "+key);
+            Need(Get<TextBox>(flow,"FlowKey").Text==anchor,"Quest flow did not inherit the selected story key");
+            if(anchor!=key)
+            {
+                Get<Panel>(flow,"FlowChart").Controls.OfType<Button>().Single(node=>
+                    node.AccessibleName.Contains("DRIZZTGNOLLS = 12")).PerformClick();
+                Need(Get<TextBox>(flow,"FlowKey").Text==key,"Clicked branch did not change the target");
+            }
+            Need(!String.IsNullOrWhiteSpace(Get<Label>(flow,"FlowStepTitle").Text),"Quest flow has no selected step");
+            var detail=Get<TextBox>(flow,"FlowDetail").Text;
+            Need(sources.Any(source=>detail.IndexOf(source,StringComparison.OrdinalIgnoreCase)>=0),
+                "Quest flow has no matching game source for "+key);
+            Get<Button>(flow,"OpenFlowRecord").PerformClick();
+            Need(flow.DialogResult==DialogResult.OK,"Quest flow did not request the selected story record");
+        });
+        Need(opened!=null && !opened.Visible,"Quest flow did not return to the selected story record");
+        Need(world.SelectedIndex==2 && Get<TextBox>(editor,"StoryKey").Text==key && !save.Enabled &&
+            File.ReadAllBytes(slot).SequenceEqual(original) && File.ReadAllBytes(sav).SequenceEqual(originalSav),
+            "Quest flow changed the selection, draft or slot for "+key);
+        Console.WriteLine("PASS built quest flow and read-only return for "+key);
     }
 
     static void VerifyFollow(Form editor,TabControl world,string root,string slot,Func<bool> isolated)
@@ -591,6 +643,12 @@ internal static class WorldBuildChecks
             Get<TabControl>(editor,"WorldPages").SelectedIndex=1;
             var save=Get<Button>(editor,"Save");
             Need(!save.Enabled,"Unexpected existing draft");
+            if(pass==1)
+            {
+                var world=Get<TabControl>(editor,"WorldPages");
+                VerifyQuestFlow(editor,world,slot,keys[0],"AR0602.BCS","C6DRIZZ1.DLG");
+                world.SelectedIndex=1;
+            }
             if (pass>=2)
             {
                 InspectModal(editor,"ViewDrizztDetails",window=>{

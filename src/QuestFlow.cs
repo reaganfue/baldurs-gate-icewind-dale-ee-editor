@@ -1,0 +1,62 @@
+using System;
+using System.Linq;
+
+namespace ThreeRealms
+{
+    // Parent is a one-based position within this route (0 starts a new strand).
+    // It groups evidence for reading, never implies automatic progression or a write.
+    internal sealed class QuestStep
+    {
+        internal readonly int Parent;
+        internal readonly int? Value;
+        internal readonly string Kind,Title,Key,Source,Note;
+        internal QuestStep(int parent,string kind,string title,string key,int? value,string source,string note)
+        {
+            Parent=parent;
+            Kind=kind;
+            Title=title;
+            Key=key;
+            Value=value;
+            Source=source;
+            Note=note;
+        }
+    }
+
+    internal sealed class QuestFlow
+    {
+        internal readonly string Title,Summary;
+        internal readonly QuestStep[] Steps;
+        internal QuestFlow(string title,string summary,params QuestStep[] steps)
+        {
+            Title=title;
+            Summary=summary;
+            Steps=steps;
+        }
+        internal static QuestFlow[] For(string game)
+        {
+            return game=="BGEE" ? BgeeQuestFlows.All : game=="BG2EE" ? Bg2QuestFlows.All : new QuestFlow[0];
+        }
+        internal bool Shared(QuestStep step)
+        {
+            return step.Value.HasValue && Steps.Any(s=>s!=step && s.Key==step.Key && s.Value==step.Value);
+        }
+        public override string ToString() { return Title; }
+    }
+
+    internal static class StoryValues
+    {
+        internal static string Describe(StoryRule rule,GlobalVariable row,bool original=false)
+        {
+            if(row==null) return "未記錄";
+            if(row.ReadOnlyReason!=null) return "無法判讀　"+row.ReadOnlyReason;
+            if(!original && !row.Value.HasValue && row.Changed) return "待刪除";
+            return rule.Describe(original ? row.Original : row.Value);
+        }
+        internal static string Compare(StoryRule rule,GlobalVariables current,GlobalVariables other)
+        {
+            var row=current.Find(rule.Key);
+            return "已存　"+Describe(rule,row,true)+"\r\n草稿　"+Describe(rule,row)+
+                "\r\n對照　"+(other==null ? "未選對照" : Describe(rule,other.Find(rule.Key)));
+        }
+    }
+}
