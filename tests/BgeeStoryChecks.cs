@@ -257,9 +257,80 @@ namespace ThreeRealms
                 rules["BD_DOD_QUEST_DONE"].Describe(1).Contains("結案"),
                 "The Dwarves of Dumathoin ending must distinguish quest resolution from allies arriving.");
 
+            var roundEight = new Dictionary<string, int[]> {
+                { "FINDBANDITS", new[] { 0, 1, 2 } },
+                { "FOUGHTTAZOK", new[] { 0, 1 } },
+                { "BEATTAZOK", new[] { 0, 1 } },
+                { "BD_KIVANS_REVENGE", new[] { 0, 1 } },
+                { "JOINEDBANDITS", new[] { 0, 1, 2, 4, 5 } },
+                { "BD_TRANZIG_DEAD", new[] { 0, 1 } },
+                { "BD_TRANZIG_LET_GO", new[] { 0, 1 } },
+                { "HASTRANZIGSCROLL", new[] { 0, 1 } },
+                { "ESTATEATTACKED", new[] { 0, 1, 2 } },
+                { "SILVERSHIELDESTATE", new[] { 0, 1, 2 } },
+                { "SKIEGONE", new[] { 0, 1 } },
+                { "HELPLOTHANDER", new[] { 0, 1 } },
+                { "DIVINERASKED", new[] { 0, 1, 2 } },
+                { "MAREKMOVE", new[] { 0, 1 } },
+                { "PARTYCURED", new[] { 0, 1 } },
+                { "HELPALATOS", new[] { 0, 1, 2 } },
+                { "TALKEDTONARLEN", new[] { 0, 1 } },
+                { "NARLENMOVE", new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } },
+                { "RESARATTACK", new[] { 0, 1 } },
+                { "ATTACKED_SORREM", new[] { 0, 1, 2, 3 } },
+                { "GAMAZ_DEFEATED", new[] { 0, 1, 2 } },
+                { "RASSAD_GAMAZ", new[] { 0, 1, 2 } },
+                { "BD_MDD018", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_MDD206", new[] { 0, 1, 2 } },
+                { "BD_SDD223", new[] { 0, 1, 2, 3, 4, 5, 6, 7 } },
+                { "BD_SDD215", new[] { 0, 1, 5, 10 } },
+                { "BD_SDD221", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_SDD221E", new[] { 0, 1, 2, 3 } },
+                { "BD_SDD221_KRUNTUR", new[] { 0, 1, 2 } },
+                { "BD_SDD221_LOOT", new[] { 0, 2 } },
+                { "BD_SDD251", new[] { 0, 1, 2, 3, 4, 5, 10, 11 } },
+                { "BDSDD251_TALK", new[] { 0, 1, 2, 3 } },
+                { "BD_ASHA_DUEL", new[] { -1, 0, 1, 2, 3 } },
+                { "BD_THRIX_RIDDLE_LOST", new[] { 0, 1 } },
+                { "BD_THRIX_RIDDLE_WON", new[] { 0, 1 } },
+                { "BD_THRIX_WON", new[] { 0, 1 } },
+                { "BD_THRIX_SACRIFICE_COMPANION", new[] { 0, 1 } },
+                { "BD_THRIX_SACRIFICE_SELF", new[] { 0, 1 } },
+                { "BD_SDD201_MISSING_PATROL", new[] { 0, 1, 2, 3, 4, 5 } },
+                { "BD_SDD201_MISSING_KEHERRAM", new[] { 0, 1, 2, 3, 4 } },
+            };
+            string[] missingRoundEight = roundEight.Keys.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingRoundEight.Length != 0)
+            {
+                Console.Error.WriteLine("Missing round eight BGEE and SoD conditions ({0}): {1}",
+                    missingRoundEight.Length, String.Join(", ", missingRoundEight));
+                return 1;
+            }
+            foreach (var entry in roundEight) ExpectStages(rules, entry.Key, entry.Value);
+            Expect(roundEight.Keys.All(key => firstGame.Contains(key) && !secondGame.Contains(key) && !icewindDale.Contains(key)),
+                "A round eight story condition is missing from BGEE or leaked into another game.");
+            Expect(rules["BD_TRANZIG_LET_GO"].Related.Contains("BD_TRANZIG_DEAD") &&
+                rules["BD_TRANZIG_DEAD"].Related.Contains("SPRITE_IS_DEADTRANZIG") &&
+                !rules["BD_TRANZIG_DEAD"].Describe(1).Contains("未對照"),
+                "Tranzig's departure, death journal entry, and actual death counter must remain distinct.");
+            Expect(rules["GAMAZ_DEFEATED"].Describe(1).Contains("倒地") &&
+                rules["GAMAZ_DEFEATED"].Related.Contains("SPRITE_IS_DEADRSGAMAZ"),
+                "Gamaz's downed phase must stay distinct from the actual death count.");
+            Expect(rules["BD_THRIX_RIDDLE_WON"].Related.Contains("BD_THRIX_RIDDLE_LOST") &&
+                rules["BD_THRIX_RIDDLE_LOST"].Related.Contains("BD_THRIX_WON") &&
+                rules["BD_THRIX_WON"].Describe(1).Contains("靈魂"),
+                "Thrix's riddle results must be separate from taking a companion's soul.");
+            Expect(rules["BD_SDD201_MISSING_PATROL"].Related.Contains("BD_SDD201_MISSING_KEHERRAM") &&
+                rules["BD_SDD201_MISSING_KEHERRAM"].Related.Contains("SPRITE_IS_DEADBDKHARMY"),
+                "The patrol and Keherram's whereabouts must remain independent of actual death.");
+            Expect(rules["BD_SDD221_LOOT"].Describe(1).Contains("未對照"),
+                "The legacy SDD221_LOOT flag must not supply a stage for BD_SDD221_LOOT.");
+            Expect(rules["BD_SDD223"].Describe(6).Contains("製作") && rules["BD_SDD223"].Describe(7).Contains("禮物"),
+                "Khalid starting to make the necklace and Jaheira's gift dialogue must have different stages.");
+
             if (args.Length != 0)
             {
-                try { CheckInstalled(args[1], rules.Values); }
+                try { CheckInstalled(args[1], rules, roundEight.Keys); }
                 catch (Exception error)
                 {
                     Console.Error.WriteLine(error.Message);
@@ -271,13 +342,13 @@ namespace ThreeRealms
             return 0;
         }
 
-        private static void CheckInstalled(string root, IEnumerable<StoryRule> rules)
+        private static void CheckInstalled(string root, IDictionary<string, StoryRule> rules, IEnumerable<string> newKeys)
         {
             var index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Readable && !index.Incomplete, index.Warning);
             int references = 0;
             int checkedStages = 0;
-            foreach (StoryRule rule in rules)
+            foreach (StoryRule rule in rules.Values)
             {
                 string[] sources = rule.Sources.Split('、');
                 string[] missing = sources.Except(index.Sources(rule.Key), StringComparer.OrdinalIgnoreCase).ToArray();
@@ -302,10 +373,43 @@ namespace ThreeRealms
             foreach (string death in deaths)
             {
                 string key = StoryCatalog.Death + death;
-                Expect(rules.Any(rule => rule.Related.Contains(key)), "No story link for installed death code " + death);
+                Expect(rules.Values.Any(rule => rule.Related.Contains(key)), "No story link for installed death code " + death);
                 Expect(catalog.CreatureNames(death).Length != 0 && index.Details(key).Length != 0,
                     "Missing installed creature or death reference for " + death);
             }
+            var newDeathSources = new Dictionary<string, string> {
+                { "BD_TRANZIG_DEAD:TRANZIG", "BALDUR.BCS" },
+                { "BD_TRANZIG_LET_GO:TRANZIG", "BALDUR.BCS" },
+                { "PARTYCURED:MAREK", "BALDUR.BCS" },
+                { "NARLENMOVE:RESAR", "ALATOS.DLG" },
+                { "RESARATTACK:RESAR", "ALATOS.DLG" },
+                { "ATTACKED_SORREM:RSSORREM", "RASAADJ.DLG" },
+                { "GAMAZ_DEFEATED:RSGAMAZ", "OH3100.BCS" },
+                { "GAMAZ_DEFEATED:RASAAD", "OH3100.BCS" },
+                { "BD_MDD206:JAHEIRA", "BDKHALID.BCS" },
+                { "BD_SDD223:JAHEIRA", "BDKHALID.DLG" },
+                { "BD_SDD251:BDBATTUK", "BD5000.BCS" },
+                { "BD_SDD251:BDRAGGEM", "BD5000.BCS" },
+                { "BD_SDD251:BDSICKLY", "BD5000.BCS" },
+                { "BD_ASHA_DUEL:BDASHATI", "BD4000.BCS" },
+                { "BD_SDD201_MISSING_KEHERRAM:BDKHARMY", "BD7230.BCS" }
+            };
+            var newDeaths = newKeys.SelectMany(key => rules[key].Related
+                .Where(related => related.StartsWith(StoryCatalog.Death, StringComparison.Ordinal))
+                .Select(related => new { Rule = key, Key = related, Script = related.Substring(StoryCatalog.Death.Length) }))
+                .ToArray();
+            Expect(newDeaths.Length == newDeathSources.Count, "Missing evidence for a new death link.");
+            foreach (var link in newDeaths)
+            {
+                string source = newDeathSources[link.Rule + ":" + link.Script];
+                ExpectSource(rules[link.Rule], source);
+                Expect(catalog.CreatureNames(link.Script).Length != 0 &&
+                    index.Details(link.Key).Any(reference => reference.Source.Equals(source, StringComparison.OrdinalIgnoreCase) &&
+                        reference.Kind == "判斷" && reference.Expression.Contains("死亡紀錄")),
+                    link.Rule + " lacks the creature or death check for " + link.Script + " in " + source);
+            }
+            Console.WriteLine("Verified {0} new death links for {1} distinct creature script names.",
+                newDeaths.Length, newDeaths.Select(link => link.Script).Distinct().Count());
             Expect(catalog.CreatureNames("DRIZZT").Length != 0, "Missing installed creature for Drizzt's death code.");
             Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes with direct references, plus Drizzt's creature code.",
                 references, checkedStages, deaths.Length);

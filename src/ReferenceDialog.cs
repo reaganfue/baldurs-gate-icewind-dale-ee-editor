@@ -11,6 +11,8 @@ namespace ThreeRealms
         readonly TextBox search=new TextBox {Name="ReferenceSearch",Dock=DockStyle.Fill,AccessibleName="查詢來源或指令"},
             sourceSearch=new TextBox {Name="SourceSearch",Dock=DockStyle.Fill,AccessibleName="同檔變數名稱或代碼"};
         readonly Label count=ReferenceUi.Caption(""), file=ReferenceUi.Caption("");
+        readonly TextBox limits;
+        readonly string guidance;
         readonly DataGridView list=BagLayout.Grid("引用明細",
             new[]{"行為","來源","腳本條件或動作","參數","已存","草稿","同代對照"},new[]{9,16,36,10,10,10,10});
         readonly DataGridView linked=BagLayout.Grid("同檔變數",
@@ -21,7 +23,7 @@ namespace ThreeRealms
         readonly WorldEntry field;
         readonly Func<string,WorldEntry> lookup;
         WorldEntry[] fields=new WorldEntry[0];
-        string source;
+        string source, partner;
         bool binding;
         internal string SelectedName { get; private set; }
 
@@ -42,7 +44,7 @@ namespace ThreeRealms
             ForeColor=ReferenceUi.Ink;
             entries=index.Details(field.Name).OrderBy(r=>r.Source,StringComparer.OrdinalIgnoreCase)
                 .ThenBy(r=>r.Kind).ThenBy(r=>r.Value).ThenBy(r=>r.Expression)
-                .Select(r=>new ReferenceResult(r,field)).ToArray();
+                .Select(r=>new ReferenceResult(r,field,lookup)).ToArray();
 
             var layout=ReferenceUi.Table();
             layout.Padding=new Padding(12);
@@ -63,6 +65,7 @@ namespace ThreeRealms
             result.Name="ReferenceResult";
             result.Items.AddRange(new[]{"全部結果","草稿改變判斷","草稿符合","草稿不符合","草稿缺值或無法判讀"});
             if (comparison!=null) result.Items.Add("與對照判斷不同");
+            result.Items.Add("雙變數判斷");
             kind.SelectedIndex=result.SelectedIndex=0;
             var bar=ReferenceUi.Table(4);
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
@@ -96,10 +99,10 @@ namespace ThreeRealms
             sameFile.Controls.Add(sourceSearch,2,0);
             layout.Controls.Add(sameFile,0,4);
             layout.Controls.Add(linked,0,5);
-            var limits=new TextBox {ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,
+            guidance="僅核對單條整數判斷。雙變數依腳本左右順序比較。「—」表示無法直接判斷。符合一條不保證觸發。\r\n"+index.Warning;
+            limits=new TextBox {Name="ReferenceLimits",ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,
                 BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Muted,BorderStyle=BorderStyle.None,
-                Text="僅核對單條整數判斷。「—」表示無法直接判斷。同檔紀錄可能分屬不同事件，符合一條不保證觸發。\r\n"+
-                    index.Warning};
+                Text=guidance};
             layout.Controls.Add(limits,0,6);
             var footer=ReferenceUi.Table(3);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -134,12 +137,13 @@ namespace ThreeRealms
         WorldEntry Current { get { return linked.CurrentRow==null ? null : linked.CurrentRow.Tag as WorldEntry; } }
         bool Includes(ReferenceResult entry)
         {
+            if (result.Text=="雙變數判斷") return entry.Instruction.IsPair;
             switch(result.SelectedIndex)
             {
                 case 1: return entry.Changed;
                 case 2: return entry.Draft==true;
                 case 3: return entry.Draft==false;
-                case 4: return entry.Instruction.CanEvaluate && !entry.Draft.HasValue;
+                case 4: return (entry.Instruction.CanEvaluate || entry.Instruction.IsPair) && !entry.Draft.HasValue;
                 case 5: return entry.Differs;
                 default: return true;
             }
@@ -160,10 +164,15 @@ namespace ThreeRealms
                     if (rule.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0 &&
                         rule.Expression.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0) continue;
                     var row=list.Rows[list.Rows.Add(rule.Kind,rule.Source,rule.Expression,
-                        rule.Value.HasValue ? WorldEntry.Format(rule.Value) : "—",
-                        entry.Verdict(entry.Saved,field.OriginalText),entry.Verdict(entry.Draft,field.ValueText),
-                        entry.Verdict(entry.Other,field.ComparisonText))];
+                        rule.IsPair ? "雙變數" : rule.Value.HasValue ? WorldEntry.Format(rule.Value) : "—",
+                        entry.SavedText,entry.DraftText,entry.OtherText)];
                     row.Tag=entry;
+                    if (rule.IsPair && (!entry.Draft.HasValue || list.Columns[6].Visible && !entry.Other.HasValue))
+                    {
+                        var operands=new[]{rule.LeftKey,rule.RightKey}.Distinct(StringComparer.OrdinalIgnoreCase).Select(lookup).ToArray();
+                        row.Cells[4].ToolTipText=row.Cells[5].ToolTipText=Reasons(operands.Select(o=>o.Local),"目前槽");
+                        row.Cells[6].ToolTipText=Reasons(operands.Select(o=>o.Compared),"同代對照");
+                    }
                     if (entry==keep) selected=row.Index;
                     if (entry.Changed) row.Cells[5].Style.BackColor=ReferenceUi.Gold;
                     if (entry.Differs) row.Cells[6].Style.BackColor=Color.FromArgb(219,237,249);
@@ -176,12 +185,24 @@ namespace ThreeRealms
                 " 條判斷　同檔重複指令已合併";
             SelectSource();
         }
+        static string Reasons(System.Collections.Generic.IEnumerable<GlobalVariable> variables,string slot)
+        {
+            return String.Join("\r\n",variables.Where(v=>v!=null && v.ReadOnlyReason!=null)
+                .Select(v=>slot+"　"+v.Name+"　"+v.ReadOnlyReason));
+        }
         void SelectSource()
         {
-            string next=list.CurrentRow==null ? null : (string)list.CurrentRow.Cells[1].Value;
-            if (source==next && next!=null) return;
+            var entry=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
+            var cells=list.CurrentRow==null ? null : list.CurrentRow.Cells;
+            limits.Text=cells==null ? guidance : String.Join("\r\n",
+                new[]{cells[5].ToolTipText,cells[6].ToolTipText,guidance}.Where(s=>!String.IsNullOrEmpty(s)));
+            string next=entry==null ? null : entry.Instruction.Source;
+            string other=entry==null ? null : entry.Partner;
+            if (source==next && partner==other && next!=null) return;
+            if (source!=next)
+                fields=next==null ? new WorldEntry[0] : index.KeysForSource(next).Select(lookup).ToArray();
             source=next;
-            fields=source==null ? new WorldEntry[0] : index.KeysForSource(source).Select(lookup).ToArray();
+            partner=other;
             ListVariables();
         }
         void ListVariables()
@@ -200,8 +221,12 @@ namespace ThreeRealms
                     var row=linked.Rows[linked.Rows.Add(entry.Caption,entry.Name,entry.OriginalText,
                         entry.ValueText,entry.ComparisonText,String.Join("、",kinds))];
                     row.Tag=entry;
+                    if (entry.Local!=null && entry.Local.ReadOnlyReason!=null)
+                        row.Cells[2].ToolTipText=row.Cells[3].ToolTipText=entry.Local.ReadOnlyReason;
+                    if (entry.Compared!=null && entry.Compared.ReadOnlyReason!=null)
+                        row.Cells[4].ToolTipText=entry.Compared.ReadOnlyReason;
                     if (entry.Changed) row.Cells[3].Style.BackColor=ReferenceUi.Gold;
-                    if (String.Equals(entry.Name,query.Length==0 ? field.Name : query,StringComparison.OrdinalIgnoreCase))
+                    if (String.Equals(entry.Name,query.Length==0 ? partner ?? field.Name : query,StringComparison.OrdinalIgnoreCase))
                         selected=row.Index;
                 }
                 if(linked.RowCount>0) linked.CurrentCell=linked[0,selected];

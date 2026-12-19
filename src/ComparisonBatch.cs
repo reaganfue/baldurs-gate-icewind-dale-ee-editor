@@ -64,6 +64,7 @@ namespace ThreeRealms
         readonly ComparisonChange[] changes;
         readonly GlobalVariables variables;
         internal bool Inherited { get; private set; }
+        internal bool ItemFlags { get; private set; }
         internal bool SourceConflict { get; private set; }
         internal string UndoText { get; private set; }
 
@@ -83,6 +84,20 @@ namespace ThreeRealms
         {
             if (target == null) return "請先選擇目前槽。";
             return ApplyChecked(target,null,false);
+        }
+
+        internal string ApplyItemFlags(SaveSession target)
+        {
+            if (changes.Any(c=>(c.After!=0 && c.After!=1) ||
+                (c.Name!="BD_HAVE_SOD" && !ImportItem.Rules.Any(item=>item.Variable==c.Name))))
+                return "請只調整二代物品標記和龍矛前置。";
+            var error=ApplyRelated(target);
+            if (error==null)
+            {
+                ItemFlags=true;
+                UndoText="復原標記";
+            }
+            return error;
         }
 
         internal string ApplyInheritance(SaveSession target,SaveSession source)

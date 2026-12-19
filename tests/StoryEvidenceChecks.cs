@@ -91,6 +91,8 @@ namespace ThreeRealms
                     if (i==0)
                     {
                         Branches(rows,1,"BD_BRIDGEFORT_SAVED","BD_BRIDGEFORT_SURRENDERED");
+                        Branches(rows,1,"BD_THRIX_RIDDLE_WON","BD_THRIX_RIDDLE_LOST");
+                        Branches(rows,1,"BD_THRIX_SACRIFICE_SELF","BD_THRIX_SACRIFICE_COMPANION");
                         Branches(rows,2,"BD_CORWIN_ROMANCEACTIVE","BD_DORN_ROMANCEACTIVE","BD_GLINT_ROMANCEACTIVE",
                             "BD_NEERA_ROMANCEACTIVE","BD_RASAAD_ROMANCEACTIVE","BD_SAFANA_ROMANCEACTIVE","BD_VOGHILN_ROMANCEACTIVE");
                     }

@@ -403,6 +403,105 @@ internal static class WorldBuildChecks
             File.ReadAllBytes(backup).SequenceEqual(original),"Built comparison changed a file or retained a stale source");
     }
 
+    static void InspectModal(Control host,string button,Action<Form> inspect)
+    {
+        Exception failure=null;
+        using(var timer=new System.Windows.Forms.Timer {Interval=65})
+        {
+            timer.Tick+=delegate {
+                timer.Stop();
+                var modal=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f!=host && f.Visible && f.Modal);
+                try { Need(modal!=null,"No modal for "+button); inspect(modal); }
+                catch(Exception error) { failure=error; }
+                finally { if(modal!=null && modal.Visible) modal.Close(); }
+            };
+            timer.Start();
+            Get<Button>(host,button).PerformClick();
+            Need(!timer.Enabled,"Inactive "+button);
+        }
+        if(failure!=null) throw failure;
+    }
+    static void VerifyFlags(string root)
+    {
+        string settings=Path.Combine(root,"bg2.xml");
+        if(!File.Exists(settings)) return;
+        File.Copy(settings,Path.Combine(root,"使用設定.xml"),true);
+        string slot=Path.Combine(root,"second","000000008-Test","BALDUR.GAM");
+        string sav=Path.ChangeExtension(slot,"SAV");
+        byte[] baseline=File.ReadAllBytes(slot), areas=File.ReadAllBytes(sav);
+        string[] keys={"BG1DRIZZTITEM","BD_HAVE_SOD","BD_SOD_IMPORT_11"};
+        var type=Assembly.LoadFrom(Path.Combine(root,"Editor.exe")).GetType("ThreeRealms.EditorForm",true);
+        for(int pass=0; pass<2; pass++)
+        using(var editor=(Form)Activator.CreateInstance(type,true))
+        {
+            editor.ShowInTaskbar=false;
+            editor.StartPosition=FormStartPosition.Manual;
+            editor.Location=new Point(-6000,-6000);
+            editor.Show();
+            Get<TabControl>(editor,"Pages").SelectedIndex=5;
+            WaitFor(()=>Get<Button>(editor,"ScanGlobals").Enabled,"No BG2 catalog");
+            Func<bool> isolated=()=>{
+                var session=type.GetField("session",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(editor);
+                return session!=null && String.Equals(slot,(string)session.GetType().GetProperty("Target",
+                    BindingFlags.Instance|BindingFlags.NonPublic).GetValue(session,null),StringComparison.OrdinalIgnoreCase);
+            };
+            Need(isolated(),"Refusing to write outside isolated BG2 slot");
+            Get<TabControl>(editor,"WorldPages").SelectedIndex=1;
+            var save=Get<Button>(editor,"Save");
+            Need(!save.Enabled,"Unexpected existing draft");
+            InspectModal(editor,"ViewImportItems",window=>{
+                var grid=Get<DataGridView>(window,"ImportItemsList");
+                Need(grid.RowCount==15,"Missing item comparisons");
+                var shared=grid.Rows.Cast<DataGridViewRow>().Where(row=>(string)row.Cells[3].Value==keys[0]).ToArray();
+                Need(shared.Length==3 && shared.All(row=>(string)row.Cells[5].Value==(pass==0 ? "未記錄" : "1")),
+                    "Shared Drizzt flag disagreed between item rows");
+                grid.CurrentCell=grid[0,14];
+                Need(window.Controls.Find("AdjustImportFlags",true).Length==1,"No BG2 item flag editor in built application");
+                InspectModal(window,"AdjustImportFlags",plan=>{
+                    var rows=Get<DataGridView>(plan,"RelatedList");
+                    Need(rows.RowCount==14 && (string)rows.CurrentRow.Cells[1].Value==keys[2],"Wrong initial flag or group");
+                    foreach(string key in keys)
+                    {
+                        var row=rows.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[1].Value==key);
+                        Need((string)row.Cells[2].Value==(pass==0 ? "未記錄" : "1"),"Wrong saved value for "+key);
+                        if(pass!=0) continue;
+                        rows.CurrentCell=row.Cells[0];
+                        var choice=Get<ComboBox>(plan,"RelatedChoice");
+                        choice.SelectedItem=choice.Items.Cast<object>().Single(c=>c.ToString().StartsWith("1 "));
+                    }
+                    if(pass!=0) return;
+                    Get<Button>(plan,"PreviewRelated").PerformClick();
+                    Need(rows.RowCount==3 && !save.Enabled && isolated(),"Incorrect BG2 preview");
+                    Get<Button>(plan,"ApplyRelated").PerformClick();
+                    Need(plan.DialogResult==DialogResult.OK,"Cannot apply BG2 flags");
+                });
+            });
+            if(pass==0)
+            {
+                Need(save.Enabled && isolated() && Get<Button>(editor,"InheritanceRevertBatch").Enabled &&
+                    File.ReadAllBytes(slot).SequenceEqual(baseline),"Premature flag write or no undo");
+                save.PerformClick();
+                Need(!save.Enabled && isolated(),"BG2 save did not reload");
+                var copy=Directory.GetFiles(Path.Combine(root,"備份","BG2EE"),"BALDUR.GAM",SearchOption.AllDirectories).Single();
+                Need(File.ReadAllBytes(copy).SequenceEqual(baseline) && File.ReadAllBytes(Path.ChangeExtension(copy,"SAV")).SequenceEqual(areas),
+                    "BG2 backup is incomplete");
+            }
+            byte[] actual=File.ReadAllBytes(slot);
+            int start=BitConverter.ToInt32(actual,0x38), count=BitConverter.ToInt32(actual,0x3c);
+            int oldStart=BitConverter.ToInt32(baseline,0x38), oldCount=BitConverter.ToInt32(baseline,0x3c);
+            Need(count==oldCount+keys.Length && actual.Skip(start).Take(oldCount*84).SequenceEqual(baseline.Skip(oldStart).Take(oldCount*84)) &&
+                File.ReadAllBytes(sav).SequenceEqual(areas),"Unselected BG2 globals or areas changed");
+            foreach(string key in keys)
+            {
+                int offset=Enumerable.Range(oldCount,keys.Length).Select(i=>start+i*84).Single(at=>
+                    System.Text.Encoding.ASCII.GetString(actual,at,32).TrimEnd('\0')==key);
+                Need(BitConverter.ToInt32(actual,offset+0x28)==1,"Incorrect stored flag "+key);
+            }
+            editor.Close();
+            Application.DoEvents();
+        }
+        Console.WriteLine("PASS built BG2 item flag preview, three writes, complete backup, unchanged SAV and restart");
+    }
     [STAThread]
     public static int Main(string[] args)
     {
@@ -419,7 +518,7 @@ internal static class WorldBuildChecks
             {
                 run.Tick += delegate {
                     run.Stop();
-                    try { Verify(sandbox); result = 0; }
+                    try { Verify(sandbox); VerifyFlags(sandbox); result = 0; }
                     catch (Exception error) { Console.Error.WriteLine(error); }
                     finally { Application.ExitThread(); }
                 };
@@ -437,6 +536,16 @@ internal static class WorldBuildChecks
             new XElement("settings",new XAttribute("game","BGEE"),new XElement("profile",new XAttribute("id","BGEE"),
                 new XAttribute("folder",Path.Combine(root,"save")),new XAttribute("slot",file),new XAttribute("language","zh_CN"),
                 new XAttribute("install",args[2]))).Save(Path.Combine(root,"使用設定.xml"));
+            if(args.Length==5)
+            {
+                var folder=Directory.CreateDirectory(Path.Combine(root,"second","000000008-Test")).FullName;
+                var gam=Path.Combine(folder,"BALDUR.GAM");
+                File.Copy(args[3],gam);
+                File.Copy(Path.ChangeExtension(args[3],"SAV"),Path.ChangeExtension(gam,"SAV"));
+                new XElement("settings",new XAttribute("game","BG2EE"),new XElement("profile",new XAttribute("id","BG2EE"),
+                    new XAttribute("folder",Path.Combine(root,"second")),new XAttribute("slot",gam),new XAttribute("language","zh_CN"),
+                    new XAttribute("install",args[4]))).Save(Path.Combine(root,"bg2.xml"));
+            }
             File.Copy(args[0],Path.Combine(root,"Editor.exe"));
             string harness = Path.Combine(root,"WorldBuildChecks.exe");
             File.Copy(Assembly.GetExecutingAssembly().Location,harness);

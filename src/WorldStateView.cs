@@ -428,7 +428,11 @@ namespace ThreeRealms
                             continue;
                         }
                         StoryRule rule;
-                        if (!byKey.TryGetValue(row.Name,out rule)) continue;
+                        if (!byKey.TryGetValue(row.Name,out rule))
+                        {
+                            if (profile.Id=="BG2EE") row.DescribeSecondGameCounter();
+                            continue;
+                        }
                         row.Caption = rule.Title;
                         row.Detail = rule.Description + "\r\n依據　" + rule.Sources;
                         row.Category = rule.Category;
@@ -448,7 +452,7 @@ namespace ThreeRealms
             revertBatch.AccessibleName=revertBatch.Text=lastBatch==null ? "復原帶入" : lastBatch.UndoText;
             stories.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
             npcs.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
-            legacy.BatchStatus(lastBatch!=null && lastBatch.Inherited);
+            legacy.BatchStatus(lastBatch!=null && lastBatch.Inherited,lastBatch!=null && lastBatch.ItemFlags);
             grid.Columns[4].Visible = comparison != null;
             scan.Enabled = target != null && catalog != null && !scanning;
             stories.SourceStatus(scan.Enabled,scanning,index);
@@ -706,8 +710,7 @@ namespace ThreeRealms
             var source=comparisonSession;
             var currentIndex=index;
             if (before==null || currentIndex==null || String.IsNullOrWhiteSpace(selected)) return null;
-            var byName=new Dictionary<string,WorldEntry>(StringComparer.OrdinalIgnoreCase);
-            foreach(var row in rows) byName[row.Name]=row;
+            var byName=ReferenceResult.Index(rows);
             Func<string,WorldEntry> lookup=key=>{
                 WorldEntry entry;
                 if (byName.TryGetValue(key,out entry)) return entry;

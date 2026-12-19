@@ -15,6 +15,8 @@ namespace ThreeRealms
             internal readonly StoryRule Rule;
             internal readonly ComparisonChange[] Options;
             internal readonly string Title, Before, Reason;
+            readonly int? initialValue;
+            internal int? Projected { get { return Selected==null ? initialValue : Selected.After; } }
             internal ComparisonChange Selected;
             internal Item(WorldEntry entry,StoryRule rule,GlobalVariables variables)
             {
@@ -23,6 +25,7 @@ namespace ThreeRealms
                 Title=rule==null ? entry.Caption : rule.Title +
                     (entry.Name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase) ? " · 死亡計數" : "");
                 Before=entry.ValueText;
+                initialValue=entry.Local!=null && entry.Local.ReadOnlyReason==null ? entry.Value : null;
                 Options=rule==null ? new ComparisonChange[0] :
                     rule.Choices.Select(c=>new ComparisonChange(entry,rule,variables,c.Value)).ToArray();
                 Reason=Options.Length==0 ? "這筆尚無中文選項，可前往原始變數查閱。" : Options[0].Blocked;
@@ -30,6 +33,8 @@ namespace ThreeRealms
         }
 
         readonly GlobalVariables variables;
+        readonly Func<string,string> itemEvidence;
+        bool ItemFlags { get { return itemEvidence!=null; } }
         readonly List<Item> items=new List<Item>();
         readonly DataGridView table=BagLayout.Grid("相關紀錄",
             new[] { "條件","變數代碼","原值","目前草稿","對照","預計調整" },new[] { 24,25,10,12,10,25 });
@@ -49,31 +54,35 @@ namespace ThreeRealms
         internal Func<ComparisonBatch,string> Commit;
 
         internal RelatedDialog(Font font,StoryRule rule,Func<string,StoryRule> lookup,GlobalVariables variables,
-            GlobalVariables comparison,string slot)
+            GlobalVariables comparison,string slot,Func<string,string> itemEvidence=null)
         {
             this.variables=variables;
+            this.itemEvidence=itemEvidence;
             Name="RelatedDialog";
-            Text="相關紀錄　｜　"+rule.Title;
+            string caption=ItemFlags ? "調整二代物品標記" : rule.Title;
+            Text=ItemFlags ? caption : "相關紀錄　｜　"+caption;
             StartPosition=FormStartPosition.CenterParent;
             Font=font;
             MinimizeBox=false;
             BackColor=Color.White;
             ForeColor=ReferenceUi.Ink;
-            ClientSize=new Size(948,530);
+            ClientSize=new Size(948,ItemFlags ? 650 : 530);
             MinimumSize=new Size(760,466);
             var body=ReferenceUi.Table();
             body.Padding=new Padding(12);
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(int height in new[]{34,34,0,39,75,48,37})
+            foreach(int height in new[]{34,34,0,39,ItemFlags ? 111 : 75,48,37})
                 body.RowStyles.Add(height==0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,height));
-            var title=ReferenceUi.Caption("  "+rule.Title+"　　　目前槽　"+slot);
+            var title=ReferenceUi.Caption("  "+caption+"　　　目前槽　"+slot);
             title.AutoEllipsis=true;
             title.BackColor=ReferenceUi.Plum;
             title.ForeColor=Color.White;
             body.Controls.Add(title,0,0);
             body.Controls.Add(heading,0,1);
 
-            foreach(string key in new[]{rule.Key}.Concat(StoryCatalog.RelatedKeys(rule)).Distinct(StringComparer.OrdinalIgnoreCase))
+            var related=ItemFlags ? new[]{"BD_HAVE_SOD"}.Concat(ImportItem.Rules.Select(i=>i.Variable)) :
+                StoryCatalog.RelatedKeys(rule);
+            foreach(string key in new[]{rule.Key}.Concat(related).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var entry=new WorldEntry(key,variables.Find(key),comparison==null ? null : comparison.Find(key),true,null);
                 items.Add(new Item(entry,key==rule.Key ? rule : lookup(key),variables));
@@ -135,11 +144,14 @@ namespace ThreeRealms
             table.SuspendLayout();
             try
             {
-                editor.Visible=open.Visible=preview.Visible=!review;
+                editor.Visible=preview.Visible=!review;
+                open.Visible=!review && !ItemFlags;
                 back.Visible=apply.Visible=review;
                 ((TableLayoutPanel)editor.Parent).RowStyles[3].Height=review ? 0 : 39;
                 heading.Text=review ? "請核對本次調整。只改目前槽的全域變數，不會移轉角色、物品或日誌。" :
                     "選取一列，在下方選擇新值。可連續調整多筆，再一起預覽。";
+                if (ItemFlags) heading.Text=review ? "只調整所列的二代標記，不會搬移或發放物品。持有相關裝備時，開場腳本可能重新設值。" :
+                    "三件崔斯特裝備共用一筆。龍矛前置請另選，不會自動設值。下方可逐列調整，再一起預覽。";
                 table.Rows.Clear();
                 int preferred=0;
                 foreach(var item in items)
@@ -201,7 +213,7 @@ namespace ThreeRealms
             var proposed=changes.ToDictionary(c=>c.Name,c=>c.After.Value,StringComparer.OrdinalIgnoreCase);
             var warnings=changes.Select(c=>StoryCatalog.Overlap(c.Name,c.After,variables,proposed))
                 .Where(s=>s!=null).Distinct().ToArray();
-            open.Enabled=!reviewing && changes.Length==0 && item!=null && item!=items[0];
+            open.Enabled=!ItemFlags && !reviewing && changes.Length==0 && item!=null && item!=items[0];
             preview.Enabled=!reviewing && changes.Length!=0;
             apply.Enabled=reviewing && changes.Length!=0;
             close.Text=changes.Length==0 ? "關閉" : "取消";
@@ -211,13 +223,27 @@ namespace ThreeRealms
                 " 筆　取代 "+changes.Count(c=>c.Pending)+" 筆草稿　"+
                 (reviewing ? "套用後可復原最近一批。" : "選「維持原狀」可取消該列調整。")+
                 (warnings.Length==0 ? "" : "\r\n請核對　"+String.Join("。",warnings));
+            if (ItemFlags)
+            {
+                var required=items.Single(i=>i.Entry.Name=="BD_HAVE_SOD");
+                string next=required.Selected==null ? required.Before : WorldEntry.Format(required.Projected);
+                bool needsSod=items.Any(i=>i.Entry.Name.StartsWith("BD_SOD_IMPORT_",StringComparison.Ordinal) &&
+                    i.Projected==1);
+                bool missing=needsSod && required.Projected!=1;
+                status.ForeColor=missing ? Color.Firebrick : ReferenceUi.Ink;
+                if (changes.Length==0) status.Text="尚未選擇變更。未選的標記會維持原狀。";
+                status.Text+="\r\n龍矛前置 BD_HAVE_SOD　"+next+
+                    (missing ? "　有物品標記為 1，前置未符合或無法確認。" : "　部分地區腳本會檢查前置和個別標記是否都為 1。");
+            }
             if(item==null) { detail.Clear(); return; }
             var entry=item.Entry;
+            string held=ItemFlags ? itemEvidence(entry.Name) : null;
             string before=item.Rule!=null && entry.Local!=null && entry.Local.ReadOnlyReason==null && entry.Value.HasValue ?
                 item.Rule.Describe(entry.Value) : item.Before;
             detail.Text=item.Title+"　"+before+
                 (item.Selected==null ? "" : " → "+item.Rule.Describe(item.Selected.After))+
                 (item.Selected!=null && item.Selected.Pending ? "　將取代先前草稿" : "")+"\r\n"+
+                (String.IsNullOrEmpty(held) ? "" : held+"\r\n")+
                 (item.Reason==null ? "" : item.Reason+"　")+
                 (table.Columns[4].Visible && !entry.Comparable ? "無法可靠比較。 " : "")+
                 (item.Rule==null ? entry.Detail : item.Rule.Description+"\r\n依據　"+item.Rule.Sources);

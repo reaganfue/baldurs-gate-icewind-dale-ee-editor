@@ -136,10 +136,11 @@ namespace ThreeRealms
             return StoryCatalog.Story(game).Where(rule => Names.Contains(rule.Key)).ToDictionary(rule => rule.Key);
         }
 
-        internal void BatchStatus(bool canUndo)
+        internal void BatchStatus(bool canUndo, bool itemFlags = false)
         {
-            undo.Enabled = canUndo;
-            if (canUndo || importResult == null) return;
+            undo.Text = undo.AccessibleName = itemFlags ? "復原標記" : "復原繼承";
+            undo.Enabled = canUndo || itemFlags;
+            if (undo.Enabled || importResult == null) return;
             importResult = null;
             UpdateSourceNote();
         }
@@ -415,10 +416,21 @@ namespace ThreeRealms
             var before = target;
             string firstSlot, firstUnavailable;
             var first = FirstGameForInspection(out firstSlot, out firstUnavailable);
+            var session = TargetSession;
             using (var dialog = new ImportItemsDialog(first, firstSlot, firstUnavailable,
                 Two ? target : null, Two ? targetField.Text : ImportItemsDialog.SecondUnavailable, Font))
-                if (dialog.ShowDialog(this) == DialogResult.OK && target == before && Two && InspectVariable != null &&
-                    dialog.SelectedVariable != null) InspectVariable(dialog.SelectedVariable);
+            {
+                dialog.CommitFlags = batch => Two && before == target && session == TargetSession ?
+                    batch.ApplyItemFlags(session) : "目前槽已切換。請重新核對二代物品標記。";
+                if (dialog.ShowDialog(this) != DialogResult.OK || target != before || !Two || session != TargetSession) return;
+                if (dialog.Applied != null)
+                {
+                    if (Imported != null) Imported(dialog.Applied);
+                    drizztChoice.SelectedIndex = 0;
+                    NotifyChanged("已調整二代物品標記。物品和一代來源維持原狀。", true);
+                }
+                else if (InspectVariable != null && dialog.SelectedVariable != null) InspectVariable(dialog.SelectedVariable);
+            }
         }
 
         private void ResetSource()

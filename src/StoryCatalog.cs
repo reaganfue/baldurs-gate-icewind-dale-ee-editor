@@ -62,6 +62,8 @@ namespace ThreeRealms
             new Branches(1,"阿諾門｜騎士團受封結果","受封與落選標記都會是 1","ANOMENISKNIGHT ANOMENISNOTKNIGHT"),
             new Branches(1,"瑪茲與戈爾夫｜決鬥勝方","瑪茲與戈爾夫都標記為決鬥勝方","MAZZYWONFIGHT GORFWONFIGHT"),
             new Branches(1,"橋頭堡｜守住與投降","守住與投降標記都會是 1","BD_BRIDGEFORT_SAVED BD_BRIDGEFORT_SURRENDERED"),
+            new Branches(1,"斯瑞克斯｜謎題結果","答對及錯答或拒答的標記都會是 1","BD_THRIX_RIDDLE_WON BD_THRIX_RIDDLE_LOST"),
+            new Branches(1,"斯瑞克斯｜靈魂賭注","主角和同伴的靈魂都標記為賭注","BD_THRIX_SACRIFICE_SELF BD_THRIX_SACRIFICE_COMPANION"),
             new Branches(2,"二代｜已確認的感情關係","有多段確認關係的標記","AERIEROMANCEACTIVE JAHEIRAROMANCEACTIVE VICONIAROMANCEACTIVE ANOMENROMANCEACTIVE NEERAROMANCEACTIVE DORNROMANCEACTIVE RASAADROMANCEACTIVE HEXXATROMANCEACTIVE"),
             new Branches(2,"龍矛圍城｜繼續的感情關係","有多段繼續關係的標記","BD_CORWIN_ROMANCEACTIVE BD_DORN_ROMANCEACTIVE BD_GLINT_ROMANCEACTIVE BD_NEERA_ROMANCEACTIVE BD_RASAAD_ROMANCEACTIVE BD_SAFANA_ROMANCEACTIVE BD_VOGHILN_ROMANCEACTIVE")
         };

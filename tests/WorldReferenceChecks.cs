@@ -12,10 +12,13 @@ namespace ThreeRealms
             if (!condition) throw new Exception(message);
         }
 
-        private static byte[] Script(string name, int opcode = 16399, long value = 0, long flags = 0)
+        private static byte[] Script(string name, int opcode = 16399, long value = 0, long flags = 0,
+            string second = "", bool inCondition = true)
         {
-            return Encoding.ASCII.GetBytes("SC\nCR\nCO\nTR\n" + opcode + " " + value + " " + flags + " 0 0 \"" + name +
-                "\" \"\" OB\n0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\nTR\nCO\nRS\nRS\nCR\nSC\n");
+            string trigger = "TR\n" + opcode + " " + value + " " + flags + " 0 0 \"" + name +
+                "\" \"" + second + "\" OB\n0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\nTR\n";
+            return Encoding.ASCII.GetBytes("SC\nCR\nCO\n" + (inCondition ? trigger : "") + "CO\nRS\n" +
+                (inCondition ? "" : trigger) + "RS\nCR\nSC\n");
         }
 
         private static byte[] ActionScript(string name, int action=30,string numbers="1 0 0 0 0")
@@ -117,7 +120,16 @@ namespace ThreeRealms
                 CheckDetail(installed, "AerieRomanceActive", "AERIE.BCS", "判斷", 2, "= 2");
                 CheckDetail(installed, "AerieRomanceActive", "AERIE.DLG", "寫入", 1, "設為 1");
                 CheckDetail(installed, "ViconiaRomanceActive", "BAERIE.DLG", "判斷", 1, "≠ 1");
-                CheckDetail(installed, "MindTestGood", "ELEARB11.DLG", "判斷", null, "> MindTestBad");
+                CheckPair(installed, "MindTestBad", "ELEARB11.DLG", "MindTestGood = MindTestBad",
+                    "MindTestGood", "MindTestBad", 5, 5, true);
+                CheckPair(installed, "MindTestBad", "ELEARB11.DLG", "MindTestGood > MindTestBad",
+                    "MindTestGood", "MindTestBad", 5, 2, true);
+                CheckPair(installed, "MindTestBad", "ELEARB11.DLG", "MindTestGood < MindTestBad",
+                    "MindTestGood", "MindTestBad", 5, 2, false);
+                CheckPair(installed, "OHB_HERO", "OHBVIC01.BCS", "ohb_villain > ohb_hero",
+                    "ohb_villain", "ohb_hero", 5, 2, true);
+                CheckPair(installed, "OHB_VILLAIN", "OHBVIC01.BCS", "ohb_villain ≤ ohb_hero",
+                    "ohb_villain", "ohb_hero", 5, 2, false);
                 return;
             }
             if (args.Length == 2 && args[0] == "--installed-bg1")
@@ -164,6 +176,35 @@ namespace ThreeRealms
                 "Global(\"eq\",\"global\",+0)"));
             File.WriteAllBytes(Path.Combine(loose, "Transition.DLG"), Dialogue("Global(\"Transition\",\"GLOBAL\",0)", table: 1));
             File.WriteAllBytes(Path.Combine(loose, "Actions.DLG"), Dialogue("Global(\"ActionText\",\"GLOBAL\",0)", table: 2));
+            File.WriteAllBytes(Path.Combine(loose, "PairGT.BCS"), Script("PairLeft", 0x4099, second: "PairRight"));
+            File.WriteAllBytes(Path.Combine(loose, "PairLT.BCS"), Script("PairLeft", 0x409a, flags: 1, second: "PairRight"));
+            File.WriteAllBytes(Path.Combine(loose, "PairEQ.BCS"), Script("Solo", 0x4098, flags: 1, second: "SOLO"));
+            File.WriteAllBytes(Path.Combine(loose, "PairBadFlags.BCS"),
+                Script("PairBadFlags", 0x4098, flags: 4294967296L, second: "PairRight"));
+            File.WriteAllBytes(Path.Combine(loose, "PairOutside.BCS"),
+                Script("PairOutside", 0x4099, second: "PairRight", inCondition: false));
+            File.WriteAllBytes(Path.Combine(loose, "PairConditions.DLG"), Dialogue(
+                "GlobalsGT(\"DlgLeft\",\"DlgRight\")\n" +
+                "GlobalsGT(\"dlgleft\",\"dlgright\")\n" +
+                "GlobalsLT(\"DlgRight\",\"DlgLeft\")\n" +
+                "!/* negated */GlobalsEqual(\"DlgLeft\",\"DlgRight\")", table: 1));
+            File.WriteAllBytes(Path.Combine(loose, "PairComments.DLG"),
+                Dialogue("GlobalsEqual /* before arguments */(\"CommentLeft\", // right follows\n \"CommentRight\")"));
+            File.WriteAllBytes(Path.Combine(loose, "PairNames.DLG"), Dialogue(
+                "GlobalsGT(\"A > A\",\"A\")\nGlobalsGT(\"A\",\"A > A\")\nGlobalsGT(\"a\",\"a > a\")"));
+            File.WriteAllBytes(Path.Combine(loose, "PairInvalid.DLG"), Dialogue(
+                "GlobalsLT(\"ExtraOperand\",\"PairRight\",4)\n" +
+                "GlobalsLT(\"DynamicOperand\",ResolvedName)\n" +
+                "GlobalsLT(\"HiddenOperand\", /* first */ ResolvedName /* second */ \"PairRight\")\n" +
+                "GlobalsLT(\"EmptyOperand\",\"\")\n" +
+                "GlobalsLT(\"TooLongOperand\",\"123456789012345678901234567890123\")\n" +
+                "GlobalsLT(\"LeadingSpace\",\" PairRight\")\n" +
+                "OtherCall(GlobalsLT(\"NestedOperand\",\"PairRight\"))\n" +
+                "AddGlobals(\"AddedValue\",\"PairRight\")\n" +
+                "GlobalTimerExpired(\"TimedValue\",\"GLOBAL\")\n" +
+                "GlobalsLT(\"CommentedOperand\", // \"PairRight\")"));
+            File.WriteAllBytes(Path.Combine(loose, "PairActions.DLG"),
+                Dialogue("GlobalsGT(\"PairAction\",\"PairRight\")", table: 2));
             WorldReferences index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Sources("caseKEY").SequenceEqual(new[] { "Example.BCS", "Speech.DLG" }),
                 "Expected case-insensitive lookup to find both the override script and archived dialogue.");
@@ -227,6 +268,7 @@ namespace ThreeRealms
             foreach (string name in new[] { "TimerKey", "Counter", "GlobalLeft", "SPRITE_IS_DEADNPC_TEST" })
                 CheckEvaluation(index, name, "Speech.DLG", false, 0, null);
             CheckEvaluation(index, "ActionOnly", "Action.BCS", false, 1, null);
+            CheckPairs(index);
 
             Expect(index.KeysForSource("cOnDiTiOnS.dLg").SequenceEqual(new[] {
                 "BadOperand", "Eq", "Greater", "Less", "MissingOperand", "NotEq", "NotGreater", "Symbolic"
@@ -281,6 +323,65 @@ namespace ThreeRealms
             int? current, bool? expected)
         {
             CheckEvaluation(index.Details(name).Single(item => item.Source == source), known, current, expected);
+        }
+
+        private static void CheckPairs(WorldReferences index)
+        {
+            foreach (string key in new[] { "A", "A > A" })
+            {
+                var comparisons=index.Details(key).Where(r=>r.Source=="PairNames.DLG").ToArray();
+                Expect(comparisons.Length==2 && comparisons.Select(r=>r.Expression).Distinct().Count()==2 &&
+                    comparisons.Single(r=>r.LeftKey=="A > A").EvaluatePair(1,0)==true &&
+                    comparisons.Single(r=>r.LeftKey=="A").EvaluatePair(0,1)==false,
+                    "Different operand pairs collapsed into the same displayed comparison");
+            }
+            foreach (string key in new[] { "PairLeft", "pAiRrIgHt" })
+            {
+                var greater = CheckPair(index, key, "PairGT.BCS", "PairLeft > PairRight",
+                    "PairLeft", "PairRight", Int32.MaxValue, Int32.MinValue, true);
+                Expect(greater.EvaluatePair(Int32.MinValue, Int32.MaxValue) == false &&
+                    greater.EvaluatePair(null, 0) == null && greater.EvaluatePair(0, null) == null,
+                    "BCS greater comparison should respect extrema and require both values.");
+            }
+
+            var notLess = CheckPair(index, "PairRight", "PairLT.BCS", "PairLeft ≥ PairRight",
+                "PairLeft", "PairRight", 0, 0, true);
+            Expect(notLess.EvaluatePair(-1, 0) == false, "BCS negation did not respect operand order.");
+            CheckPair(index, "solo", "PairEQ.BCS", "Solo ≠ SOLO", "Solo", "SOLO", 0, 0, false);
+            Expect(index.Details("solo").Count(detail => detail.Source == "PairEQ.BCS") == 1,
+                "A comparison against the same key should be indexed once.");
+            var compareLeft = index.Details("dlgleft").Where(detail => detail.Source == "PairConditions.DLG").ToArray();
+            var compareRight = index.Details("DLGRIGHT").Where(detail => detail.Source == "PairConditions.DLG").ToArray();
+            Expect(compareLeft.Length == 3 && compareLeft.Select(detail => detail.Expression).SequenceEqual(
+                compareRight.Select(detail => detail.Expression)), "Pair lookup or case-insensitive deduplication failed.");
+            CheckPair(index, "DLGRIGHT", "PairConditions.DLG", "DlgLeft > DlgRight", "DlgLeft", "DlgRight", 2, 1, true);
+            var dlgLess = CheckPair(index, "DLGRIGHT", "PairConditions.DLG", "DlgRight < DlgLeft",
+                "DlgRight", "DlgLeft", 1, 2, true);
+            var dlgNotEqual = CheckPair(index, "DLGRIGHT", "PairConditions.DLG", "DlgLeft ≠ DlgRight",
+                "DlgLeft", "DlgRight", 0, 0, false);
+            Expect(dlgLess.EvaluatePair(2, 1) == false && dlgNotEqual.EvaluatePair(1, 2) == true,
+                "Dialogue comparison lost operand order or negation.");
+            CheckPair(index, "CommentRight", "PairComments.DLG", "CommentLeft = CommentRight",
+                "CommentLeft", "CommentRight", 1, 1, true);
+
+            foreach (string name in new[] { "PairBadFlags", "PairOutside", "ExtraOperand", "DynamicOperand",
+                "HiddenOperand", "CommentedOperand", "EmptyOperand", "TooLongOperand", "LeadingSpace", "NestedOperand",
+                "PairAction", "AddedValue", "TimedValue" })
+                Expect(index.Details(name).All(detail => !detail.IsPair && detail.EvaluatePair(1, 1) == null),
+                    "Invalid pair comparison for " + name);
+            CheckDetail(index, "AddedValue", "PairInvalid.DLG", "增減", null, "加上 PairRight");
+            CheckDetail(index, "TimedValue", "PairInvalid.DLG", "計時", null, "已到期");
+        }
+
+        private static WorldReference CheckPair(WorldReferences index, string name, string source, string expression,
+            string leftKey, string rightKey, int left, int right, bool expected)
+        {
+            var detail = CheckDetail(index, name, source, "判斷", null, expression);
+            Expect(detail.IsPair && detail.LeftKey == leftKey && detail.RightKey == rightKey,
+                "Operand order or spelling changed for " + detail.Expression);
+            Expect(detail.EvaluatePair(left, right) == expected, "Unexpected pair result for " + detail.Expression);
+            CheckEvaluation(detail, false, left, null);
+            return detail;
         }
 
         private static void CheckEvaluation(WorldReference detail, bool known, int? current, bool? expected)

@@ -22,12 +22,15 @@ namespace ThreeRealms
         private readonly bool negated;
 
         internal WorldReference(string source, string kind, string expression, int? value,
-            GlobalComparison comparison = GlobalComparison.None, bool negated = false)
+            GlobalComparison comparison = GlobalComparison.None, bool negated = false, string leftKey = null,
+            string rightKey = null)
         {
             Source = source;
             Kind = kind;
             Expression = expression;
             Value = value;
+            LeftKey = leftKey;
+            RightKey = rightKey;
             this.comparison = comparison;
             this.negated = negated;
         }
@@ -36,17 +39,31 @@ namespace ThreeRealms
         internal string Kind { get; private set; }
         internal string Expression { get; private set; }
         internal int? Value { get; private set; }
+        internal string LeftKey { get; private set; }
+        internal string RightKey { get; private set; }
+        internal bool IsPair { get { return LeftKey != null && RightKey != null; } }
         internal bool CanEvaluate { get { return comparison != GlobalComparison.None && Value.HasValue; } }
 
         internal bool? Evaluate(int? value)
         {
             if (!CanEvaluate || !value.HasValue) return null;
+            return Compare(value.Value, Value.Value);
+        }
+
+        internal bool? EvaluatePair(int? left, int? right)
+        {
+            if (!IsPair || !left.HasValue || !right.HasValue) return null;
+            return Compare(left.Value, right.Value);
+        }
+
+        private bool? Compare(int left, int right)
+        {
             bool matches;
             switch (comparison)
             {
-                case GlobalComparison.Equal: matches = value.Value == Value.Value; break;
-                case GlobalComparison.GreaterThan: matches = value.Value > Value.Value; break;
-                case GlobalComparison.LessThan: matches = value.Value < Value.Value; break;
+                case GlobalComparison.Equal: matches = left == right; break;
+                case GlobalComparison.GreaterThan: matches = left > right; break;
+                case GlobalComparison.LessThan: matches = left < right; break;
                 default: return null;
             }
             return negated ? !matches : matches;
@@ -61,10 +78,11 @@ namespace ThreeRealms
         private const string Global = "GLOBAL";
         private const string DeathPrefix = "SPRITE_IS_DEAD";
         private const string Pair = "\"(?<first>[^\"\r\n]*)\"[ \t]*\"(?<second>[^\"\r\n]*)\"";
+        private const string DialogueSpace = @"\s*(?:(?>//[^\r\n]*|/\*[\s\S]*?\*/)\s*)*";
         private static readonly Encoding ScriptEncoding = Encoding.GetEncoding(28591);
         private static readonly Regex TriggerRecord = new Regex(
-            @"^TR\r?\n(?=[0-9])(?:(?<opcode>[0-9]+)[ \t]+(?<value>-?[0-9]+)[ \t]+(?<flags>-?[0-9]+)(?:[ \t]+-?[0-9]+){2}[ \t]*" + Pair +
-            @"[ \t]*OB\r?\n[^\r\n]*OB\r?\nTR\b|(?<invalid>))",
+            @"^(?:(?<boundary>CR|CO|RS|RE)\r?$|TR\r?\n(?=[0-9])(?:(?<opcode>[0-9]+)[ \t]+(?<value>-?[0-9]+)[ \t]+(?<flags>-?[0-9]+)(?:[ \t]+-?[0-9]+){2}[ \t]*" + Pair +
+            @"[ \t]*OB\r?\n[^\r\n]*OB\r?\nTR\b|(?<invalid>)))",
             RegexOptions.Multiline | RegexOptions.CultureInvariant);
         private static readonly Regex ActionRecord = new Regex(
             @"^(?:[0-9]+)?AC\r?\n(?=[0-9])(?:(?<opcode>[0-9]+)OB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\nOB\r?\n[^\r\n]*OB\r?\n" +
@@ -77,6 +95,9 @@ namespace ThreeRealms
         private static readonly Regex DialoguePair = new Regex(
             @"\G\s*\(\s*""(?<first>[^""\r\n\\]*)""\s*,\s*""(?<second>[^""\r\n\\]*)""\s*[,)]",
             RegexOptions.CultureInvariant);
+        private static readonly Regex DialogueComparisonArguments = new Regex(
+            @"\G" + DialogueSpace + @"\(" + DialogueSpace + @"""(?<first>[^""\r\n\\]*)""" + DialogueSpace +
+            "," + DialogueSpace + @"""(?<second>[^""\r\n\\]*)""" + DialogueSpace + @"\)", RegexOptions.CultureInvariant);
         private static readonly Regex DialogueSecondPair = new Regex(
             @"\G\s*""(?<first>[^""\r\n\\]*)""\s*,\s*""(?<second>[^""\r\n\\]*)""\s*[,)]",
             RegexOptions.CultureInvariant);
@@ -373,8 +394,21 @@ namespace ThreeRealms
 
         private static void ScanRecords(string script, Regex pattern, Dictionary<int, string> calls, ResourceReferences found)
         {
+            bool inRule = false, awaitingCondition = false, inCondition = false;
             foreach (Match record in pattern.Matches(script))
             {
+                string boundary = record.Groups["boundary"].Value;
+                if (boundary.Length != 0)
+                {
+                    inCondition = boundary == "CO" && awaitingCondition;
+                    awaitingCondition = false;
+                    if (boundary == "CR")
+                    {
+                        inRule = !inRule;
+                        awaitingCondition = inRule;
+                    }
+                    continue;
+                }
                 if (record.Groups["invalid"].Success) throw new InvalidDataException();
                 int opcode;
                 string call;
@@ -386,8 +420,12 @@ namespace ThreeRealms
                 bool negated = (flags.GetValueOrDefault() & 1) != 0;
                 if (call == "Dead")
                     AddDeath(found, first, negated);
-                else if (IsImplicitGlobalPair(call))
-                    AddGlobalPair(found, call, first, second, negated);
+                else if (IsVariableComparison(call))
+                {
+                    if (inCondition && flags.HasValue) AddComparisonPair(found, call, first, second, negated);
+                }
+                else if (call == "AddGlobals")
+                    AddGlobals(found, call, first, second);
                 else if (call == "IncrementGlobalOnce")
                     AddIncrementOnce(found, call, PackedVariable(first), PackedVariable(second), value);
                 else
@@ -402,15 +440,27 @@ namespace ThreeRealms
         private static void ScanDialogue(string script, ResourceReferences found, bool triggerTable)
         {
             bool pendingNegation = false;
+            int depth = 0;
             foreach (Match token in DialogueToken.Matches(script))
             {
                 if (token.Groups["comment"].Success) continue;
                 string text = token.Value;
                 bool negated = pendingNegation;
                 pendingNegation = text == "!";
+                if (text == "(") depth++;
+                else if (text == ")" && depth > 0) depth--;
                 string call;
                 if (!DialogueCalls.TryGetValue(text, out call)) continue;
                 int start = token.Index + token.Length;
+                if (IsVariableComparison(call))
+                {
+                    if (triggerTable && depth == 0)
+                    {
+                        Match pair = DialogueComparisonArguments.Match(script, start);
+                        if (pair.Success) AddComparisonPair(found, call, pair.Groups["first"].Value, pair.Groups["second"].Value, negated);
+                    }
+                    continue;
+                }
                 if (call == "Dead")
                 {
                     Match dead = DialogueDead.Match(script, start);
@@ -422,9 +472,9 @@ namespace ThreeRealms
                 if (!args.Success) continue;
                 string first = args.Groups["first"].Value;
                 string second = args.Groups["second"].Value;
-                if (IsImplicitGlobalPair(call))
+                if (call == "AddGlobals")
                 {
-                    AddGlobalPair(found, call, first, second, negated);
+                    AddGlobals(found, call, first, second);
                     continue;
                 }
                 if (call == "IncrementGlobalOnceEx")
@@ -461,23 +511,30 @@ namespace ThreeRealms
             return script[end - 1] == ',' ? DialogueValue.Match(script, end).Groups["value"].Value : "";
         }
 
-        private static bool IsImplicitGlobalPair(string call)
+        private static bool IsVariableComparison(string call)
         {
-            return call == "GlobalsEqual" || call == "GlobalsGT" || call == "GlobalsLT" || call == "AddGlobals";
+            return call == "GlobalsEqual" || call == "GlobalsGT" || call == "GlobalsLT";
         }
 
-        private static void AddGlobalPair(ResourceReferences found, string call, string first, string second, bool negated)
+        private static void AddGlobals(ResourceReferences found, string call, string first, string second)
         {
             if (!IsVariableName(first) || !IsVariableName(second)) return;
-            if (call == "AddGlobals")
-            {
-                found.Add(first, call, "增減", first + " 加上 " + second + " 的當前值");
-                found.Add(second, call, "其他", "讀取 " + second + " 的當前值並加到 " + first);
-                return;
-            }
-            string comparison = "判斷 " + first + " " + Comparison(CompareOperator(call), negated) + " " + second;
-            found.Add(first, call, "判斷", comparison);
-            found.Add(second, call, "判斷", comparison);
+            found.Add(first, call, "增減", first + " 加上 " + second + " 的當前值");
+            found.Add(second, call, "其他", "讀取 " + second + " 的當前值並加到 " + first);
+        }
+
+        private static void AddComparisonPair(ResourceReferences found, string call, string first, string second, bool negated)
+        {
+            if (GlobalVariables.NameError(first) != null || GlobalVariables.NameError(second) != null) return;
+            GlobalComparison comparison = CompareOperator(call);
+            string expression = "判斷 " + Operand(first) + " " + Comparison(comparison, negated) + " " + Operand(second);
+            found.Add(first, call, "判斷", expression, comparison: comparison, negated: negated, leftKey: first, rightKey: second);
+            found.Add(second, call, "判斷", expression, comparison: comparison, negated: negated, leftKey: first, rightKey: second);
+        }
+
+        private static string Operand(string key)
+        {
+            return key.All(c=>Char.IsLetterOrDigit(c) || c=='_') ? key : "「" + key + "」";
         }
 
         private static void AddDeath(ResourceReferences found, string name, bool negated)
@@ -609,7 +666,8 @@ namespace ThreeRealms
             internal ResourceReferences(string source) { this.source = source; }
 
             internal void Add(string name, string call, string kind, string description, int? value = null, bool direct = true,
-                GlobalComparison comparison = GlobalComparison.None, bool negated = false)
+                GlobalComparison comparison = GlobalComparison.None, bool negated = false, string leftKey = null,
+                string rightKey = null)
             {
                 if (!IsVariableName(name)) return;
                 if (direct) DirectNames.Add(name);
@@ -620,10 +678,13 @@ namespace ThreeRealms
                     Entries.Add(name, entries);
                 }
                 string expression = description + "（" + call + "）";
+                // Printable variable names may themselves contain spaces and comparison signs.
+                string identity = leftKey == null ? expression :
+                    call + (negated ? "!\0" : "\0") + leftKey + "\0" + rightKey;
                 WorldReference previous;
-                if (!entries.TryGetValue(expression, out previous) ||
+                if (!entries.TryGetValue(identity, out previous) ||
                     (!previous.CanEvaluate && comparison != GlobalComparison.None && value.HasValue))
-                    entries[expression] = new WorldReference(source, kind, expression, value, comparison, negated);
+                    entries[identity] = new WorldReference(source, kind, expression, value, comparison, negated, leftKey, rightKey);
             }
         }
 
