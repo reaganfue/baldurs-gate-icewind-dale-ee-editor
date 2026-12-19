@@ -23,7 +23,7 @@ namespace ThreeRealms
 
         internal WorldReference(string source, string kind, string expression, int? value,
             GlobalComparison comparison = GlobalComparison.None, bool negated = false, string leftKey = null,
-            string rightKey = null)
+            string rightKey = null, bool increment = false)
         {
             Source = source;
             Kind = kind;
@@ -31,6 +31,7 @@ namespace ThreeRealms
             Value = value;
             LeftKey = leftKey;
             RightKey = rightKey;
+            IsIncrement = increment;
             this.comparison = comparison;
             this.negated = negated;
         }
@@ -42,6 +43,8 @@ namespace ThreeRealms
         internal string LeftKey { get; private set; }
         internal string RightKey { get; private set; }
         internal bool IsPair { get { return LeftKey != null && RightKey != null; } }
+        internal bool IsIncrement { get; private set; }
+        internal bool RequiresValue { get { return CanEvaluate && comparison == GlobalComparison.Equal && !negated; } }
         internal bool CanEvaluate { get { return comparison != GlobalComparison.None && Value.HasValue; } }
 
         internal bool? Evaluate(int? value)
@@ -102,6 +105,17 @@ namespace ThreeRealms
         private readonly string category;
         private readonly int number;
         internal readonly SectionCondition[] Conditions;
+        // The index omits unsupported triggers and de-duplicates identical checks.
+        // Only a complete one-to-one list of integer tests permits an AND summary.
+        internal bool SimpleConjunction { get; private set; }
+
+        internal string Unverified { get; private set; }
+        internal void CheckCoverage(int triggerCount, List<string> hints)
+        {
+            SimpleConjunction = triggerCount == Conditions.Length && Conditions.Length != 0 &&
+                Conditions.All(c => c.Instruction.CanEvaluate || c.Instruction.IsPair);
+            Unverified = hints.Count == 0 ? "" : "另須在遊戲中核對　" + String.Join("、",hints) + "。";
+        }
 
         internal ReferenceSection(string category, int number, SectionCondition[] conditions)
         {
@@ -126,11 +140,12 @@ namespace ThreeRealms
         internal readonly bool HasReply, HasStateTrigger, HasReplyTrigger, HasAction, Ends;
         internal readonly string Source, NextDialog;
         internal readonly SectionCondition[] StateConditions, ReplyConditions;
+        internal readonly bool PlainState, PlainReply, PlainIncrement;
         internal readonly SectionAction[] Actions;
 
         internal DialogueRoute(string source, int state, int transition, int actorText, int replyText, bool hasStateTrigger, uint flags,
             string nextDialog, int nextState, SectionCondition[] stateConditions, SectionCondition[] replyConditions,
-            SectionAction[] actions)
+            SectionAction[] actions, bool plainState=false, bool plainReply=false, bool plainIncrement=false)
         {
             Source = source;
             State = state;
@@ -146,6 +161,9 @@ namespace ThreeRealms
             NextState = Ends ? -1 : nextState;
             StateConditions = stateConditions;
             ReplyConditions = replyConditions;
+            PlainState = plainState;
+            PlainReply = plainReply;
+            PlainIncrement = plainIncrement;
             Actions = actions;
         }
     }
@@ -329,6 +347,12 @@ namespace ThreeRealms
         }
 
         internal ReferenceSection[] WritingSections(WorldReference instruction)
+        {
+            // The existing same-section editor requires at least one variable condition.
+            return ActionLocations(instruction).Where(s=>s.Conditions.Length>0).ToArray();
+        }
+
+        internal ReferenceSection[] ActionLocations(WorldReference instruction)
         {
             List<ReferenceSection> source;
             return instruction != null && sections.TryGetValue(instruction.Source, out source)
@@ -634,8 +658,9 @@ namespace ThreeRealms
                         if (bytesScanned > ResourceLimit) throw new InvalidDataException();
                         reader.BaseStream.Position = offset + textPosition;
                         var actions = new List<SectionAction>();
-                        ScanDialogue(ReadText(reader, (int)textLength), found, triggerTable, actions);
-                        text = new DialogueText(found.TakeConditions(), actions.ToArray());
+                        var script = ReadText(reader, (int)textLength);
+                        ScanDialogue(script, found, triggerTable, actions);
+                        text = new DialogueText(found.TakeConditions(), actions.ToArray(), script);
                         seenText.Add(location, text);
                     }
                     if (triggerTable)
@@ -683,7 +708,8 @@ namespace ThreeRealms
                     string nextDialog = ends ? "" : ReadIdentifier(reader, 8);
                     int nextState = ends ? -1 : reader.ReadInt32();
                     routes.Add(new DialogueRoute(source, state, transition, actorText, reply, stateTrigger != -1, flags,
-                        nextDialog, nextState, stateText.Conditions, replyText.Conditions, actionText.Actions));
+                        nextDialog, nextState, stateText.Conditions, replyText.Conditions, actionText.Actions,
+                        stateText.PlainChecks, replyText.PlainChecks, actionText.PlainIncrement));
                 }
             }
         }
@@ -697,7 +723,8 @@ namespace ThreeRealms
         private static Dictionary<int, ReferenceSection> ScanScriptConditions(string script, ResourceReferences found)
         {
             bool inRule = false, awaitingCondition = false, inCondition = false;
-            int conditionNumber = 0;
+            int conditionNumber = 0, triggerCount = 0;
+            var hints = new List<string>();
             var conditionEnds = new Dictionary<int, ReferenceSection>();
             for (Match record = TriggerRecord.Match(script); record.Success; record = record.NextMatch())
             {
@@ -707,11 +734,14 @@ namespace ThreeRealms
                     if (inCondition)
                     {
                         if (boundary != "CO") throw new InvalidDataException();
-                        var section = found.AddSection("腳本條件", conditionNumber, found.TakeConditions());
-                        if (section != null) conditionEnds.Add(record.Index, section);
+                        var conditions = found.TakeConditions();
+                        var section = found.AddSection("腳本條件", conditionNumber, conditions) ??
+                            new ReferenceSection("腳本條件", conditionNumber, conditions);
+                        section.CheckCoverage(triggerCount,hints);
+                        conditionEnds.Add(record.Index, section);
                     }
                     inCondition = boundary == "CO" && awaitingCondition;
-                    if (inCondition) conditionNumber++;
+                    if (inCondition) { conditionNumber++; triggerCount = 0; hints.Clear(); }
                     awaitingCondition = false;
                     if (boundary == "CR")
                     {
@@ -721,15 +751,24 @@ namespace ThreeRealms
                     continue;
                 }
                 if (record.Groups["invalid"].Success) throw new InvalidDataException();
+                if (inCondition) triggerCount++;
                 int opcode;
                 string call;
-                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode) || !TriggerCalls.TryGetValue(opcode, out call)) continue;
+                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode)) continue;
                 string first = record.Groups["first"].Value;
                 string second = record.Groups["second"].Value;
                 string value = record.Groups["value"].Value;
                 int? flags = IntegerValue(record.Groups["flags"].Value);
                 bool negated = (flags.GetValueOrDefault() & 1) != 0;
                 bool completeCondition = inCondition && flags.HasValue;
+                // EE TRIGGER.IDS. Preserve alternatives and inventory checks as evidence, never as GLOBAL values.
+                if (completeCondition && (opcode == 0x4089 || opcode == 0x4042))
+                {
+                    string prefix = negated ? "!" : "";
+                    hints.Add(prefix + (opcode == 0x4089 ? "OR(" + value + ") 擇一" :
+                        "PartyHasItem(" + first + ")" + (negated ? " 隊伍未持有" : " 隊伍持有")));
+                }
+                if (!TriggerCalls.TryGetValue(opcode, out call)) continue;
                 if (call == "Dead")
                     AddDeath(found, first, negated, completeCondition);
                 else if (IsVariableComparison(call))
@@ -771,7 +810,11 @@ namespace ThreeRealms
                 switch (boundary)
                 {
                     case "CR":
-                        if (part == ScriptPart.RuleEnd && section != null) section.AttachActions(actions);
+                        if (part == ScriptPart.RuleEnd && section != null && actions.Count > 0)
+                        {
+                            section.AttachActions(actions);
+                            if (section.Conditions.Length == 0) found.Sections.Add(section);
+                        }
                         part = part == ScriptPart.Outside ? ScriptPart.BeforeConditions : ScriptPart.Outside;
                         actions.Clear();
                         section = null;
@@ -1208,7 +1251,8 @@ namespace ThreeRealms
                     (!previous.CanEvaluate && comparison != GlobalComparison.None && value.HasValue))
                 {
                     previous = existingInstruction ??
-                        new WorldReference(source, kind, expression, value, comparison, negated, leftKey, rightKey);
+                        new WorldReference(source, kind, expression, value, comparison, negated, leftKey, rightKey,
+                            call == "IncrementGlobal");
                     entries[identity] = previous;
                 }
                 if (includeCondition && conditionInstructions.Add(previous)) conditions.Add(new SectionCondition(name, previous));
@@ -1302,14 +1346,24 @@ namespace ThreeRealms
 
         private sealed class DialogueText
         {
+            // Only a literal conjunction can establish a required counter value. OR, overrides,
+            // unrecognised syntax or other writes still allow inspection, never an inferred result.
+            private const string Literal = @"\s*\(\s*""[a-z0-9_]{1,32}""\s*,\s*""GLOBAL""\s*,\s*[+-]?[0-9]+\s*\)\s*";
+            private static readonly Regex Checks = new Regex(@"\A\s*(?>Global" + Literal + @")+\z",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            private static readonly Regex Increment = new Regex(@"\A\s*IncrementGlobal" + Literal +
+                @"(?:EscapeArea\s*\(\s*\)\s*)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            internal readonly bool PlainChecks, PlainIncrement;
             internal static readonly DialogueText Empty = new DialogueText(new SectionCondition[0], new SectionAction[0]);
             internal readonly SectionCondition[] Conditions;
             internal readonly SectionAction[] Actions;
 
-            internal DialogueText(SectionCondition[] conditions, SectionAction[] actions)
+            internal DialogueText(SectionCondition[] conditions, SectionAction[] actions, string script="")
             {
                 Conditions = conditions;
                 Actions = actions;
+                PlainChecks = conditions.Length>0 && Checks.IsMatch(script);
+                PlainIncrement = actions.Length==1 && actions[0].Instruction.IsIncrement && Increment.IsMatch(script);
             }
         }
 

@@ -29,6 +29,7 @@ namespace ThreeRealms
         readonly TextBox keyText=Readout("FlowKey","變數代碼"),values=Readout("FlowValues","存檔核對"),
             detail=Readout("FlowDetail","節點說明與出處");
         readonly Button open=ReferenceUi.Button("前往紀錄","OpenFlowRecord",true),
+            diagnose=ReferenceUi.Button("卡關分析…","FlowDiagnosis",true),
             people=ReferenceUi.Button("相關人物","FlowPeople"),
             sources=ReferenceUi.Button("查看引用…","FlowSources"),
             parent=ReferenceUi.Button("回上游","FlowParent"),next=ReferenceUi.Button("下一個同值分支","FlowShared");
@@ -36,8 +37,12 @@ namespace ThreeRealms
         readonly Dictionary<string,StoryRule> rules;
         readonly Dictionary<string,List<string>> peopleByKey;
         readonly GlobalVariables variables,other;
-        readonly WorldReferences index;
-        readonly bool canRead;
+        WorldReferences index;
+        internal Func<QuestStep,System.Threading.Tasks.Task<WorldReferences>> Diagnose;
+        internal QuestStep Selection { get { return at<0 || Current==null ? null : Current.Steps[at]; } }
+        bool diagnosing;
+        bool canRead;
+        readonly bool canDiagnose;
         bool binding,cancelled;
         int at=-1;
         QuestFlow Current { get { return list.SelectedItem as QuestFlow; } }
@@ -55,7 +60,7 @@ namespace ThreeRealms
 
         internal QuestFlowDialog(Font font,string game,QuestFlow[] flows,StoryRule[] rules,string anchor,string slot,string comparison,
             GlobalVariables variables,GlobalVariables other,bool canRead,WorldReferences index,
-            Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script)
+            Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script,bool pendingScan=false)
         {
             this.peopleByKey=peopleByKey;
             this.flows=flows;
@@ -63,6 +68,7 @@ namespace ThreeRealms
             this.variables=variables;
             this.other=other;
             this.canRead=canRead;
+            canDiagnose=canRead || pendingScan;
             this.index=index;
             Text="任務流程";
             Name="QuestFlowDialog";
@@ -146,10 +152,11 @@ namespace ThreeRealms
             read.Controls.Add(buttons,0,4);
             panes.Controls.Add(read,2,0);
             body.Controls.Add(panes,0,1);
-            var footer=ReferenceUi.Table(4);
+            var footer=ReferenceUi.Table(5);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,202));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,124));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
             status.Name="FlowStatus";
             status.ForeColor=ReferenceUi.Muted;
@@ -165,7 +172,34 @@ namespace ThreeRealms
             FormClosing+=delegate {if(DialogResult!=DialogResult.OK) cancelled=true;};
             CancelButton=close;
             footer.Controls.Add(people,2,0);
-            footer.Controls.Add(close,3,0);
+            footer.Controls.Add(diagnose,3,0);
+            footer.Controls.Add(close,4,0);
+            diagnose.Click+=async delegate {
+                var step=Selection;
+                if(step==null || Diagnose==null || diagnosing || cancelled) return;
+                diagnosing=true;
+                diagnose.Enabled=false;
+                diagnose.Text=this.index==null ? "讀取條件中…" : "分析中…";
+                try
+                {
+                    var loaded=await Diagnose(step);
+                    if(loaded!=null && (loaded!=this.index || !this.canRead) && !cancelled && !IsDisposed && Selection==step)
+                    {
+                        this.index=loaded;
+                        this.canRead=true;
+                        SelectStep(at);
+                    }
+                }
+                finally
+                {
+                    diagnosing=false;
+                    if(!IsDisposed && Visible && !cancelled)
+                    {
+                        diagnose.Text="卡關分析…";
+                        diagnose.Enabled=Selection!=null && canDiagnose;
+                    }
+                }
+            };
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             chart.Pick+=SelectStep;
@@ -353,6 +387,7 @@ namespace ThreeRealms
             people.Enabled=count>0;
             people.Text=count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
+            diagnose.Enabled=step!=null && canDiagnose && !diagnosing;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
             status.Text="連線供查閱。數值相符無法證明走過該分支或領過獎勵。";
@@ -371,7 +406,8 @@ namespace ThreeRealms
             detail.Text=step.Kind+"　"+step.Title+"\r\n"+step.Note+"\r\n\r\n"+
                 (step.Parent==0 ? "" : "上游　"+flow.Steps[step.Parent-1].Title+"\r\n")+
                 "出處　"+step.Source+"\r\n"+evidence+"\r\n\r\n"+rule.Title+"\r\n"+rule.Description+
-                (canRead ? "" : "\r\n\r\n圖鑑或索引尚未就緒，暫時無法查看引用。");
+                (canRead ? "" : canDiagnose ? "\r\n\r\n可按「卡關分析…」接續本次索引查詢。" :
+                    "\r\n\r\n請先載入遊戲圖鑑，才能查看引用或分析卡關條件。");
         }
         void Finish(Button action)
         {

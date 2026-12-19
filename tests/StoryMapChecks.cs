@@ -921,6 +921,33 @@ namespace ThreeRealms
                 }
             }
             var steps=flows.SelectMany(f=>f.Steps).ToArray();
+            int missing=0, fallback=0, located=0, multiple=0, partial=0, derived=0;
+            foreach(var step in steps)
+            {
+                var places=BranchEvidence.Locate(index,step.Key,step.Source,step.Value);
+                if(places.Length==0) { missing++; continue; }
+                if(places.Length>1) multiple++;
+                if(places.All(p=>p.Conditions.Length==0)) partial++;
+                if(places.Any(p=>p.Exact)) located++;
+                else if(places.All(p=>p.Derived)) derived++;
+                else fallback++;
+                foreach(var place in places)
+                {
+                    Need(place.Conditions.All(c=>c.Instruction.Source.Equals(step.Source,StringComparison.OrdinalIgnoreCase)) &&
+                        place.Actions.All(a=>a.Instruction.Source.Equals(step.Source,StringComparison.OrdinalIgnoreCase)),
+                        "Branch crossed the selected source "+step.Source);
+                    Func<string,bool> key=k=>String.Equals(k,step.Key,StringComparison.OrdinalIgnoreCase);
+                    bool exact=place.Exact && step.Value.HasValue;
+                    Need(place.Conditions.Any(c=>(key(c.Name) || key(c.Instruction.RightKey)) &&
+                            (!exact || c.Instruction.Evaluate(step.Value)==true)) ||
+                        place.Actions.Any(a=>key(a.Name) && (!exact ||
+                            (a.Instruction.Kind=="寫入" && a.Instruction.Value==step.Value))),
+                        "Unrelated candidate "+step.Source+" "+step.Key+" "+step.Value+" "+place.Label);
+                }
+            }
+            Need(missing==0 && fallback==0 && derived==(game=="BGEE" ? 1 : 0),"Missing branch evidence in "+game);
+            Console.WriteLine("PASS diagnosis {0}: {1} nodes, {2} matching, {3} derived, {4} no position, {5} multiple, {6} nodes without parsed checks",
+                game,steps.Length,located,derived,missing,multiple,partial);
             if(game=="BG2EE")
             {
                 foreach(var step in steps.Where(s=>s.Key.StartsWith("BD_SOD_IMPORT_") &&

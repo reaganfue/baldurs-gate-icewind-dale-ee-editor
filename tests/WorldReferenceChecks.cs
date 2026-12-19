@@ -218,6 +218,9 @@ namespace ThreeRealms
                 Expect(installed.Sections(CheckDetail(installed, "DrizztGnolls", "DRIZZT.DLG", "判斷", 12, "= 12")).Length > 0,
                     "Missing BGEE dialogue sections.");
                 CheckBg1DialogueRoutes(installed);
+                var counter = BranchEvidence.Locate(installed,"DrizztGnolls","GNOLLDR.BCS",null);
+                Expect(counter.Any(b=>!b.Simple && b.Conditions.Length==0 && b.Actions.Any(a=>a.Instruction.Kind=="增減")),
+                    "A branch with only unparsed triggers lost its action location.");
                 return;
             }
 
@@ -461,6 +464,14 @@ namespace ThreeRealms
 
         private static void CheckSections(WorldReferences index)
         {
+            Expect(BranchEvidence.Locate(index,"Greater","Conditions.DLG",-2).Single().Exact &&
+                !BranchEvidence.Locate(index,"Greater","Conditions.DLG",-3).Single().Exact,
+                "A threshold is not the value satisfying GlobalGT.");
+            Expect(BranchEvidence.Locate(index,"NotEq","Conditions.DLG",1).Single().Exact &&
+                !BranchEvidence.Locate(index,"NotEq","Conditions.DLG",0).Single().Exact,
+                "A negated equality must reject its operand.");
+            Expect(BranchEvidence.Locate(index,"NotEq","Actions.DLG",1).Length==0,
+                "A variable from another source was offered as an explanation.");
             CheckSectionLabels(index, null);
             var shared = index.Details("Shared").Single(detail => detail.Kind == "判斷" && detail.Source == "Sections.DLG");
             var resolved = CheckSectionLabels(index, shared, "對話狀態條件 2", "對話回應條件 1", "對話回應條件 2");
@@ -617,6 +628,12 @@ namespace ThreeRealms
 
         private static void WriteDialogueRouteSamples(string loose)
         {
+            File.WriteAllBytes(Path.Combine(loose,"OrGate.DLG"), DialogueTables(
+                new[] {new[] {202,0,1,0},new[] {203,1,1,-1}},
+                new[] {Transition(12,0,0,0,0,""),Transition(14,0,0,0,0,"")},
+                new[] {"OR(2) Global(\"AnyCounter\",\"GLOBAL\",12) True()"},
+                new[] {"OR(2) Global(\"AnyCounter\",\"GLOBAL\",12) AreaCheck(\"AR0808\")"},
+                new[] {"IncrementGlobal(\"AnyCounter\",\"GLOBAL\",1)"}));
             string shared = "Global(\"RouteGate\",\"GLOBAL\",1)\nSetGlobal(\"RouteStep\",\"GLOBAL\",3)\n" +
                 "ActionOverride(Myself,IncrementGlobal(\"RouteCount\",\"GLOBAL\",2))\n" +
                 "IncrementGlobal(\"RouteCount\",\"GLOBAL\",2)\n" +
@@ -673,6 +690,9 @@ namespace ThreeRealms
 
         private static void CheckDialogueRoutes(WorldReferences index)
         {
+            var alternatives=BranchEvidence.Locate(index,"AnyCounter","OrGate.DLG",13);
+            Expect(alternatives.Length==2 && alternatives.All(b=>!b.Exact && !b.Derived),
+                "An OR alternative cannot prove the counter's prior value.");
             var gate = index.Details("RouteGate").Single();
             var routes = index.DialogueRoutes(gate);
             Expect(routes.Length == 2, "Shared state/reply condition should resolve the two linked DLG branches.");
@@ -716,6 +736,22 @@ namespace ThreeRealms
         {
             var change = CheckDetail(index, "DrizztGnolls", "DRIZZT.DLG", "增減", 1, "增加 1");
             var branches = index.DialogueRoutes(change);
+            var candidates = BranchEvidence.Locate(index,"DrizztGnolls","DRIZZT.DLG",1,change);
+            var thirteen = BranchEvidence.Locate(index,"DRIZZTGNOLLS","DRIZZT.DLG",13);
+            Expect(thirteen.Length==4 && thirteen.All(p=>p.Conditions.Any(c=>
+                c.Name.Equals("DrizztGnolls",StringComparison.OrdinalIgnoreCase) && c.Instruction.Value==12) &&
+                p.Actions.Any(a=>a.Instruction==change) && p.Hint.Contains("12 + 1 = 13")),
+                "The post-battle counter must use the same reply's precondition and increment, not every use of the counter.");
+            Expect(!BranchEvidence.Locate(index,"DRIZZTGNOLLS","DRIZZT.DLG",14).Any(p=>p.Hint.Contains("= 14")),
+                "The counter result was extrapolated beyond its actual check.");
+            Expect(candidates.Length==branches.Length && candidates.All(b=>b.Dialogue && !b.Simple) &&
+                candidates.Count(b=>b.Label.Contains("狀態 6") && b.Label.Contains("台詞 #2459"))==1,
+                "Dialogue branch diagnosis merged separate responses or inferred a conjunction.");
+            foreach (var branch in branches)
+                Expect(candidates.Any(b=>b.Label.StartsWith("狀態 "+branch.State+"　回應 "+branch.Transition) &&
+                    b.Actions==branch.Actions && b.StateCount==branch.StateConditions.Length &&
+                    b.Conditions.SequenceEqual(branch.StateConditions.Concat(branch.ReplyConditions))),
+                    "Dialogue explanation crossed a state or response.");
             for (int i = 0; i < 3; i++)
             {
                 var branch = branches.Single(candidate => candidate.State == 6 && candidate.Transition == 9 + i);
@@ -773,6 +809,18 @@ namespace ThreeRealms
         private static void CheckInstalledSections(WorldReferences index)
         {
             var ar0602 = CheckDetail(index, "BG1DrizztItem", "AR0602.BCS", "判斷", 0, "= 0");
+            Expect(!BranchEvidence.Locate(index,"BG1DrizztItem","AR0602.BCS",0).Single().Simple,
+                "OR and missing inventory tests cannot be treated as a full integer conjunction.");
+            Expect(BranchEvidence.Locate(index,"BG1DrizztItem","AR0602.BCS",0).Single().Hint.Contains("SW1H15") &&
+                BranchEvidence.Locate(index,"BG1DrizztItem","AR0602.BCS",0).Single().Hint.Contains("OR(3)"),
+                "Missing the separate party inventory and alternative checks.");
+            var locations=BranchEvidence.Locate(index,"BD_HAVE_SOD","AR0808.BCS",1);
+            Expect(locations.Length==2 && locations.All(c=>c.Simple && c.Exact && c.Conditions.Length==2) &&
+                locations.Select(b=>b.Label).SequenceEqual(new[]{"腳本條件 8","腳本條件 9"}),
+                "AR0808 has two independent pairs of simple integer conditions.");
+            Expect(BranchEvidence.Locate(index,"BD_SOD_IMPORT_01","AR0808.BCS",2).Single().Label=="腳本條件 8" &&
+                BranchEvidence.Locate(index,"BD_SOD_IMPORT_02","AR0808.BCS",2).Single().Label=="腳本條件 9",
+                "Reverse lookup of an output should preserve its writing block.");
             CheckConditionNames(CheckSectionLabels(index, ar0602, "腳本條件 3").Single(), "BG1DrizztItem");
             CheckSectionLabels(index, CheckDetail(index, "BG1DrizztItem", "AR0602.BCS", "寫入", 1, "設為 1"));
             var death = CheckDetail(index, "SPRITE_IS_DEADAataqahOgre", "AR0602.BCS", "判斷", null, "死亡紀錄");
@@ -784,6 +832,8 @@ namespace ThreeRealms
             var importPrerequisite = CheckDetail(index, "BD_HAVE_SOD", "BDSODIMP.BCS", "判斷", 1, "= 1");
             var allImports = CheckSectionLabels(index, importPrerequisite,
                 Enumerable.Range(1, 11).Select(number => "腳本條件 " + number).ToArray());
+            Expect(BranchEvidence.Locate(index,"BD_HAVE_SOD","BDSODIMP.BCS",1).All(p=>!p.Simple &&
+                p.Hint.Contains("PartyHasItem")),"An import route dropped the required party item.");
             for (int i = 0; i < allImports.Length; i++)
                 CheckConditionNames(allImports[i], "BD_HAVE_SOD", "BD_SOD_IMPORT_" + (i + 1).ToString("00"));
             var reunion = CheckDetail(index, "BG1DrizztItem", "C6DRIZZ1.DLG", "判斷", 0, "= 0");
