@@ -8,20 +8,49 @@ using System.Text.RegularExpressions;
 
 namespace ThreeRealms
 {
+    internal enum GlobalComparison
+    {
+        None,
+        Equal,
+        GreaterThan,
+        LessThan
+    }
+
     internal sealed class WorldReference
     {
-        internal WorldReference(string source, string kind, string expression, int? value)
+        private readonly GlobalComparison comparison;
+        private readonly bool negated;
+
+        internal WorldReference(string source, string kind, string expression, int? value,
+            GlobalComparison comparison = GlobalComparison.None, bool negated = false)
         {
             Source = source;
             Kind = kind;
             Expression = expression;
             Value = value;
+            this.comparison = comparison;
+            this.negated = negated;
         }
 
         internal string Source { get; private set; }
         internal string Kind { get; private set; }
         internal string Expression { get; private set; }
         internal int? Value { get; private set; }
+        internal bool CanEvaluate { get { return comparison != GlobalComparison.None && Value.HasValue; } }
+
+        internal bool? Evaluate(int? value)
+        {
+            if (!CanEvaluate || !value.HasValue) return null;
+            bool matches;
+            switch (comparison)
+            {
+                case GlobalComparison.Equal: matches = value.Value == Value.Value; break;
+                case GlobalComparison.GreaterThan: matches = value.Value > Value.Value; break;
+                case GlobalComparison.LessThan: matches = value.Value < Value.Value; break;
+                default: return null;
+            }
+            return negated ? !matches : matches;
+        }
     }
 
     internal sealed class WorldReferences
@@ -152,6 +181,13 @@ namespace ThreeRealms
         {
             List<WorldReference> entries;
             return name != null && details.TryGetValue(name, out entries) ? entries.ToArray() : new WorldReference[0];
+        }
+
+        internal string[] KeysForSource(string source)
+        {
+            if (String.IsNullOrEmpty(source)) return new string[0];
+            return details.Where(entry => entry.Value.Any(reference => reference.Source.Equals(source, StringComparison.OrdinalIgnoreCase)))
+                .Select(entry => entry.Key).OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
         private void FindLoose(string root, string folder, Dictionary<string, string> files)
@@ -306,7 +342,7 @@ namespace ThreeRealms
                         bytesScanned += textLength;
                         if (bytesScanned > ResourceLimit) throw new InvalidDataException();
                         reader.BaseStream.Position = offset + textPosition;
-                        ScanDialogue(ReadText(reader, (int)textLength), found);
+                        ScanDialogue(ReadText(reader, (int)textLength), found, table < 2);
                     }
                     reader.BaseStream.Position = nextTable;
                 }
@@ -346,8 +382,8 @@ namespace ThreeRealms
                 string first = record.Groups["first"].Value;
                 string second = record.Groups["second"].Value;
                 string value = record.Groups["value"].Value;
-                int flags;
-                bool negated = Int32.TryParse(record.Groups["flags"].Value, out flags) && (flags & 1) != 0;
+                int? flags = IntegerValue(record.Groups["flags"].Value);
+                bool negated = (flags.GetValueOrDefault() & 1) != 0;
                 if (call == "Dead")
                     AddDeath(found, first, negated);
                 else if (IsImplicitGlobalPair(call))
@@ -357,13 +393,13 @@ namespace ThreeRealms
                 else
                 {
                     Variable variable = PackedVariable(first);
-                    if (variable.IsGlobal) AddOperation(found, call, variable.Name, value, negated,
-                        record.Groups["secondInt"].Value,record.Groups["thirdInt"].Value);
+                    if (variable.IsGlobal) AddOperation(found, call, variable.Name, value, negated, flags.HasValue,
+                        record.Groups["secondInt"].Value, record.Groups["thirdInt"].Value);
                 }
             }
         }
 
-        private static void ScanDialogue(string script, ResourceReferences found)
+        private static void ScanDialogue(string script, ResourceReferences found, bool triggerTable)
         {
             bool pendingNegation = false;
             foreach (Match token in DialogueToken.Matches(script))
@@ -412,10 +448,10 @@ namespace ThreeRealms
                 {
                     int end = args.Index + args.Length;
                     var numbers = script[end-1] == ',' ? RandomArguments.Match(script,end) : Match.Empty;
-                    AddOperation(found,call,first,numbers.Groups["one"].Value,negated,
-                        numbers.Groups["two"].Value,numbers.Groups["extra"].Value);
+                    AddOperation(found, call, first, numbers.Groups["one"].Value, negated, triggerTable,
+                        numbers.Groups["two"].Value, numbers.Groups["extra"].Value);
                 }
-                else AddOperation(found, call, first, ReadDialogueValue(script, args), negated);
+                else AddOperation(found, call, first, ReadDialogueValue(script, args), negated, triggerTable);
             }
         }
 
@@ -439,7 +475,7 @@ namespace ThreeRealms
                 found.Add(second, call, "其他", "讀取 " + second + " 的當前值並加到 " + first);
                 return;
             }
-            string comparison = "判斷 " + first + " " + Comparison(call, negated) + " " + second;
+            string comparison = "判斷 " + first + " " + Comparison(CompareOperator(call), negated) + " " + second;
             found.Add(first, call, "判斷", comparison);
             found.Add(second, call, "判斷", comparison);
         }
@@ -465,14 +501,16 @@ namespace ThreeRealms
         }
 
         private static void AddOperation(ResourceReferences found, string call, string name, string operand, bool negated,
-            string second = "",string third = "")
+            bool canEvaluateComparison, string second = "", string third = "")
         {
             int? value = IntegerValue(operand);
             string argument = String.IsNullOrEmpty(operand) ? "未辨識的參數" : operand;
             switch (call)
             {
                 case "Global": case "GlobalGT": case "GlobalLT":
-                    found.Add(name, call, "判斷", "判斷本值 " + Comparison(call, negated) + " " + argument, value);
+                    GlobalComparison comparison = CompareOperator(call);
+                    found.Add(name, call, "判斷", "判斷本值 " + Comparison(comparison, negated) + " " + argument, value,
+                        comparison: canEvaluateComparison ? comparison : GlobalComparison.None, negated: negated);
                     break;
                 case "SetGlobal":
                     found.Add(name, call, "寫入", "將本值設為 " + argument, value);
@@ -513,10 +551,17 @@ namespace ThreeRealms
             }
         }
 
-        private static string Comparison(string call, bool negated)
+        private static GlobalComparison CompareOperator(string call)
         {
-            if (call.EndsWith("GT", StringComparison.Ordinal)) return negated ? "≤" : ">";
-            if (call.EndsWith("LT", StringComparison.Ordinal)) return negated ? "≥" : "<";
+            if (call.EndsWith("GT", StringComparison.Ordinal)) return GlobalComparison.GreaterThan;
+            if (call.EndsWith("LT", StringComparison.Ordinal)) return GlobalComparison.LessThan;
+            return GlobalComparison.Equal;
+        }
+
+        private static string Comparison(GlobalComparison comparison, bool negated)
+        {
+            if (comparison == GlobalComparison.GreaterThan) return negated ? "≤" : ">";
+            if (comparison == GlobalComparison.LessThan) return negated ? "≥" : "<";
             return negated ? "≠" : "=";
         }
 
@@ -563,7 +608,8 @@ namespace ThreeRealms
 
             internal ResourceReferences(string source) { this.source = source; }
 
-            internal void Add(string name, string call, string kind, string description, int? value = null, bool direct = true)
+            internal void Add(string name, string call, string kind, string description, int? value = null, bool direct = true,
+                GlobalComparison comparison = GlobalComparison.None, bool negated = false)
             {
                 if (!IsVariableName(name)) return;
                 if (direct) DirectNames.Add(name);
@@ -574,7 +620,10 @@ namespace ThreeRealms
                     Entries.Add(name, entries);
                 }
                 string expression = description + "（" + call + "）";
-                if (!entries.ContainsKey(expression)) entries.Add(expression, new WorldReference(source, kind, expression, value));
+                WorldReference previous;
+                if (!entries.TryGetValue(expression, out previous) ||
+                    (!previous.CanEvaluate && comparison != GlobalComparison.None && value.HasValue))
+                    entries[expression] = new WorldReference(source, kind, expression, value, comparison, negated);
             }
         }
 

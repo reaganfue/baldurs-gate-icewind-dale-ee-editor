@@ -165,7 +165,7 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, four backups, five startups, favorite, guided story, NPC count, progress review, comparison, selected import and related changes");
+        Console.WriteLine("PASS built editor, discovery, index, edit, four backups, five startups, favorite, guided story, NPC count, progress review, script verdicts, comparison, selected import and related changes");
     }
 
     static void VerifyProgress(Form editor,bool pending)
@@ -249,6 +249,56 @@ internal static class WorldBuildChecks
                 .Any(file=>File.ReadAllBytes(file).SequenceEqual(before)),"Related backup or committed bytes were wrong");
     }
 
+    static void VerifyScriptChanges(Form editor,TabControl tabs)
+    {
+        Exception error=null;
+        using(var reviewTimer=new System.Windows.Forms.Timer {Interval=80})
+        using(var referencesTimer=new System.Windows.Forms.Timer {Interval=80})
+        {
+            referencesTimer.Tick+=delegate {
+                referencesTimer.Stop();
+                var window=Application.OpenForms.Cast<Form>().Single(f=>f.Name=="ReferenceDialog");
+                try
+                {
+                    Get<ComboBox>(window,"ReferenceResult").SelectedItem="草稿改變判斷";
+                    Get<TextBox>(window,"ReferenceSearch").Text="DRIZZT.DLG";
+                    var list=Get<DataGridView>(window,"ReferenceList");
+                    var trigger=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[3].Value=="12");
+                    Need((string)trigger.Cells[4].Value=="符合" && (string)trigger.Cells[5].Value=="不符合" &&
+                        (string)trigger.Cells[6].Value=="不符合","Built editor confused the saved 12 with either 13");
+                    Get<TextBox>(window,"SourceSearch").Text="HELPDRIZZT";
+                    Get<Button>(window,"OpenSourceVariable").PerformClick();
+                    Need(window.DialogResult==DialogResult.OK,"Cannot navigate from DRIZZT.DLG");
+                }
+                catch(Exception ex) { error=ex; window.Close(); }
+            };
+            reviewTimer.Tick+=delegate {
+                reviewTimer.Stop();
+                var review=Application.OpenForms.Cast<Form>().Single(f=>f.Name=="ProgressDialog");
+                try
+                {
+                    var read=Get<Button>(review,"ReviewSources");
+                    if (read.Text=="載入腳本索引") read.PerformClick();
+                    WaitFor(()=>read.Text=="查看引用…","Built editor did not finish loading references");
+                    Get<ComboBox>(review,"ReviewGroup").SelectedItem="判斷改變";
+                    Get<TextBox>(review,"ReviewSearch").Text="DRIZZTGNOLLS";
+                    Need(Get<Label>(review,"ReviewImpact").Text.Contains("不再符合 1"),"No change for 12 to 13");
+                    referencesTimer.Start();
+                    read.PerformClick();
+                    Need(!referencesTimer.Enabled,"Reference action was unavailable");
+                }
+                catch(Exception ex) { error=ex; }
+                finally { if (review.DialogResult==DialogResult.None) review.Close(); }
+            };
+            reviewTimer.Start();
+            Get<Button>(editor,"CheckProgress").PerformClick();
+            Need(!reviewTimer.Enabled,"Built review action was unavailable");
+        }
+        if(error!=null) throw error;
+        Need(tabs.SelectedIndex==2 && Get<TextBox>(editor,"StoryKey").Text=="HELPDRIZZT",
+            "Built editor did not reach the related story");
+    }
+
     static void VerifyBatch(Form editor,TabControl tabs,string root,string slot,Func<bool> isolated)
     {
         var before=File.ReadAllBytes(slot);
@@ -298,6 +348,9 @@ internal static class WorldBuildChecks
         }
         if(error!=null) throw error;
         Need(isolated() && save.Enabled && File.ReadAllBytes(slot).SequenceEqual(before),"Write before Save");
+        VerifyScriptChanges(editor,tabs);
+        Need(isolated() && save.Enabled && File.ReadAllBytes(slot).SequenceEqual(before) &&
+            File.ReadAllBytes(source).SequenceEqual(wanted),"Looking up references modified a file or cleared the draft");
         save.PerformClick();
         Need(isolated() && !save.Enabled && File.ReadAllBytes(slot).SequenceEqual(wanted) &&
             File.ReadAllBytes(source).SequenceEqual(wanted) && Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",
@@ -330,7 +383,9 @@ internal static class WorldBuildChecks
                 try
                 {
                     var list = Get<DataGridView>(modal,"DrizztDetailsList");
-                    Need(modal.Name=="DrizztDetails" && list.ReadOnly && list.RowCount==8 &&
+                    Need(modal.Name=="DrizztDetails" && list.ReadOnly && list.RowCount==13 &&
+                        list.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value=="SPRITE_IS_DEADC6DRIZZ2" &&
+                            (string)r.Cells[3].Value=="未選二代目標") &&
                         list.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value=="DRIZZTGNOLLS" &&
                             ((string)r.Cells[2].Value).StartsWith("12")),"Built Drizzt view did not show the active encounter");
                 }

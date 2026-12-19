@@ -331,13 +331,18 @@ internal static class InheritanceChecks
         string folder = Directory.CreateDirectory(Path.Combine(root, "drizzt")).FullName;
         string firstPath = Path.Combine(folder, "BALDUR.GAM");
         byte[] firstBytes = Fixture(new[] { "SW1H15", "SW1H16" }, 1,
-            "HELPDRIZZT", 1, "DRIZZTFIGHT", 0, "DRIZZTGNOLLS", 12, "SPRITE_IS_DEADDRIZZT", 1);
+            "HELPDRIZZT", 1, "DRIZZTFIGHT", 0, "DRIZZTGNOLLS", 12, "SPRITE_IS_DEADDRIZZT", 1, "HELPEDDRIZZT", 3);
         File.WriteAllBytes(firstPath, firstBytes);
         var first = SaveData.Parse(firstBytes);
         Context(view, "BGEE", first, firstPath);
         InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
             Need(Control<TextBox>(dialog, "DrizztFirstSlot").Text == firstPath, "The current first-game slot must be shown as the source.");
-            Need(table.ReadOnly && table.RowCount == 8, "The Drizzt panel must contain all eight read-only rows.");
+            Need(table.ReadOnly && table.RowCount == 13 &&
+                new[] { "HELPDRIZZT","DRIZZTFIGHT","DRIZZTGNOLLS","SPRITE_IS_DEADDRIZZT","CHAN06","SW1H15","SW1H16","BG1DRIZZTITEM" }
+                    .All(key => Cell(table,key,2) != null), "The expanded panel must retain all eight original read-only rows.");
+            Need(Cell(table,"HELPEDDRIZZT",2).StartsWith("3") && Cell(table,"HELPEDDRIZZT",3) == "—" &&
+                Cell(table,"SPRITE_IS_DEADC6DRIZZ2",2) == "—" && Cell(table,"SPRITE_IS_DEADC6DRIZZ2",3) == "未選二代目標",
+                "Do not mix the BGEE mercy dialogue with help or with a BG2 death.");
             Need(Cell(table, "HELPDRIZZT", 2).Contains("已記協助") &&
                 Cell(table, "DRIZZTFIGHT", 2).StartsWith("0") &&
                 Cell(table, "DRIZZTGNOLLS", 2).Contains("12"), "The first-game encounter readings must stay independent.");
@@ -349,12 +354,16 @@ internal static class InheritanceChecks
         Need(!first.Globals.HasChanges && first.Bytes.SequenceEqual(firstBytes), "Read-only details must preserve a clean first-game slot.");
 
         string secondPath = Path.Combine(folder, "target", "BALDUR.GAM");
-        var second = SaveData.Parse(Fixture(new[] { "CHAN06" }, 1, "BG1DRIZZTITEM", 1, "SPRITE_IS_DEADDRIZZT", 0));
+        var second = SaveData.Parse(Fixture(new[] { "CHAN06" }, 1, "BG1DRIZZTITEM", 1, "SPRITE_IS_DEADDRIZZT", 0,
+            "SPRITE_IS_DEADC6DRIZZ2", 1, "DRIZZTENCOUNTER", 1, "DRIZZTFIGHTBODHI", 0));
         Context(view, "BG2EE", second, secondPath);
         Control<ComboBox>(view, "DrizztChoice").SelectedIndex = 1;
         InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
             Need(Cell(table, "SPRITE_IS_DEADDRIZZT", 2) == "未選一代來源" &&
                 Cell(table, "SPRITE_IS_DEADDRIZZT", 3) == "0", "A missing source differs from a recorded zero death count.");
+            Need(Cell(table,"SPRITE_IS_DEADC6DRIZZ2",3) == "1" && Cell(table,"DRIZZTENCOUNTER",3).StartsWith("1") &&
+                Cell(table,"DRIZZTFIGHTBODHI",3).StartsWith("0") && Cell(table,"ATTACKEDDRIZZT",3) == "未記錄",
+                "Base and graveyard death counts, encounter, help and hostility must stay separate.");
             Need(Cell(table, "BG1DRIZZTITEM", 3).StartsWith("1") && !Control<Label>(dialog, "DrizztRewriteWarning").Visible,
                 "An unapplied choice must not appear as a draft or activate the warning.");
         });
@@ -371,7 +380,8 @@ internal static class InheritanceChecks
         InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
             Need(Control<TextBox>(dialog, "DrizztSecondSlot").Text == secondPath &&
                 Cell(table, "SW1H15", 2) == "持有" && Cell(table, "CHAN06", 3) == "持有", "The two slots have different inventories.");
-            Need(Cell(table, "SPRITE_IS_DEADDRIZZT", 2) == "1" && Cell(table, "SPRITE_IS_DEADDRIZZT", 3).Contains("草稿 待刪除"),
+            Need(Cell(table,"SPRITE_IS_DEADC6DRIZZ2",3) == "1" &&
+                Cell(table, "SPRITE_IS_DEADDRIZZT", 2) == "1" && Cell(table, "SPRITE_IS_DEADDRIZZT", 3).Contains("草稿 待刪除"),
                 "A draft deletion must stay distinct from a zero baseline and the first-game value.");
             Need(Cell(table, "BG1DRIZZTITEM", 3).Contains("已存 1") && Cell(table, "BG1DRIZZTITEM", 3).Contains("草稿 0") &&
                 Control<Label>(dialog, "DrizztRewriteWarning").Visible, "A draft zero with a held item must warn about the opening script.");

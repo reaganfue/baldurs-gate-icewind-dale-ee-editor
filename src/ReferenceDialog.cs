@@ -1,6 +1,5 @@
 using System;
 using System.Drawing;
-using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -8,87 +7,209 @@ namespace ThreeRealms
 {
     internal sealed class ReferenceDialog : Form
     {
-        readonly ComboBox kind = BagLayout.Choices("引用種類");
-        readonly TextBox search = new TextBox { Name = "ReferenceSearch", Dock = DockStyle.Fill, AccessibleName = "查詢來源或指令" };
-        readonly Label count = ReferenceUi.Caption("");
-        readonly DataGridView list = BagLayout.Grid("引用明細",new[] { "行為", "來源", "腳本條件或動作", "數值參數" },
-            new[] { 10,21,56,13 });
-        readonly WorldReference[] entries;
+        readonly ComboBox kind=BagLayout.Choices("引用種類"), result=BagLayout.Choices("條件結果");
+        readonly TextBox search=new TextBox {Name="ReferenceSearch",Dock=DockStyle.Fill,AccessibleName="查詢來源或指令"},
+            sourceSearch=new TextBox {Name="SourceSearch",Dock=DockStyle.Fill,AccessibleName="同檔變數名稱或代碼"};
+        readonly Label count=ReferenceUi.Caption(""), file=ReferenceUi.Caption("");
+        readonly DataGridView list=BagLayout.Grid("引用明細",
+            new[]{"行為","來源","腳本條件或動作","參數","已存","草稿","同代對照"},new[]{9,16,36,10,10,10,10});
+        readonly DataGridView linked=BagLayout.Grid("同檔變數",
+            new[]{"名稱","變數代碼","已存","目前草稿","同代對照","行為"},new[]{26,29,10,11,11,18});
+        readonly Button open=ReferenceUi.Button("前往選定紀錄","OpenSourceVariable",true);
+        readonly ReferenceResult[] entries;
+        readonly WorldReferences index;
+        readonly WorldEntry field;
+        readonly Func<string,WorldEntry> lookup;
+        WorldEntry[] fields=new WorldEntry[0];
+        string source;
+        bool binding;
+        internal string SelectedName { get; private set; }
 
-        internal ReferenceDialog(Font font,WorldReferences index,string name, GlobalVariable variable)
+        internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
+            Func<string,WorldEntry> lookup)
         {
-            Font = font;
-            Name = "ReferenceDialog";
-            Text = "腳本與對話引用　" + name;
-            StartPosition = FormStartPosition.CenterParent;
-            MinimizeBox = false;
-            Padding = new Padding(12);
-            ClientSize = new Size(820,460);
-            MinimumSize = new Size(660,380);
-            string value = variable == null ? "未記錄" : variable.ReadOnlyReason != null ? "無法判讀" :
-                !variable.Value.HasValue ? "待刪除" : WorldEntry.Format(variable.Value);
-            entries = index.Details(name).OrderBy(row=>row.Source,StringComparer.OrdinalIgnoreCase)
-                .ThenBy(row=>row.Kind).ThenBy(row=>row.Value).ThenBy(row=>row.Expression).ToArray();
+            this.index=index;
+            this.field=field;
+            this.lookup=lookup;
+            Font=font;
+            Name="ReferenceDialog";
+            Text="腳本與對話引用　｜　"+field.Name;
+            StartPosition=FormStartPosition.CenterParent;
+            MinimizeBox=false;
+            ClientSize=new Size(1008,630);
+            MinimumSize=new Size(768,514);
+            BackColor=Color.White;
+            ForeColor=ReferenceUi.Ink;
+            entries=index.Details(field.Name).OrderBy(r=>r.Source,StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r=>r.Kind).ThenBy(r=>r.Value).ThenBy(r=>r.Expression)
+                .Select(r=>new ReferenceResult(r,field)).ToArray();
 
-            var layout = ReferenceUi.Table();
+            var layout=ReferenceUi.Table();
+            layout.Padding=new Padding(12);
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach (int h in new[] { 32,39,0,68,37 })
-                layout.RowStyles.Add(h == 0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,h));
-            var heading = ReferenceUi.Caption("  " + name + "    ｜    草稿 " + value);
-            heading.AutoEllipsis = true;
-            heading.BackColor = ReferenceUi.Plum;
-            heading.ForeColor = Color.White;
+            foreach(int height in new[]{34,30,36,-52,36,-48,57,38})
+                layout.RowStyles.Add(height<0 ? new RowStyle(SizeType.Percent,-height) : new RowStyle(SizeType.Absolute,height));
+            var heading=ReferenceUi.Caption("  "+field.Caption+"　｜　"+field.Name+"　　　已存 "+field.OriginalText+
+                "　→　草稿 "+field.ValueText+(comparison==null ? "" : "　　　同代對照 "+field.ComparisonText));
+            heading.AutoEllipsis=true;
+            heading.BackColor=ReferenceUi.Plum;
+            heading.ForeColor=Color.White;
             layout.Controls.Add(heading,0,0);
-            kind.Name = "ReferenceKind";
-            kind.Items.AddRange(new[] { "所有行為", "判斷", "寫入", "增減", "計時", "其他" });
-            kind.SelectedIndex = 0;
-            var bar = ReferenceUi.Table(3);
-            bar.Padding = new Padding(0,4,0,0);
-            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,143));
-            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,92));
+            var slots=ReferenceUi.Caption("目前進度　"+slot+(comparison==null ? "" : "　　　唯讀對照　"+comparison));
+            slots.AutoEllipsis=true;
+            layout.Controls.Add(slots,0,1);
+            kind.Name="ReferenceKind";
+            kind.Items.AddRange(new[]{"所有行為","判斷","寫入","增減","計時","其他"});
+            result.Name="ReferenceResult";
+            result.Items.AddRange(new[]{"全部結果","草稿改變判斷","草稿符合","草稿不符合","草稿缺值或無法判讀"});
+            if (comparison!=null) result.Items.Add("與對照判斷不同");
+            kind.SelectedIndex=result.SelectedIndex=0;
+            var bar=ReferenceUi.Table(4);
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,183));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             bar.Controls.Add(kind,0,0);
-            bar.Controls.Add(ReferenceUi.Caption("來源或指令"),1,0);
-            bar.Controls.Add(search,2,0);
-            layout.Controls.Add(bar,0,1);
-            list.Name = "ReferenceList";
-            list.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            list.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
-            layout.Controls.Add(list,0,2);
-            var limits = new TextBox { ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
-                BackColor = ReferenceUi.Paper, ForeColor = ReferenceUi.Muted, BorderStyle = BorderStyle.None,
-                Text = "每列為單一指令，其他前置條件仍可能阻止事件觸發。增減量與計時參數不能直接當成劇情階段。\r\n" +
-                    index.Warning };
-            layout.Controls.Add(limits,0,3);
-            var footer = ReferenceUi.Table(2);
+            bar.Controls.Add(result,1,0);
+            bar.Controls.Add(ReferenceUi.Caption("來源或指令"),2,0);
+            bar.Controls.Add(search,3,0);
+            layout.Controls.Add(bar,0,2);
+            list.Name="ReferenceList";
+            linked.Name="SourceVariables";
+            list.Columns[6].Visible=linked.Columns[4].Visible=comparison!=null;
+            foreach(var table in new[]{list,linked})
+            {
+                table.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+                table.RowTemplate.MinimumHeight=29;
+                table.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
+            }
+            layout.Controls.Add(list,0,3);
+            var sameFile=ReferenceUi.Table(3);
+            sameFile.BackColor=ReferenceUi.Paper;
+            sameFile.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
+            sameFile.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,109));
+            sameFile.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,45));
+            file.AutoEllipsis=true;
+            file.Name="ReferenceFile";
+            sameFile.Controls.Add(file,0,0);
+            sameFile.Controls.Add(ReferenceUi.Caption("名稱或代碼"),1,0);
+            sameFile.Controls.Add(sourceSearch,2,0);
+            layout.Controls.Add(sameFile,0,4);
+            layout.Controls.Add(linked,0,5);
+            var limits=new TextBox {ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,
+                BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Muted,BorderStyle=BorderStyle.None,
+                Text="僅核對單條整數判斷。「—」表示無法直接判斷。同檔紀錄可能分屬不同事件，符合一條不保證觸發。\r\n"+
+                    index.Warning};
+            layout.Controls.Add(limits,0,6);
+            var footer=ReferenceUi.Table(3);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));
-            var close = ReferenceUi.Button("關閉","CloseReferences");
-            close.DialogResult = DialogResult.Cancel;
-            CancelButton = close;
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,148));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));
+            var close=ReferenceUi.Button("關閉","CloseReferences");
+            close.DialogResult=DialogResult.Cancel;
+            CancelButton=close;
+            count.AutoEllipsis=true;
             footer.Controls.Add(count,0,0);
-            footer.Controls.Add(close,1,0);
-            layout.Controls.Add(footer,0,4);
+            footer.Controls.Add(open,1,0);
+            footer.Controls.Add(close,2,0);
+            layout.Controls.Add(footer,0,7);
             Controls.Add(layout);
-            search.TextChanged += delegate { Filter(); };
-            kind.SelectedIndexChanged += delegate { Filter(); };
+            search.TextChanged+=delegate { Filter(); };
+            kind.SelectedIndexChanged+=delegate { Filter(); };
+            result.SelectedIndexChanged+=delegate { Filter(); };
+            list.CurrentCellChanged+=delegate { if(!binding) SelectSource(); };
+            sourceSearch.TextChanged+=delegate { ListVariables(); };
+            linked.CurrentCellChanged+=delegate { if(!binding) open.Enabled=Current!=null; };
+            linked.CellDoubleClick+=delegate(object sender,DataGridViewCellEventArgs e) {
+                if (e.RowIndex>=0 && open.Enabled) open.PerformClick();
+            };
+            open.Click+=delegate {
+                if (Current==null) return;
+                SelectedName=Current.Name;
+                DialogResult=DialogResult.OK;
+            };
             Filter();
         }
 
+        WorldEntry Current { get { return linked.CurrentRow==null ? null : linked.CurrentRow.Tag as WorldEntry; } }
+        bool Includes(ReferenceResult entry)
+        {
+            switch(result.SelectedIndex)
+            {
+                case 1: return entry.Changed;
+                case 2: return entry.Draft==true;
+                case 3: return entry.Draft==false;
+                case 4: return entry.Instruction.CanEvaluate && !entry.Draft.HasValue;
+                case 5: return entry.Differs;
+                default: return true;
+            }
+        }
         void Filter()
         {
-            string query = search.Text.Trim();
-            list.Rows.Clear();
-            foreach (var row in entries)
+            string query=search.Text.Trim();
+            var keep=list.CurrentRow==null ? null : list.CurrentRow.Tag;
+            binding=true;
+            try
             {
-                if (kind.SelectedIndex > 0 && (string)kind.SelectedItem != row.Kind) continue;
-                if (row.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase) < 0 &&
-                    row.Expression.IndexOf(query,StringComparison.OrdinalIgnoreCase) < 0) continue;
-                list.Rows.Add(row.Kind,row.Source,row.Expression,
-                    row.Value.HasValue ? row.Value.Value.ToString(CultureInfo.InvariantCulture) : "—");
+                list.Rows.Clear();
+                int selected=0;
+                foreach(var entry in entries)
+                {
+                    var rule=entry.Instruction;
+                    if (!Includes(entry) || kind.SelectedIndex>0 && (string)kind.SelectedItem!=rule.Kind) continue;
+                    if (rule.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0 &&
+                        rule.Expression.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0) continue;
+                    var row=list.Rows[list.Rows.Add(rule.Kind,rule.Source,rule.Expression,
+                        rule.Value.HasValue ? WorldEntry.Format(rule.Value) : "—",
+                        entry.Verdict(entry.Saved,field.OriginalText),entry.Verdict(entry.Draft,field.ValueText),
+                        entry.Verdict(entry.Other,field.ComparisonText))];
+                    row.Tag=entry;
+                    if (entry==keep) selected=row.Index;
+                    if (entry.Changed) row.Cells[5].Style.BackColor=ReferenceUi.Gold;
+                    if (entry.Differs) row.Cells[6].Style.BackColor=Color.FromArgb(219,237,249);
+                }
+                if(list.RowCount>0) list.CurrentCell=list[0,selected];
             }
-            count.Text = entries.Length == 0 ? "未找到可辨認的引用，仍可能由遊戲引擎或其他腳本處理。" :
-                "顯示 " + list.RowCount + " / " + entries.Length + " 條引用　相同來源的重複指令已合併";
+            finally {binding=false;}
+            count.Text=entries.Length==0 ? "未找到可辨認的引用，仍可能由遊戲引擎或其他腳本處理。" :
+                "顯示 "+list.RowCount+" / "+entries.Length+" 條引用　草稿共改變 "+entries.Count(e=>e.Changed)+
+                " 條判斷　同檔重複指令已合併";
+            SelectSource();
+        }
+        void SelectSource()
+        {
+            string next=list.CurrentRow==null ? null : (string)list.CurrentRow.Cells[1].Value;
+            if (source==next && next!=null) return;
+            source=next;
+            fields=source==null ? new WorldEntry[0] : index.KeysForSource(source).Select(lookup).ToArray();
+            ListVariables();
+        }
+        void ListVariables()
+        {
+            string query=sourceSearch.Text.Trim(), caption=StoryCatalog.Query(query);
+            binding=true;
+            try
+            {
+                linked.Rows.Clear();
+                int selected=0;
+                foreach(var entry in fields)
+                {
+                    if (!entry.Matches(query,caption)) continue;
+                    var kinds=index.Details(entry.Name).Where(r=>String.Equals(r.Source,source,StringComparison.OrdinalIgnoreCase))
+                        .Select(r=>r.Kind).Distinct();
+                    var row=linked.Rows[linked.Rows.Add(entry.Caption,entry.Name,entry.OriginalText,
+                        entry.ValueText,entry.ComparisonText,String.Join("、",kinds))];
+                    row.Tag=entry;
+                    if (entry.Changed) row.Cells[3].Style.BackColor=ReferenceUi.Gold;
+                    if (String.Equals(entry.Name,query.Length==0 ? field.Name : query,StringComparison.OrdinalIgnoreCase))
+                        selected=row.Index;
+                }
+                if(linked.RowCount>0) linked.CurrentCell=linked[0,selected];
+            }
+            finally {binding=false;}
+            file.Text=source==null ? "  沒有符合的引用" :
+                "  同檔變數　"+source+"　"+linked.RowCount+" / "+fields.Length+" 筆";
+            open.Enabled=Current!=null;
         }
     }
 }

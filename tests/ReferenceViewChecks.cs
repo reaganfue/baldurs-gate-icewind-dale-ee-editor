@@ -1,0 +1,419 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace ThreeRealms
+{
+    internal static class ReferenceViewChecks
+    {
+        const string Counter="DRIZZTGNOLLS", Death="SPRITE_IS_DEADDRIZZT";
+        static void Need(bool ok,string message) { if(!ok) throw new InvalidDataException(message); }
+        static T Find<T>(Control host,string name) where T:Control
+        {
+            var item=host.Controls.Find(name,true).OfType<T>().SingleOrDefault();
+            Need(item!=null,"Missing "+name);
+            return item;
+        }
+        static Button Button(Control host,string name) { return Find<Button>(host,name); }
+        static DataGridView Grid(Control host,string name) { return Find<DataGridView>(host,name); }
+        static void Inspect(Form parent,string button,string name,Action<Form> check)
+        {
+            bool seen=false;
+            Exception failure=null;
+            var clock=Stopwatch.StartNew();
+            using(var timer=new Timer {Interval=40})
+            {
+                timer.Tick+=delegate {
+                    var dialog=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f!=parent && f.Modal && f.Visible);
+                    if(dialog==null) return;
+                    timer.Stop();
+                    try
+                    {
+                        Need(!dialog.InvokeRequired && dialog.Name==name,"Unexpected window or thread for "+name);
+                        seen=true;
+                        check(dialog);
+                    }
+                    catch(Exception ex) {failure=ex;}
+                    finally {if(dialog.Visible) dialog.Close();}
+                };
+                var trigger=Button(parent,button);
+                Need(trigger.Enabled && trigger.Visible,"Inactive "+button);
+                timer.Start();
+                trigger.PerformClick();
+                while(!seen && failure==null && clock.Elapsed.TotalSeconds<40)
+                {
+                    Application.DoEvents();
+                    System.Threading.Thread.Sleep(10);
+                }
+            }
+            if(failure!=null) throw failure;
+            Need(seen,"Missing "+name);
+        }
+        static string SlotPath(string root,string slot,byte[] bytes)
+        {
+            var path=Path.Combine(Directory.CreateDirectory(Path.Combine(root,slot)).FullName,"BALDUR.GAM");
+            File.WriteAllBytes(path,bytes);
+            return path;
+        }
+        static void Dialogue(string folder,string file,string commands)
+        {
+            var code=Encoding.ASCII.GetBytes(commands);
+            using(var writer=new BinaryWriter(File.Create(Path.Combine(folder,file+".DLG"))))
+            {
+                writer.Write(Encoding.ASCII.GetBytes("DLG V1.0"));
+                foreach(int field in new[]{0,52,0,52,52,1,60,0,60,0,0,60,code.Length}) writer.Write(field);
+                writer.Write(code);
+            }
+        }
+        static ResourceCatalog Catalog(string root)
+        {
+            var folder=Directory.CreateDirectory(Path.Combine(root,"override")).FullName;
+            var locale=Directory.CreateDirectory(Path.Combine(root,"lang","zh_TW")).FullName;
+            using(var writer=new BinaryWriter(File.Create(Path.Combine(locale,"dialog.tlk"))))
+            {
+                writer.Write(Encoding.ASCII.GetBytes("TLK V1  "));
+                writer.Write((ushort)0); writer.Write(0); writer.Write(18);
+            }
+            using(var writer=new BinaryWriter(File.Create(Path.Combine(root,"chitin.key"))))
+            {
+                writer.Write(Encoding.ASCII.GetBytes("KEY V1  "));
+                writer.Write(0); writer.Write(0); writer.Write(24); writer.Write(24);
+            }
+            Dialogue(folder,"DRIZZT",
+                "Global(\"DRIZZTGNOLLS\",\"GLOBAL\",12)\nGlobal(\"drizztgnolls\",\"GLOBAL\",11)\n"+
+                "GlobalGT(\"DRIZZTGNOLLS\",\"GLOBAL\",5)\nSetGlobal(\"DRIZZTGNOLLS\",\"GLOBAL\",12)\n"+
+                "!Dead(\"DRIZZT\")\nGlobal(\"HELPDRIZZT\",\"GLOBAL\",0)\n"+
+                "Global(\"LOCAL_ONLY\",\"LOCALS\",1)\nGlobal(\"MOD_OTHER\",\"GLOBAL\",-9)\n"+
+                "Global(\"AMOD_OTHER_FLAG\",\"GLOBAL\",0)\nGlobal(\"GONE\",\"GLOBAL\",0)\n"+
+                "Global(\"BADTYPE\",\"GLOBAL\",1)\nGlobal(\"TIMERONLY\",\"GLOBAL\",TIME_DAY)\n"+
+                "Global(\"UNSAVED\",\"GLOBAL\",0)\n");
+            Dialogue(folder,"DRIZZT2","Global(\"DRIZZTGNOLLS\",\"GLOBAL\",13)\nGlobal(\"ELSEWHERE\",\"GLOBAL\",1)\n");
+            return ResourceCatalog.Open(root,"zh_TW");
+        }
+        static void Picture(Form form,string[] args,string name)
+        {
+            if(args.Length<2) return;
+            Application.DoEvents();
+            using(var bmp=new Bitmap(form.Width,form.Height))
+            {
+                form.DrawToBitmap(bmp,new Rectangle(Point.Empty,form.Size));
+                bmp.Save(Path.Combine(args[1],name+".png"));
+            }
+        }
+        static void Run(string root,string[] args)
+        {
+            var catalog=Catalog(root);
+            var data=SaveData.Parse(Slot.ReadGam(args[0]));
+            data.Globals.Set(Counter,11);
+            data.Globals.Set("GONE",0);
+            data.Globals.Set("MOD_OTHER",-9);
+            data.Globals.Set("BADTYPE",1);
+            data.Globals.Set("UNUSED",1);
+            var saved=data.Bytes;
+            saved[SaveData.Parse(saved).Globals.Find("BADTYPE").Offset+0x20]=8;
+            var session=new SaveSession(SlotPath(root,"000000001-遭遇",saved));
+            var other=SaveData.Parse(saved);
+            other.Globals.Set(Counter,13);
+            other.Globals.Set(Death,1);
+            string source=SlotPath(root,"000000002-對照",other.Bytes);
+            var local=session.Game.Globals;
+            local.Set(Counter,12);
+            local.Set("HELPDRIZZT",0);
+            local.Set("MOD_OTHER",-8);
+            local.Set("UNUSED",2);
+            local.Remove("GONE");
+            var before=session.Game.Bytes;
+            using(var form=new Form {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,
+                Location=new Point(-5000,-5000),ClientSize=new Size(920,420),Font=new Font("Microsoft JhengHei UI",10)})
+            {
+                var world=new WorldStateView(new Preferences()){Dock=DockStyle.Fill};
+                form.Controls.Add(world);
+                form.Show();
+                world.SetContext(GameProfile.All[0],session,catalog);
+                world.SetComparison(source);
+                int changed=0;
+                world.Changed+=delegate {changed++;};
+                var tabs=Find<TabControl>(form,"WorldPages");
+                // Keep the scan unresolved until the modal has opened, regardless of machine speed.
+                var pending=typeof(WorldStateView).GetField("pendingIndex",BindingFlags.NonPublic|BindingFlags.Instance);
+                var delayed=new TaskCompletionSource<WorldReferences>();
+                pending.SetValue(world,delayed.Task);
+                Inspect(form,"CheckProgress","ProgressDialog",review=>{
+                    var read=Button(review,"ReviewSources");
+                    Need(!read.Enabled && read.Text=="查詢中…","Progress did not automatically join the main scan");
+                    world.SetContext(GameProfile.All[0],session,Catalog(Path.Combine(root,"replacement")));
+                    Need(review.DialogResult==DialogResult.Cancel,"A catalog switch did not cancel the waiting review");
+                    delayed.SetResult(WorldReferences.Load(root,"zh_TW"));
+                    Application.DoEvents();
+                    Need(typeof(WorldStateView).GetField("index",BindingFlags.NonPublic|BindingFlags.Instance)
+                        .GetValue(world)==null,"A delayed scan repopulated the replacement catalog");
+                });
+                var replacement=Path.Combine(root,"replacement");
+                File.WriteAllText(Path.Combine(replacement,"override","MISSING.DLG"),"bad");
+                var partial=new TaskCompletionSource<WorldReferences>();
+                pending.SetValue(world,partial.Task);
+                Inspect(form,"CheckProgress","ProgressDialog",review=>{
+                    Find<TextBox>(review,"ReviewSearch").Text="does_not_exist";
+                    partial.SetResult(WorldReferences.Load(replacement,"zh_TW"));
+                    Application.DoEvents();
+                    Need(Find<Label>(review,"ReviewImpact").Text.Contains("部分"),
+                        "A partial scan must stay visible even with an empty filter");
+                });
+                world.SetContext(GameProfile.All[0],session,catalog);
+                Inspect(form,"CheckProgress","ProgressDialog",review=>{
+                    var button=Button(review,"ReviewSources");
+                    var impact=Find<Label>(review,"ReviewImpact");
+                    Need(button.Enabled && button.Text=="載入腳本索引" && impact.Text.Contains("尚未載入"),
+                        "Unloaded index mistaken for no change");
+                    button.PerformClick();
+                    var watch=Stopwatch.StartNew();
+                    while(button.Text!="查看引用…" && watch.Elapsed.TotalSeconds<8)
+                    {
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(12);
+                    }
+                    var filter=Find<ComboBox>(review,"ReviewGroup");
+                    filter.SelectedItem="判斷改變";
+                    Need(button.Enabled && Grid(review,"ReviewList").RowCount==2,"Expected exactly two changed keys");
+                    var query=Find<TextBox>(review,"ReviewSearch");
+                    query.Text=Counter;
+                    Need(impact.Text.Contains("變為符合 1") && impact.Text.Contains("不再符合 1"),
+                        "Wrong impact direction or count");
+                    Picture(review,args,"ProgressImpact");
+                    Inspect(review,"ReviewSources","ReferenceDialog",refs=>{
+                        Find<ComboBox>(refs,"ReferenceResult").SelectedItem="與對照判斷不同";
+                        Need(Grid(refs,"ReferenceList").RowCount==2,"Wrong comparison verdict filter");
+                    });
+                    Need(query.Text==Counter && (string)Grid(review,"ReviewFields")[1,0].Value==Counter,
+                        "Closing references lost progress selection");
+                    filter.SelectedItem="待儲存";
+                    query.Text="GONE";
+                    Need(impact.Text.Contains("待刪除"),"Deletion lost its unknown status");
+                    query.Text="HELPDRIZZT";
+                    Need(impact.Text.Contains("未記錄"),"New field shown as zero before editing");
+                    query.Text="UNUSED";
+                    Need(impact.Text.Contains("未找到"),"No references reported as unchanged");
+                    query.Text="ZZZ_UNKNOWN";
+                    Need(!button.Enabled && Grid(review,"ReviewList").RowCount==0,"Button still targets filtered-out key");
+                    query.Text=Counter;
+                    Inspect(review,"ReviewSources","ReferenceDialog",refs=>{
+                        Find<TextBox>(refs,"ReferenceSearch").Text="drizzt.dlg";
+                        Find<TextBox>(refs,"SourceSearch").Text=Death;
+                        Button(refs,"OpenSourceVariable").PerformClick();
+                    });
+                });
+                Need(tabs.SelectedIndex==3 && Find<TextBox>(form,"NpcKey").Text==Death,"Nested navigation lost NPC");
+                tabs.SelectedIndex=2;
+                Find<TextBox>(form,"StorySearch").Text=Counter;
+                Need(Find<TextBox>(form,"StoryKey").Text==Counter,"Wrong story selected");
+                Inspect(form,"StorySources","ReferenceDialog",dialog=>{
+                    var list=Grid(dialog,"ReferenceList");
+                    Need(list.Columns.Count>=7,"No saved, draft and comparison verdicts on the reference rows");
+                    var linked=Grid(dialog,"SourceVariables");
+                    Need(list.ReadOnly && linked.ReadOnly && list.Columns[6].Visible,"Cannot compare read-only judgments");
+                    var kind=Find<ComboBox>(dialog,"ReferenceKind");
+                    var result=Find<ComboBox>(dialog,"ReferenceResult");
+                    var search=Find<TextBox>(dialog,"ReferenceSearch");
+                    kind.SelectedItem="判斷";
+                    search.Text="drizzt.dlg";
+                    result.SelectedItem="草稿改變判斷";
+                    Need(list.RowCount==2,"Wrong number of changed checks");
+                    var equal=list.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Cells[3].Value=="12");
+                    Need((string)equal.Cells[4].Value=="不符合" && (string)equal.Cells[5].Value=="符合" &&
+                        (string)equal.Cells[6].Value=="不符合","Equality not evaluated independently");
+                    Need(linked.RowCount==9 && !linked.Rows.Cast<DataGridViewRow>().Any(r=>
+                        (string)r.Cells[1].Value=="ELSEWHERE" || (string)r.Cells[1].Value=="LOCAL_ONLY"),
+                        "Wrong exact-source set or duplicate keys");
+                    var byName=Find<TextBox>(dialog,"SourceSearch");
+                    Picture(dialog,args,"ReferenceImpact");
+                    byName.Text="崔斯特瑞姆";
+                    Need(linked.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value==Death),
+                        "Indirect death key missing from alias search");
+                    byName.Text="MOD_OTHER";
+                    Need((string)linked.CurrentRow.Cells[1].Value=="MOD_OTHER","Partial key took precedence");
+                    byName.Clear();
+                    result.SelectedItem="草稿符合";
+                    Need(list.RowCount==2,"Wrong true checks");
+                    result.SelectedItem="草稿不符合";
+                    Need(list.RowCount==1,"Wrong false checks");
+                    result.SelectedItem="全部結果";
+                    kind.SelectedItem="寫入";
+                    Need(list.RowCount==1 && (string)list[5,0].Value=="—","Assignment misreported as condition");
+                    search.Text="no_such_file";
+                    Need(list.RowCount==0 && linked.RowCount==0 && !Button(dialog,"OpenSourceVariable").Enabled,
+                        "Stale source after empty filter");
+                    search.Clear();
+                    byName.Text=Death;
+                    Need(linked.RowCount==1 && (string)linked[2,0].Value=="未記錄" &&
+                        (string)linked[4,0].Value=="1","Death value imported or absent");
+                    Button(dialog,"OpenSourceVariable").PerformClick();
+                });
+                Need(tabs.SelectedIndex==3 && Find<TextBox>(form,"NpcKey").Text==Death,"Wrong NPC jump");
+                Inspect(form,"NpcSources","ReferenceDialog",dialog=>{
+                    var list=Grid(dialog,"ReferenceList");
+                    Need(list.RowCount==1 && (string)list[5,0].Value=="—","Death inferred from a counter");
+                    Find<TextBox>(dialog,"SourceSearch").Text="MOD_OTHER";
+                    Button(dialog,"OpenSourceVariable").PerformClick();
+                });
+                Need(tabs.SelectedIndex==0 && Find<TextBox>(form,"GlobalName").Text=="MOD_OTHER","Wrong raw jump");
+                Inspect(form,"GlobalSources","ReferenceDialog",dialog=>{
+                    var list=Grid(dialog,"ReferenceList");
+                    Need((string)list[4,0].Value=="符合" && (string)list[5,0].Value=="不符合","Signed comparison");
+                    Find<TextBox>(dialog,"SourceSearch").Text="HELPDRIZZT";
+                    Button(dialog,"OpenSourceVariable").PerformClick();
+                });
+                Need(tabs.SelectedIndex==2 && Find<TextBox>(form,"StoryKey").Text=="HELPDRIZZT","Wrong story jump");
+                Inspect(form,"StorySources","ReferenceDialog",dialog=>{
+                    var list=Grid(dialog,"ReferenceList");
+                    Need((string)list[4,0].Value=="未記錄" && (string)list[5,0].Value=="符合" &&
+                        (string)list[6,0].Value=="未記錄","Missing value treated as zero");
+                    Find<ComboBox>(dialog,"ReferenceResult").SelectedItem="草稿改變判斷";
+                    Need(list.RowCount==0,"Unknown to true treated as a proven change");
+                });
+                world.SetComparison(null);
+                tabs.SelectedIndex=0;
+                foreach(var key in new[]{"GONE","BADTYPE","TIMERONLY"})
+                {
+                    Find<TextBox>(form,"GlobalSearch").Text=key;
+                    Inspect(form,"GlobalSources","ReferenceDialog",dialog=>{
+                        var list=Grid(dialog,"ReferenceList");
+                        Need(!list.Columns[6].Visible && !Grid(dialog,"SourceVariables").Columns[4].Visible,
+                            "Comparison leaked after clearing");
+                        string expected=key=="GONE" ? "待刪除" : key=="BADTYPE" ? "無法判讀" : "—";
+                        Need((string)list[5,0].Value==expected,"Wrong draft verdict for "+key);
+                    });
+                }
+                Find<TextBox>(form,"GlobalSearch").Text=Counter;
+                var otherFolder=Directory.CreateDirectory(Path.Combine(root,"second-install")).FullName;
+                var otherCatalog=Catalog(otherFolder);
+                Dialogue(Path.Combine(otherFolder,"override"),"DRIZZT","Global(\"DRIZZTGNOLLS\",\"GLOBAL\",9)\n");
+                Inspect(form,"CheckProgress","ProgressDialog",review=>{
+                    Find<TextBox>(review,"ReviewSearch").Text=Counter;
+                    Inspect(review,"ReviewSources","ReferenceDialog",dialog=>{
+                        world.SetContext(GameProfile.All[0],session,otherCatalog);
+                        Need(dialog.DialogResult==DialogResult.Cancel,"Old references stayed open after the catalog changed");
+                    });
+                    Need(review.DialogResult==DialogResult.Cancel,"Progress remained tied to a stale catalog");
+                });
+                Inspect(form,"GlobalSources","ReferenceDialog",dialog=>{
+                    Need(Grid(dialog,"ReferenceList").Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[3].Value=="9") &&
+                        !Grid(dialog,"ReferenceList").Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[3].Value=="12"),
+                        "Old override survived a catalog refresh");
+                    world.SetContext(GameProfile.All[0],new SaveSession(source),otherCatalog);
+                    Need(dialog.DialogResult==DialogResult.Cancel,"Reference dialog survived a slot change");
+                });
+                Need(tabs.SelectedIndex==0,"Late selection crossed into a different save");
+                world.SetContext(GameProfile.All[0],session,null);
+                Inspect(form,"CheckProgress","ProgressDialog",review=>{
+                    Need(!Button(review,"ReviewSources").Enabled && Find<Label>(review,"ReviewImpact").Text.Contains("圖鑑"),
+                        "Missing catalog must not reuse the previous installation");
+                });
+                Need(changed==0 && session.Game.Bytes.SequenceEqual(before) &&
+                    File.ReadAllBytes(session.Target).SequenceEqual(saved) && File.ReadAllBytes(source).SequenceEqual(other.Bytes),
+                    "Inspection changed a draft or file");
+            }
+        }
+        static void CheckReunion(string root,string[] args)
+        {
+            const string key="BG1DRIZZTITEM";
+            var saved=SaveData.Parse(Slot.ReadGam(args[2]));
+            saved.Globals.Set(key,0);
+            var path=SlotPath(root,"000000003-二代重逢",saved.Bytes);
+            var session=new SaveSession(path);
+            session.Game.Globals.Set(key,1);
+            byte[] before=session.Game.Bytes;
+            using(var host=new Form {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,
+                Location=new Point(-5000,-5000),ClientSize=new Size(920,420),Font=new Font("Microsoft JhengHei UI",10)})
+            {
+                var world=new WorldStateView(new Preferences()){Dock=DockStyle.Fill};
+                host.Controls.Add(world);
+                host.Show();
+                world.SetContext(GameProfile.All[1],session,ResourceCatalog.Open(args[3],"zh_CN"));
+                var tabs=Find<TabControl>(host,"WorldPages");
+                var scan=Button(host,"ScanGlobals");
+                scan.PerformClick();
+                Need(!scan.Enabled,"The main index scan did not start");
+                Inspect(host,"CheckProgress","ProgressDialog",review=>{
+                    var read=Button(review,"ReviewSources");
+                    Need(read.Text!="載入腳本索引","Opening review lost a running scan");
+                    var watch=Stopwatch.StartNew();
+                    while((!scan.Enabled || read.Text=="查詢中…") && watch.Elapsed.TotalSeconds<40)
+                    {
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(15);
+                    }
+                    Need(scan.Enabled && read.Text=="查看引用…","The review did not pick up the scan already running");
+                    Need(Find<Label>(review,"ReviewImpact").Text.Contains("變為符合 1") &&
+                        Find<Label>(review,"ReviewImpact").Text.Contains("不再符合 2"),"Wrong reunion totals");
+                });
+                tabs.SelectedIndex=2;
+                Find<TextBox>(host,"StorySearch").Text=key;
+                Inspect(host,"StorySources","ReferenceDialog",dialog=>{
+                    var result=Find<ComboBox>(dialog,"ReferenceResult");
+                    result.SelectedItem="草稿改變判斷";
+                    var list=Grid(dialog,"ReferenceList");
+                    Need(!list.Columns[6].Visible && !result.Items.Contains("與對照判斷不同"),"Unexpected other slot");
+                    Need(list.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value=="AR0602.BCS" &&
+                        (string)r.Cells[3].Value=="0" && (string)r.Cells[5].Value=="不符合"),"Lost the opening test");
+                    Find<TextBox>(dialog,"ReferenceSearch").Text="C6DRIZZ1";
+                    var changed=list.Rows.Cast<DataGridViewRow>().ToArray();
+                    Need(changed.Any(r=>(string)r.Cells[3].Value=="0" && (string)r.Cells[4].Value=="符合" &&
+                        (string)r.Cells[5].Value=="不符合") && changed.Any(r=>(string)r.Cells[3].Value=="1" &&
+                        (string)r.Cells[4].Value=="不符合" && (string)r.Cells[5].Value=="符合"),
+                        "Wrong reunion checks at 0 and 1");
+                    Picture(dialog,args,"ReunionImpact");
+                    dialog.Size=dialog.MinimumSize;
+                    Find<TextBox>(dialog,"SourceSearch").Text="WORKINGFORBODHI";
+                    Need(Grid(dialog,"SourceVariables").RowCount==1 && Button(dialog,"OpenSourceVariable").Enabled,
+                        "Bodhi missing from the same dialogue");
+                    Picture(dialog,args,"ReunionSmall");
+                    Button(dialog,"OpenSourceVariable").PerformClick();
+                });
+                Need(tabs.SelectedIndex==2 && Find<TextBox>(host,"StoryKey").Text=="WORKINGFORBODHI" &&
+                    session.Game.Bytes.SequenceEqual(before) && File.ReadAllBytes(path).SequenceEqual(saved.Bytes),
+                    "Wrong reunion target or modification during inspection");
+            }
+        }
+        [STAThread]
+        static int Main(string[] args)
+        {
+            var root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"ReferenceView-"+Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                Application.EnableVisualStyles();
+                Control.CheckForIllegalCrossThreadCalls=true;
+                // Keep the WinForms synchronization context alive across nested dialogs and asynchronous scans.
+                Exception failure=null;
+                EventHandler start=null;
+                start=delegate
+                {
+                    Application.Idle-=start;
+                    try
+                    {
+                        Run(root,args);
+                        Console.WriteLine("PASS reference judgments and same-source navigation");
+                        if(args.Length>=4)
+                        {
+                            CheckReunion(root,args);
+                            Console.WriteLine("PASS BG2EE 0 to 1 opening, reunion dialogue and faction navigation");
+                        }
+                    }
+                    catch(Exception ex) { failure=ex; }
+                    finally {Application.ExitThread();}
+                };
+                Application.Idle+=start;
+                Application.Run();
+                if(failure!=null) throw failure;
+                return 0;
+            }
+            catch(Exception ex) {Console.Error.WriteLine(ex); return 1;}
+            finally { Directory.Delete(root,true); }
+        }
+    }
+}

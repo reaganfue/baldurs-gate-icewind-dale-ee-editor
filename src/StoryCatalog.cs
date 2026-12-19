@@ -9,6 +9,7 @@ namespace ThreeRealms
     internal static class StoryCatalog
     {
         internal const string Death = "SPRITE_IS_DEAD";
+        internal const string GraveyardDrizzt = Death + "C6DRIZZ2";
         static readonly StoryChoice[] DeathChoices = {
             new StoryChoice(0,"死亡計數為零"), new StoryChoice(1,"記錄一次死亡")
         };
@@ -126,7 +127,9 @@ namespace ThreeRealms
             {
                 yield return new StoryRule("BG1DRIZZTITEM","跨代相關","崔斯特・二代重逢條件",
                     "二代開場依隊伍持有的冰亡、閃光或秘銀鎖子甲，可能將 0 重新設成 1。相關死亡計數只查目前二代存檔，無法證明一代的擊殺者。改值不會重播已結束的對話。",
-                    "AR0602.BCS、C6DRIZZ1.DLG","SPRITE_IS_DEADDRIZZT",new StoryChoice(0,"未標記持有裝備"),new StoryChoice(1,"標記持有裝備"));
+                    "AR0602.BCS、C6DRIZZ1.DLG",
+                    "DRIZZTENCOUNTER DRIZZTFIGHTBODHI ATTACKEDDRIZZT SPRITE_IS_DEADDRIZZT SPRITE_IS_DEADC6DRIZZ2",
+                    new StoryChoice(0,"未標記持有裝備"),new StoryChoice(1,"標記持有裝備"));
                 foreach (var item in ImportItem.Rules.Skip(3))
                 {
                     bool pantaloons = item.Code == "MISC47";
@@ -159,6 +162,11 @@ namespace ThreeRealms
                 string note = names.Length > 1 ? "多個名稱共用此代號，改動會影響同一筆計數。" :
                     "同代號可能有多個個體。";
                 if (id == "DRIZZT") note = "二代重逢另查裝備標記，請見「跨代繼承」。";
+                if (game == "BG2EE" && id == "C6DRIZZ2")
+                {
+                    title = (names.Length == 0 ? "崔斯特" : title) + "・墓園";
+                    note = "芭荻巢穴的 AR0809.BCS 查的是 C6DRIZZ2，與 DRIZZT 分開記錄。";
+                }
                 yield return new StoryRule(Death + id,"NPC 與生死",title,
                     "只調整死亡計數，無法據此確定擊殺者或目前是否存活。設為 0 不會復活角色。" + note,
                     names.Length > 0 ? "圖鑑 CRE 的死亡代號 " + id : related.Contains(id) ?

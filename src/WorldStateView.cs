@@ -48,8 +48,11 @@ namespace ThreeRealms
         string otherSlot, filter = WorldEntry.All;
         ResourceCatalog catalog;
         WorldReferences index;
-        bool refreshing, scanning;
+        bool refreshing;
+        Task<WorldReferences> pendingIndex;
+        bool scanning { get { return pendingIndex!=null; } }
         int scanTicket;
+        event Action InspectionInvalidated;
         internal event EventHandler Changed;
 
         internal WorldStateView(Preferences preferences)
@@ -152,6 +155,14 @@ namespace ThreeRealms
         {
             return stories.FindRule(key) ?? npcs.FindRule(key);
         }
+        DialogResult Inspect(Form dialog,IWin32Window owner)
+        {
+            // A background catalog reload can finish while a nested modal is pumping messages.
+            Action cancel=()=>dialog.DialogResult=DialogResult.Cancel;
+            InspectionInvalidated+=cancel;
+            try { return dialog.ShowDialog(owner); }
+            finally { InspectionInvalidated-=cancel; }
+        }
         void ShowProgress()
         {
             var before = target;
@@ -159,16 +170,36 @@ namespace ThreeRealms
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
             var source=comparisonSession;
             var game=profile;
-            Func<bool> current=()=>before==target && game==profile && source==comparisonSession;
-            using (var dialog=new ProgressDialog(Font,slot,otherSlot,rows,rules,FindRule))
+            var resources=catalog;
+            Func<bool> current=()=>before==target && game==profile && source==comparisonSession && resources==catalog;
+            using (var dialog=new ProgressDialog(Font,slot,otherSlot,rows,rules,FindRule,index,resources!=null))
             {
+                dialog.LoadSources=async ()=>{
+                    Func<bool> active=()=>!dialog.IsDisposed && dialog.Visible && current();
+                    if (active() && index==null) await ScanIndex(dialog,active);
+                    if (!active())
+                    {
+                        if (!dialog.IsDisposed) dialog.DialogResult=DialogResult.Cancel;
+                        return null;
+                    }
+                    return index;
+                };
+                // An open review owns feedback for any scan already started on the main page.
+                if (scanning) dialog.VisibleChanged+=async delegate {
+                    if (dialog.Visible && current()) await dialog.LoadIndex();
+                };
+                dialog.BrowseSources=key=>{
+                    string selected=current() ? ShowReferences(dialog,key) : null;
+                    if (!current()) dialog.DialogResult=DialogResult.Cancel;
+                    return selected;
+                };
                 dialog.EditRelated=rule=>{
                     var selected=current() ? EditRelated(dialog,rule) : null;
                     // A nested dialog can run the message loop while the parent reloads its live rows.
                     if (!current()) dialog.DialogResult=DialogResult.Cancel;
                     return selected;
                 };
-                if (dialog.ShowDialog(this)==DialogResult.OK && current()) GoToRecord(dialog.SelectedName);
+                if (Inspect(dialog,this)==DialogResult.OK && current()) GoToRecord(dialog.SelectedName);
             }
         }
         string EditRelated(IWin32Window owner,StoryRule rule)
@@ -287,8 +318,9 @@ namespace ThreeRealms
             bool newSlot = session != target || profile != game;
             if (newSlot || resources != catalog)
             {
+                if (InspectionInvalidated!=null) InspectionInvalidated();
                 scanTicket++;
-                scanning = false;
+                pendingIndex = null;
             }
             if (profile != game || resources != catalog)
             {
@@ -371,6 +403,8 @@ namespace ThreeRealms
                             rows.Add(new WorldEntry(item.Name,null,item,bg,catalog));
                         }
                 var suggested = new List<string>(Favorites);
+                var graveyard=profile.Id=="BG2EE" ? npcs.FindRule(StoryCatalog.GraveyardDrizzt) : null;
+                if (graveyard!=null) suggested.Add(graveyard.Key);
                 if (inspected != null) suggested.Add(inspected);
                 if (bg)
                 {
@@ -387,6 +421,12 @@ namespace ThreeRealms
                     var byKey = rules.ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
                     foreach (var row in rows)
                     {
+                        if (graveyard!=null && String.Equals(row.Name,graveyard.Key,StringComparison.OrdinalIgnoreCase))
+                        {
+                            row.Caption=graveyard.Title+"・死亡計數";
+                            row.Detail=graveyard.Description+"\r\n依據　"+graveyard.Sources;
+                            continue;
+                        }
                         StoryRule rule;
                         if (!byKey.TryGetValue(row.Name,out rule)) continue;
                         row.Caption = rule.Title;
@@ -394,7 +434,10 @@ namespace ThreeRealms
                         row.Category = rule.Category;
                     }
                 }
-                rows.Sort((a,b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
+                // Comparison shows the first spelling of a duplicate key. Keep file order for ties.
+                var ordered=rows.OrderBy(row=>row.Name,StringComparer.OrdinalIgnoreCase).ToArray();
+                rows.Clear();
+                rows.AddRange(ordered);
             }
             progress.Enabled = compare.Enabled = search.Enabled = target != null;
             add.Enabled = target != null && target.Game.Globals.InsertError == null;
@@ -563,6 +606,7 @@ namespace ThreeRealms
             if (path != null && profile.IsKnownOtherRoot(path))
                 throw new InvalidDataException("請選擇同一款遊戲的存檔。一代轉二代請用「跨代繼承」。");
             var other = path == null ? null : new SaveSession(path);
+            if (other!=comparisonSession && InspectionInvalidated!=null) InspectionInvalidated();
             comparisonSession = other;
             otherSlot = other == null ? null : Path.GetFileName(other.Cloud ? other.Target : Path.GetDirectoryName(other.Target));
             inspected = null;
@@ -603,47 +647,78 @@ namespace ThreeRealms
             if (pages.SelectedTab == storyPage) return stories.SelectedKey;
             return Current == null ? null : Current.Name;
         }
+        async Task<bool> ScanIndex(IWin32Window owner,Func<bool> active)
+        {
+            var resources=catalog;
+            if (pendingIndex==null)
+            {
+                scanTicket++;
+                index=null;
+                pendingIndex=Task.Run(()=>WorldReferences.Load(resources.Root,resources.Language));
+                Rebuild(null);
+            }
+            // The progress dialog may join a scan started on the main page.
+            int ticket=scanTicket;
+            var pending=pendingIndex;
+            string error=null;
+            WorldReferences result=null;
+            try
+            {
+                result=await pending;
+                if (!result.Readable) error=result.Warning;
+            }
+            catch (Exception ex) { error=ex.Message; }
+            if (IsDisposed || ticket!=scanTicket || resources!=catalog) return false;
+            if (pendingIndex==pending)
+            {
+                pendingIndex=null;
+                if (error==null) index=result;
+                Rebuild(null);
+            }
+            if (!active()) return false;
+            if (error==null) return true;
+            MessageBox.Show(owner,error,"無法讀取腳本索引",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            return false;
+        }
         async void LoadIndex(bool showSources)
         {
             string selected = FocusedVariable();
             var page = pages.SelectedTab;
             var before = target;
+            var source = comparisonSession;
             var resources = catalog;
             if (scanning || resources == null || (showSources && selected == null)) return;
-            if (index == null || !showSources)
-            {
-                int ticket = ++scanTicket;
-                scanning = true;
-                index = null;
-                Rebuild(null);
-                string error = null;
-                try
-                {
-                    var result = await Task.Run(() => WorldReferences.Load(resources.Root,resources.Language));
-                    if (IsDisposed || ticket != scanTicket || resources != catalog) return;
-                    if (result.Readable) index = result;
-                    else error = result.Warning;
-                }
-                catch (Exception ex) { error = ex.Message; }
-                if (IsDisposed || ticket != scanTicket || resources != catalog) return;
-                scanning = false;
-                Rebuild(null);
-                if (error != null)
-                {
-                    if (Visible && target == before && pages.SelectedTab == page && (!showSources || FocusedVariable()==selected))
-                        MessageBox.Show(this,error,"無法讀取腳本索引",MessageBoxButtons.OK,MessageBoxIcon.Warning);
-                    return;
-                }
-            }
+            if ((index==null || !showSources) && !await ScanIndex(this,()=>Visible && InspectionInvalidated==null && target==before &&
+                pages.SelectedTab==page && (!showSources || (source==comparisonSession && FocusedVariable()==selected)))) return;
             if (!Visible || target != before || pages.SelectedTab != page) return;
             if (!showSources)
             {
                 if (index.Incomplete) MessageBox.Show(this,index.Warning,"部分資源無法讀取");
                 return;
             }
-            if (FocusedVariable() != selected) return;
-            using (var dialog = new ReferenceDialog(Font,index,selected,target.Game.Globals.Find(selected)))
-                dialog.ShowDialog(this);
+            if (FocusedVariable() != selected || source!=comparisonSession) return;
+            GoToRecord(ShowReferences(this,selected));
+        }
+
+        string ShowReferences(IWin32Window owner,string selected)
+        {
+            var before=target;
+            var source=comparisonSession;
+            var currentIndex=index;
+            if (before==null || currentIndex==null || String.IsNullOrWhiteSpace(selected)) return null;
+            var byName=new Dictionary<string,WorldEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach(var row in rows) byName[row.Name]=row;
+            Func<string,WorldEntry> lookup=key=>{
+                WorldEntry entry;
+                if (byName.TryGetValue(key,out entry)) return entry;
+                // An indirect Dead() check need not have a GLOBAL row or a direct reference.
+                return new WorldEntry(key,before.Game.Globals.Find(key),
+                    source==null ? null : source.Game.Globals.Find(key),rules.Length!=0,catalog);
+            };
+            string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
+            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup))
+                return Inspect(dialog,owner)==DialogResult.OK && before==target && source==comparisonSession &&
+                    currentIndex==index ? dialog.SelectedName : null;
         }
     }
 }

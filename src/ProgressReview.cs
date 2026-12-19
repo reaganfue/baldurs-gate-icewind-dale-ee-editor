@@ -38,16 +38,18 @@ namespace ThreeRealms
             Title=group.Title;
             var valid=fields.Where(f=>!Invalid(f)).ToArray();
             int before=valid.Count(f=>f.Original==group.Value), now=valid.Count(f=>f.Value==group.Value);
-            bool partial=valid.Length<fields.Length;
+            int unknown=fields.Length-valid.Length;
+            bool partial=unknown>0;
             Saved=Count(before,partial,valid.Any(f=>f.Original.HasValue));
             Draft=Count(now,partial,valid.Any(f=>f.Value.HasValue));
             Overlap=now>1;
-            Resolved=!partial && before>1 && !Overlap;
+            // Even if every unreadable flag were active, one flag alone cannot overlap.
+            Resolved=before>1 && now+unknown<2;
             Category=Overlap ? "分支重疊" : Resolved ? "已解除" : "分支";
             if (Overlap)
                 State=before>1 ? (fields.Any(f=>f.Changed) ? "仍有重疊" : "原有重疊") :
-                    partial ? "目前重疊" : "新增重疊";
-            else State=partial ? "無法判定" : Resolved ? "已解除" : "未見重疊";
+                    before+unknown>1 ? "目前重疊" : "新增重疊";
+            else State=Resolved ? "已解除" : now+unknown>1 ? "無法判定" : "未見重疊";
         }
         string Count(int count,bool partial,bool recorded)
         {

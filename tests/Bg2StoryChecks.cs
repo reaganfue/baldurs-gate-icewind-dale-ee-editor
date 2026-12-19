@@ -103,6 +103,61 @@ namespace ThreeRealms
             AssertRule(rules, "PIMLICODEAD", "任務進度", "AR0802.BCS", 0, 1);
             AssertRule(rules, "KORGANNOKILLSHAG", "任務進度", "KORGANJ.DLG", 0, 1);
             AssertRule(rules, "VICONIAMOVE", "同伴與關係", "VICONI.DLG", 0, 1);
+            AssertRule(rules, "AERIEMOVE", "同伴與關係", "AERIE.DLG", 0, 1);
+            AssertRule(rules, "QUAYLERAELIS", "同伴與關係", "AERIEJ.DLG", 0, 1, 2);
+            AssertRule(rules, "HAERDALISPLOTSTARTED", "任務進度", "RAELIS.DLG", 0, 1);
+            AssertRule(rules, "MAZZYFREED", "同伴與關係", "MAZZY.DLG", 0, 1);
+            AssertRule(rules, "KELDORNFAMILYGONE", "同伴與關係", "AR1003.BCS", 0, 1, 2);
+            AssertRule(rules, "VICONIAKELDORNFIGHT", "同伴與關係", "KELVSVIC.BCS", 0, 1, 2);
+            AssertRule(rules, "EDWINKELDORNFIGHT", "同伴與關係", "EDVSKEL.BCS", 0, 1, 2);
+            AssertRule(rules, "ISAEANALIA", "同伴與關係", "ISAEA.DLG", 0, 1);
+            AssertRule(rules, "ROENALCONVICT", "任務進度", "CORGEIG.DLG", 0, 1);
+            AssertRule(rules, "BETRAYEDVALYGAR", "同伴與關係", "TOLGER.DLG", 0, 1);
+            AssertRule(rules, "TALKEDLAVOK", "任務進度", "LAVOK.DLG", 0, 1, 2);
+            AssertRule(rules, "GAALJOB", "任務進度", "GAAL.DLG", 0, 1);
+            AssertRule(rules, "SLAVINGJERK", "勢力與陣營", "LEHTIN.DLG", 0, 1, 2);
+            AssertRule(rules, "FREESLAVES", "任務進度", "GIRL2.DLG", 0, 1);
+            AssertRule(rules, "UMARPLOT", "任務進度", "AR1401.BCS", 0, 1, 2);
+            AssertRule(rules, "LOGANJOB1", "任務進度", "CELOGAN.DLG", 0, 1, 2);
+            AssertRule(rules, "LOGANJOB2", "任務進度", "TRGENI01.DLG", 0, 1, 2);
+            AssertRule(rules, "GENIESGONE", "地區與事件", "BALDUR.BCS", 0, 1);
+            AssertRule(rules, "APPRENTIOVER", "勢力與陣營", "MGTEOS01.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "APPRENTIGRAD", "勢力與陣營", "MGTEOS01.DLG", 0, 2, 3);
+            AssertRule(rules, "HELPGINIA", "任務進度", "PIRCOR02.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "WHEELCANTURNFINALSEAL", "地區與事件", "FSWHEEL.BCS", 0, 1, 2);
+            AssertRule(rules, "CLOSEDEMOGORGONTEMPLE", "任務進度", "GORODR1.DLG", 0, 1, 2);
+            AssertRule(rules, "DEATHOFGROMNIR", "任務進度", "BALDUR25.BCS", 0, 1);
+            AssertRule(rules, "NYALEEHEART", "任務進度", "HGNYA01.DLG", 0, 1);
+            AssertRule(rules, "METBAL", "地區與事件", "BALTH.DLG", 0, 1);
+            AssertRule(rules, "MARLOWEJOB", "任務進度", "MARLOWE.DLG", 0, 1, 3);
+            AssertRule(rules, "LICHJOB", "任務進度", "AMLICH01.DLG", 0, 1, 2, 3, 4);
+            AssertRule(rules, "BEGINCHALLENGE1", "任務進度", "AR4500.BCS", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+            AssertRule(rules, "BEGINCHALLENGE2", "任務進度", "AR4500.BCS", 0, 1, 2, 3);
+            AssertRule(rules, "BEGINCHALLENGE3", "任務進度", "AR4500.BCS", 0, 1, 2, 3);
+            AssertRule(rules, "BEGINCHALLENGE4", "任務進度", "AR4500.BCS", 0, 1, 2, 3, 4, 5, 6);
+            AssertRule(rules, "BEGINCHALLENGE5", "任務進度", "AR4500.BCS", 0, 1, 2, 3, 4);
+            AssertRule(rules, "CHALLENGESDONE", "任務進度", "AR4500.BCS", 0, 1);
+            AssertRule(rules, "TALKEDTOSOLAR", "地區與事件", "SOLAR.DLG", 0, 1, 2, 3, 4, 5, 6);
+            AssertRule(rules, "DRIZZTENCOUNTER", "地區與事件", "AR2601.BCS", 0, 1);
+            AssertRule(rules, "DRIZZTFIGHTBODHI", "任務進度", "C6DRIZZ1.DLG", 0, 1);
+            AssertRule(rules, "ATTACKEDDRIZZT", "同伴與關係", "C6BRUEN2.BCS", 0, 1);
+            Expect(Get<string[]>(rules["DRIZZTFIGHTBODHI"], "Related").Contains("BG1DRIZZTITEM") &&
+                Get<string[]>(rules["DRIZZTFIGHTBODHI"], "Related").Contains("DRIZZTENCOUNTER") &&
+                Get<string[]>(rules["DRIZZTFIGHTBODHI"], "Related").Contains("ATTACKEDDRIZZT"),
+                "Drizzt's agreement must link to the encounter, imported gear and actual hostility as separate conditions.");
+            for (int stage = 1; stage <= 5; stage++)
+            {
+                string key = "BEGINCHALLENGE" + stage;
+                Expect(Get<string[]>(rules[key], "Related").Contains("CHALLENGESDONE") &&
+                    Get<string[]>(rules["CHALLENGESDONE"], "Related").Contains(key),
+                    "Pocket Plane individual and aggregate progress must link both ways: " + key);
+            }
+            foreach (var pair in new[] { new[] { "FREESLAVES", "SPRITE_IS_DEADHAEGAN" },
+                new[] { "SLAVINGJERK", "SPRITE_IS_DEADHENDAK" },
+                new[] { "DEATHOFGROMNIR", "SPRITE_IS_DEADGROMNIR" },
+                new[] { "MARLOWEJOB", "SPRITE_IS_DEADMALLA01" },
+                new[] { "BEGINCHALLENGE2", "SPRITE_IS_DEADCHALPC01" } })
+                Expect(Get<string[]>(rules[pair[0]], "Related").Contains(pair[1]), "Missing seventh-round death link: " + pair[0]);
             Expect(Get<string[]>(rules["SAHKNGJOB"], "Related").Contains("VILLYNATYJOB") &&
                 Get<string[]>(rules["VILLYNATYJOB"], "Related").Contains("SAHKNGJOB"),
                 "The king and prince story routes must remain separate and linked.");
@@ -126,9 +181,12 @@ namespace ThreeRealms
             Expect(Get<string[]>(rules["DROWCITYHOSTILE"], "Related").Contains("PLAYERLOOKSLIKEDROW"),
                 "The drow city's hostility must expose disguise as a separate condition.");
             foreach (string key in new[] { "JANLISSAPLOT", "KEEPPLOT", "PALADINORDER", "TANNERPLOT2", "OHH_CABRINA25",
-                "KIDNAP", "HAERDALISGEMQUEST", "PALADINGIRLDEAD", "UDDROWPLOT", "ASYLUMPLOT", "ELVENCITYTREE", "YAGASHURAHEART" })
+                "KIDNAP", "HAERDALISGEMQUEST", "PALADINGIRLDEAD", "UDDROWPLOT", "ASYLUMPLOT", "ELVENCITYTREE", "YAGASHURAHEART",
+                "QUAYLERAELIS", "SLAVINGJERK", "LOGANJOB2", "CLOSEDEMOGORGONTEMPLE", "MARLOWEJOB", "CHALLENGESDONE", "TALKEDTOSOLAR",
+                "DRIZZTENCOUNTER", "DRIZZTFIGHTBODHI", "ATTACKEDDRIZZT" })
                 Expect(StoryCatalog.Story("BG2EE").Any(rule => rule.Key == key) &&
-                    !StoryCatalog.Story("BGEE").Any(rule => rule.Key == key),
+                    !StoryCatalog.Story("BGEE").Any(rule => rule.Key == key) &&
+                    !StoryCatalog.Story("IWDEE").Any(rule => rule.Key == key),
                     "Expanded story rule must appear only in the BG2 catalog: " + key);
             Expect(Get<string[]>(rules["WORKINGFORARAN"], "Related").Contains("WORKINGFORBODHI"),
                 "Aran's faction choice must show Bodhi's flag as a related condition.");
@@ -141,6 +199,11 @@ namespace ThreeRealms
             WorldReferences references = WorldReferences.Load(root, "zh_CN");
             Expect(references.Readable && !references.Incomplete, "Could not read full BG2EE script index.");
             var names = new HashSet<string>(references.Names, StringComparer.OrdinalIgnoreCase);
+            var drizztRules = new HashSet<string> { "DRIZZTENCOUNTER", "DRIZZTFIGHTBODHI", "ATTACKEDDRIZZT" };
+            var creatures = ResourceCatalog.Open(root, "zh_CN");
+            Expect(creatures.CreatureNames("DRIZZT").Contains("崔斯特") &&
+                creatures.CreatureNames("C6DRIZZ2").Contains("崔斯特"),
+                "The base Drizzt and chapter-six encounter must resolve to the same named character.");
             foreach (StoryRule rule in Bg2Story.Rules)
             {
                 string[] sources = references.Sources(rule.Key);
@@ -150,6 +213,8 @@ namespace ThreeRealms
                 foreach (string key in rule.Related)
                 {
                     // Dead("name") is indexed as a derived death record, outside the direct GLOBAL name list.
+                    // These rules also expose the base character record for lookup. The encounter checks C6DRIZZ2.
+                    if (key == "SPRITE_IS_DEADDRIZZT" && drizztRules.Contains(rule.Key)) continue;
                     if (key.StartsWith("SPRITE_IS_DEAD", StringComparison.Ordinal))
                         Expect(references.Details(key).Any(reference =>
                             cited.Contains(reference.Source, StringComparer.OrdinalIgnoreCase) && IsDeathCheck(reference)),
@@ -181,6 +246,13 @@ namespace ThreeRealms
             AssertDeathCheck(references, "ENCLAVE", "SPRITE_IS_DEADABAZIGAL", "SENDAI.DLG");
             AssertDeathCheck(references, "KORGANTOMB", "SPRITE_IS_DEADMUMMY", "KORGANJ.DLG");
             AssertDeathCheck(references, "KORGANNOKILLSHAG", "SPRITE_IS_DEADKORSHAG", "AR0400.BCS");
+            AssertDeathCheck(references, "FREESLAVES", "SPRITE_IS_DEADHAEGAN", "SLAVER1.BCS");
+            AssertDeathCheck(references, "SLAVINGJERK", "SPRITE_IS_DEADHENDAK", "LEHTIN.DLG");
+            AssertDeathCheck(references, "DEATHOFGROMNIR", "SPRITE_IS_DEADGROMNIR", "BALDUR25.BCS");
+            AssertDeathCheck(references, "MARLOWEJOB", "SPRITE_IS_DEADMALLA01", "MARLOWE.DLG");
+            AssertDeathCheck(references, "BEGINCHALLENGE2", "SPRITE_IS_DEADCHALPC01", "AR4500.BCS");
+            AssertDeathCheck(references, "DRIZZTFIGHTBODHI", "SPRITE_IS_DEADC6DRIZZ2", "AR0809.BCS");
+            AssertDeathCheck(references, "ATTACKEDDRIZZT", "SPRITE_IS_DEADC6DRIZZ2", "AR0809.BCS");
             Console.WriteLine("BG2 story references and exact nonzero choice operands verified for {0} rules.", Bg2Story.Rules.Length);
         }
 
