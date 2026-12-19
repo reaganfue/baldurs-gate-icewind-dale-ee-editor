@@ -219,12 +219,14 @@ namespace ThreeRealms
                     using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
                         before.Game.Globals,other,available,index,actors,previous,filterScript,resources!=null && scanning))
                     {
-                        dialog.Diagnose=async (flow,step,preview)=>{
+                        dialog.Diagnose=async (flow,step,mode)=>{
+                            int version=dialog.SelectionVersion;
                             Func<bool> active=()=>current() && !dialog.IsDisposed && dialog.Visible &&
-                                dialog.DialogResult==DialogResult.None && dialog.Selection==step;
+                                dialog.DialogResult==DialogResult.None && dialog.Selection==step &&
+                                (mode!=QuestFlowDialog.Inspection.Guide || dialog.SelectionVersion==version);
                             if(!active() || resources==null || (index==null && !await ScanIndex(dialog,active)) || !active()) return null;
                             var snapshot=index;
-                            if(preview)
+                            if(mode==QuestFlowDialog.Inspection.Plan)
                             {
                                 using(var plan=new BranchPlanDialog(Font,flow,step,snapshot,before,slot,FindRule,
                                     ()=>active() && snapshot==index))
@@ -243,6 +245,14 @@ namespace ThreeRealms
                             }
                             Func<string,WorldEntry> lookup=name=>new WorldEntry(name,before.Game.Globals.Find(name),
                                 other==null ? null : other.Find(name),true,resources);
+                            if(mode==QuestFlowDialog.Inspection.Guide)
+                            {
+                                using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
+                                    before.Game.Globals,other,lookup,FindRule,()=>active() && snapshot==index))
+                                    if(Inspect(guide,dialog)==DialogResult.OK && active() && guide.Position>=0)
+                                        dialog.JumpFromGuide(guide.Position,snapshot);
+                                return active() ? snapshot : null;
+                            }
                             using(var report=new BranchDiagnosis(Font,snapshot,step.Key,step.Source,step.Value,null,
                                 step.Title+(step.Value.HasValue ? "　參照 "+step.Value : ""),slot,otherSlot,lookup,FindRule))
                                 Inspect(report,dialog);

@@ -28,7 +28,8 @@ namespace ThreeRealms
         readonly Label summary=ReferenceUi.Caption(""),total=ReferenceUi.Caption("");
         readonly TextBox keyText=Readout("FlowKey","變數代碼"),values=Readout("FlowValues","存檔核對"),
             detail=Readout("FlowDetail","節點說明與出處");
-        readonly Button open=ReferenceUi.Button("前往紀錄","OpenFlowRecord",true),
+        readonly Button guide=ReferenceUi.Button("下一步攻略…","FlowGuide",true),
+            open=ReferenceUi.Button("前往紀錄","OpenFlowRecord",true),
             diagnose=ReferenceUi.Button("卡關分析…","FlowDiagnosis",true),
             plan=ReferenceUi.Button("分支預覽…","FlowPlan"),
             people=ReferenceUi.Button("相關人物","FlowPeople"),
@@ -39,13 +40,21 @@ namespace ThreeRealms
         readonly Dictionary<string,List<string>> peopleByKey;
         readonly GlobalVariables variables,other;
         WorldReferences index;
-        internal Func<QuestFlow,QuestStep,bool,System.Threading.Tasks.Task<WorldReferences>> Diagnose;
+        internal enum Inspection { Diagnosis, Plan, Guide }
+        internal Func<QuestFlow,QuestStep,Inspection,System.Threading.Tasks.Task<WorldReferences>> Diagnose;
+        internal void JumpFromGuide(int position,WorldReferences snapshot)
+        {
+            index=snapshot;
+            canRead=true;
+            SelectStep(position);
+        }
         internal void AppliedPlan(string key)
         {
             SelectedName=key;
             DialogResult=DialogResult.OK;
         }
         internal QuestStep Selection { get { return at<0 || Current==null ? null : Current.Steps[at]; } }
+        internal int SelectionVersion {get;private set;}
         bool diagnosing;
         bool canRead;
         readonly bool canDiagnose;
@@ -158,13 +167,14 @@ namespace ThreeRealms
             read.Controls.Add(buttons,0,4);
             panes.Controls.Add(read,2,0);
             body.Controls.Add(panes,0,1);
-            var footer=ReferenceUi.Table(6);
+            var footer=ReferenceUi.Table(7);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,202));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,124));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,115));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,86));
             status.Name="FlowStatus";
             status.ForeColor=ReferenceUi.Muted;
             status.AutoEllipsis=true;
@@ -181,18 +191,20 @@ namespace ThreeRealms
             footer.Controls.Add(people,2,0);
             footer.Controls.Add(diagnose,3,0);
             footer.Controls.Add(plan,4,0);
-            footer.Controls.Add(close,5,0);
+            footer.Controls.Add(guide,5,0);
+            footer.Controls.Add(close,6,0);
             EventHandler inspect=async (sender,args)=>{
                 var step=Selection;
                 if(step==null || Diagnose==null || diagnosing || cancelled) return;
                 diagnosing=true;
-                diagnose.Enabled=plan.Enabled=false;
+                diagnose.Enabled=plan.Enabled=guide.Enabled=false;
                 var button=(Button)sender;
                 string caption=button.Text;
                 button.Text=this.index==null ? "讀取條件中…" : "分析中…";
                 try
                 {
-                    var loaded=await Diagnose(Current,step,button==plan);
+                    var loaded=await Diagnose(Current,step,button==plan ? Inspection.Plan :
+                        button==guide ? Inspection.Guide : Inspection.Diagnosis);
                     if(loaded!=null && (loaded!=this.index || !this.canRead) && !cancelled && !IsDisposed && Selection==step)
                     {
                         this.index=loaded;
@@ -206,12 +218,13 @@ namespace ThreeRealms
                     if(!IsDisposed && Visible && !cancelled)
                     {
                         button.Text=caption;
-                        diagnose.Enabled=plan.Enabled=Selection!=null && canDiagnose;
+                        diagnose.Enabled=plan.Enabled=guide.Enabled=Selection!=null && canDiagnose;
                     }
                 }
             };
             diagnose.Click+=inspect;
             plan.Click+=inspect;
+            guide.Click+=inspect;
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             chart.Pick+=SelectStep;
@@ -385,6 +398,7 @@ namespace ThreeRealms
         }
         void SelectStep(int position)
         {
+            SelectionVersion++;
             at=position;
             chart.Highlight(at);
             var flow=Current;
@@ -399,7 +413,7 @@ namespace ThreeRealms
             people.Enabled=count>0;
             people.Text=count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
-            diagnose.Enabled=plan.Enabled=step!=null && canDiagnose && !diagnosing;
+            diagnose.Enabled=plan.Enabled=guide.Enabled=step!=null && canDiagnose && !diagnosing;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
             status.Text="連線供查閱。數值相符無法證明走過該分支或領過獎勵。";

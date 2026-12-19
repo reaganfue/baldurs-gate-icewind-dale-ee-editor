@@ -1,0 +1,215 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace ThreeRealms
+{
+    internal sealed class QuestGuideDialog : Form
+    {
+        readonly QuestFlow flow;
+        readonly QuestFlow[] charts;
+        readonly WorldReferences index;
+        readonly GlobalVariables local,other;
+        readonly Func<string,WorldEntry> lookup;
+        readonly Func<string,StoryRule> rule;
+        readonly ComboBox filter=BagLayout.Choices("篩選任務節點"),places=BagLayout.Choices("本機判斷位置");
+        readonly Label heading=ReferenceUi.Caption(""),status=ReferenceUi.Caption("");
+        readonly Button jump=ReferenceUi.Button("定位到任務圖","GuideJump",true);
+        readonly DataGridView rows=BagLayout.Grid("攻略節點",
+            new[]{"目前線索","節點","變數","已存","草稿","參照","來源"},new[]{14,24,21,8,8,7,18});
+        readonly TextBox detail=Readout("GuideDetail","下一步與其他可能來源"),
+            gates=Readout("GuideGates","條件及後續動作");
+        bool binding,cancelled;
+        internal int Position {get;private set;}
+        int At {get {return rows.CurrentRow==null || rows.CurrentRow.Tag==null ? -1 : (int)rows.CurrentRow.Tag;}}
+
+        internal QuestGuideDialog(Font font,QuestFlow[] charts,QuestFlow flow,QuestStep step,WorldReferences index,string slot,string comparison,
+            GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,Func<bool> current)
+        {
+            this.flow=flow;
+            this.charts=charts;
+            this.index=index;
+            this.local=local;
+            this.other=other;
+            this.lookup=lookup;
+            this.rule=rule;
+            Position=-1;
+            Name="QuestGuideDialog";
+            Text="下一步攻略　·　依目前進度查閱";
+            Font=font;
+            StartPosition=FormStartPosition.CenterParent;
+            MinimumSize=new Size(900,588);
+            ClientSize=new Size(1090,678);
+            BackColor=Color.White;
+            ForeColor=ReferenceUi.Ink;
+            MinimizeBox=false;
+            var body=ReferenceUi.Table();
+            body.Padding=new Padding(12);
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            foreach(int h in new[]{37,36,-42,-58,42})
+                body.RowStyles.Add(new RowStyle(h<0 ? SizeType.Percent : SizeType.Absolute,Math.Abs(h)));
+            heading.Text="   "+flow.Title+"　　　目前槽　"+slot+(other==null ? "" : "　　對照　"+comparison);
+            heading.AutoEllipsis=true;
+            heading.BackColor=ReferenceUi.Plum;
+            heading.ForeColor=Color.White;
+            body.Controls.Add(heading,0,0);
+            var bar=ReferenceUi.Table(2);
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,186));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            filter.Name="GuideFilter";
+            filter.Items.AddRange(new[]{"本任務全部節點","草稿值相符","與參照不同","仍待核對","草稿有變更"});
+            filter.SelectedIndex=0;
+            bar.Controls.Add(filter,0,0);
+            status.Name="GuideStatus";
+            bar.Controls.Add(status,1,0);
+            body.Controls.Add(bar,0,1);
+            rows.Name="GuideRows";
+            rows.ReadOnly=true;
+            rows.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+            rows.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
+            body.Controls.Add(rows,0,2);
+            var panes=ReferenceUi.Table(2);
+            panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,51));
+            panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,49));
+            panes.RowStyles.Add(new RowStyle(SizeType.Absolute,35));
+            panes.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            panes.Controls.Add(ReferenceUi.Caption("下一步　·　先核對進度，再回遊戲確認"),0,0);
+            places.Name="GuidePlaces";
+            places.DropDownWidth=620;
+            panes.Controls.Add(places,1,0);
+            panes.Controls.Add(detail,0,1);
+            panes.Controls.Add(gates,1,1);
+            body.Controls.Add(panes,0,3);
+            var footer=ReferenceUi.Table(3);
+            footer.Padding=new Padding(0,6,0,0);
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,155));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));
+            footer.Controls.Add(ReferenceUi.Caption("只供查閱。相符值不證明事件已發生，也不保證可觸發。"),0,0);
+            footer.Controls.Add(jump,1,0);
+            var close=ReferenceUi.Button("取消","GuideClose");
+            CancelButton=close;
+            close.DialogResult=DialogResult.Cancel;
+            close.Click+=delegate {cancelled=true;};
+            FormClosing+=delegate {if(DialogResult!=DialogResult.OK) cancelled=true;};
+            footer.Controls.Add(close,2,0);
+            body.Controls.Add(footer,0,4);
+            Controls.Add(body);
+            filter.SelectedIndexChanged+=delegate {Populate(At);};
+            rows.CurrentCellChanged+=delegate {if(!binding) Describe();};
+            places.SelectedIndexChanged+=delegate {if(!binding) Explain();};
+            jump.Click+=delegate {
+                if(cancelled || !Visible || !current()) { DialogResult=DialogResult.Cancel; return; }
+                if(At<0) return;
+                Position=At;
+                DialogResult=DialogResult.OK;
+            };
+            Populate(Array.IndexOf(flow.Steps,step));
+        }
+
+        static TextBox Readout(string name,string caption)
+        {
+            return new TextBox { Name=name,AccessibleName=caption,Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,
+                ScrollBars=ScrollBars.Vertical,BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Ink };
+        }
+        void Populate(int preferred)
+        {
+            int matches=0,chosen=0;
+            binding=true;
+            rows.Rows.Clear();
+            for(int i=0;i<flow.Steps.Length;i++)
+            {
+                var s=flow.Steps[i];
+                var field=lookup(s.Key);
+                bool known=s.Value.HasValue && field.Value.HasValue && !ProgressReview.Invalid(field);
+                bool match=known && field.Value==s.Value;
+                if(match) matches++;
+                int group=!known ? 3 : match ? 1 : 2;
+                if(filter.SelectedIndex!=0 && filter.SelectedIndex!=group && !(filter.SelectedIndex==4 && field.Changed)) continue;
+                string label=!known ? "待核對" : !match ? "值不同" : flow.Shared(s) ? "相符 · 多支" : "值相符";
+                var row=rows.Rows[rows.Rows.Add(label,s.Title,s.Key,field.OriginalText,field.ValueText,
+                    s.Value.HasValue ? s.Value.ToString() : "—",s.Source)];
+                row.Tag=i;
+                if(i==preferred) chosen=row.Index;
+                row.Cells[0].Style.BackColor=match ? Color.Honeydew : known ? ReferenceUi.Paper : Color.LemonChiffon;
+            }
+            if(rows.RowCount>0) rows.CurrentCell=rows[0,chosen];
+            binding=false;
+            status.Text=(index.Incomplete ? "索引不完整，僅列可讀部分　·　" : "")+
+                "顯示 "+rows.RowCount+" / "+flow.Steps.Length+" 個節點　·　全圖草稿相符 "+matches+
+                "　·　相同數值可有不同來源";
+            Describe();
+        }
+
+        string Advice(QuestStep step)
+        {
+            var field=lookup(step.Key);
+            if(ProgressReview.Invalid(field) || !field.Value.HasValue)
+                return "先查「"+rule(step.Key).Title+"」的實際進度。缺漏或無法判讀的紀錄不當作 0。";
+            var readers=index.Details(step.Key).Where(r=>r.Evaluate(field.Value)==true).Select(r=>r.Source)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            string advice;
+            if(step.Key=="KEEPPLOT" && field.Value==16 && index.Details(step.Key).Any(r=>
+                r.RequiresValue && r.Value==16 && String.Equals(r.Source,"KPDOMO01.DLG",StringComparison.OrdinalIgnoreCase)))
+                advice="請找管家核對要塞後續。KPDOMO01.DLG 會查 16，仍要確認當前場景及談話是否可用。";
+            else if(readers.Length>0)
+                advice="可查 "+String.Join("、",readers.Take(5))+(readers.Length>5 ? " 等 "+readers.Length+" 份來源" : "")+
+                    "。這些來源有讀取目前值且單項符合的條件，請再查同段限制。";
+            else advice="未找到可直接對照目前值的讀取條件。先查此節點的對話、場景與其他紀錄。";
+            var same=flow.Steps.Where(s=>s.Key==step.Key && s.Value==field.Value).ToArray();
+            var matches=charts.SelectMany(f=>f.Steps.Where(s=>s.Key==step.Key && s.Value==field.Value)
+                .Select(s=>new {s.Source,Text=s.Title+"　"+s.Source+(f==flow ? "" : "　（另查 "+f.Title+"）")})).ToArray();
+            if(matches.Length>1)
+            {
+                bool shared=matches.All(m=>String.Equals(m.Source,matches[0].Source,StringComparison.OrdinalIgnoreCase));
+                advice+="\r\n\r\n"+(shared ? "同一來源檔的多個節點，不代表不同經過" :
+                    "不同來源檔　·　單憑此值無法判定經過")+"\r\n"+String.Join("\r\n",matches.Select(m=>m.Text));
+            }
+            else if(matches.Length==1) advice+="\r\n\r\n相符線索　"+matches[0].Text;
+            var follow=flow.Steps.Where(s=>s.Parent>0 && same.Contains(flow.Steps[s.Parent-1])).ToArray();
+            if(follow.Length>0) advice+="\r\n\r\n可再查的分支（圖上連線不代表已解鎖）\r\n"+
+                String.Join("\r\n",follow.Select(s=>s.Title+"　"+s.Source+"\r\n"+s.Note));
+            return advice;
+        }
+
+        void Describe()
+        {
+            binding=true;
+            places.Items.Clear();
+            jump.Enabled=At>=0;
+            if(At<0) detail.Text="沒有符合篩選的節點。請改選「本任務全部節點」。";
+            else
+            {
+                var s=flow.Steps[At];
+                detail.Text=Advice(s)+"\r\n\r\n選取節點　"+s.Title+"\r\n"+s.Key+"　"+s.Source+"\r\n"+
+                    StoryValues.Compare(rule(s.Key),local,other)+"\r\n\r\n"+s.Note;
+                foreach(var p in BranchEvidence.Locate(index,s.Key,s.Source,s.Value)) places.Items.Add(p);
+            }
+            places.Enabled=places.Items.Count>0;
+            if(places.Enabled) places.SelectedIndex=0;
+            binding=false;
+            Explain();
+        }
+
+        void Explain()
+        {
+            var p=places.SelectedItem as BranchEvidence;
+            if(p==null)
+            {
+                gates.Text=At<0 ? "" : "本機未定位到判斷。請核對安裝版本與模組，不能推定已完成。";
+                return;
+            }
+            var lines=p.Conditions.Select((condition,i)=>{
+                var result=new ReferenceResult(condition.Instruction,lookup(condition.Name),lookup);
+                return p.Origin(i)+"　"+condition.Name+"　"+condition.Instruction.Expression+
+                    "\r\n草稿　"+result.DraftText+"　｜　已存　"+result.SavedText+"　｜　對照　"+result.OtherText;
+            }).ToArray();
+            string note=!p.Exact ? "候選位置，不能反推進度" : lines.Length==0 ? "未解析到前置，請另查場景或對話" :
+                !p.Simple ? "只核對單項，整段仍待確認" : "逐項核對此段前置";
+            gates.Text=note+"　"+p.Hint+"\r\n"+String.Join("\r\n",lines)+
+                "\r\n\r\n後續動作（不當作前置）\r\n"+(p.Actions.Length==0 ? "未解析到變數動作" :
+                String.Join("\r\n",p.Actions.Select(a=>a.Name+"　"+a.Instruction.Expression)));
+        }
+    }
+}
