@@ -17,16 +17,18 @@ namespace ThreeRealms
         readonly TextBox key = new TextBox { Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White },
             info = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None,
                 BackColor = ReferenceUi.Paper, ScrollBars = ScrollBars.Vertical };
-        readonly Button apply, undo, raw, references, relatedButton;
+        readonly Button apply, undo, raw, references, relatedButton, compare, clearComparison;
         readonly List<StoryRule> rows = new List<StoryRule>(), shown = new List<StoryRule>();
         SaveData data;
+        GlobalVariables comparison;
+        string comparisonSlot;
         ResourceCatalog catalog;
         WorldReferences index;
         string game;
         bool busy, canRead;
         internal event Action<string> Changed, Inspect;
         internal event Action<StoryRule> Related;
-        internal event Action Sources;
+        internal event Action Sources, Compare, ClearComparison;
 
         internal StoryView(bool deaths)
         {
@@ -37,14 +39,22 @@ namespace ThreeRealms
             BackColor = Color.White;
             Padding = new Padding(6);
             list = BagLayout.Grid(npc ? "人物死亡紀錄" : "劇情條件", npc ?
-                new[] { "人物或生物", "腳本代號", "計數" } : new[] { "劇情與人物", "目前條件", "值" },
-                npc ? new[] { 47, 34, 19 } : new[] { 41, 41, 18 });
+                new[] { "人物或生物", "腳本代號", "計數", "對照" } : new[] { "劇情與人物", "目前條件", "值", "對照" },
+                npc ? new[] { 47, 34, 19, 19 } : new[] { 48, 34, 18, 18 });
+            list.Columns[3].Visible = false;
             list.Name = prefix+"List";
             list.VirtualMode = true;
+            list.RowTemplate.MinimumHeight = list.RowTemplate.Height;
+            list.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            list.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
             list.CellValueNeeded += Display;
             list.CellFormatting += delegate(object sender, DataGridViewCellFormattingEventArgs e) {
-                if (data != null && e.RowIndex >= 0 && e.RowIndex < shown.Count && e.ColumnIndex == 2 &&
-                    ChangedRow(data.Globals.Find(shown[e.RowIndex].Key))) e.CellStyle.BackColor = ReferenceUi.Gold;
+                if (data == null || e.RowIndex < 0 || e.RowIndex >= shown.Count || e.ColumnIndex < 2) return;
+                string name = shown[e.RowIndex].Key;
+                var local = data.Globals.Find(name);
+                if (e.ColumnIndex == 2 && ChangedRow(local)) e.CellStyle.BackColor = ReferenceUi.Gold;
+                if (e.ColumnIndex == 3 && comparison != null && WorldEntry.Different(local,comparison.Find(name)))
+                    e.CellStyle.BackColor = Color.LightCyan;
             };
             search.Name = prefix+"Search";
             search.AccessibleName = npc ? "搜尋人物名稱或腳本代號" : "搜尋劇情、人物、代碼或來源";
@@ -64,6 +74,8 @@ namespace ThreeRealms
             raw = ReferenceUi.Button("原始變數",prefix+"Raw");
             references = ReferenceUi.Button("查看引用",prefix+"Sources");
             relatedButton = ReferenceUi.Button("相關紀錄…",prefix+"Related");
+            compare = ReferenceUi.Button("比較存檔…",prefix+"Compare");
+            clearComparison = ReferenceUi.Button("結束比較",prefix+"ClearCompare");
             state.Items.AddRange(new[] { "全部紀錄", "已記錄", "未記錄", "已修改" });
             if (npc) state.Items.Add("計數大於零");
             state.SelectedIndex = 0;
@@ -78,6 +90,8 @@ namespace ThreeRealms
             raw.Click += delegate { if (Selected != null && Inspect != null) Inspect(Selected.Key); };
             references.Click += delegate { if (Selected != null && Sources != null) Sources(); };
             relatedButton.Click += delegate { if (Selected != null && Related != null) Related(Selected); };
+            compare.Click += delegate { if (Compare != null) Compare(); };
+            clearComparison.Click += delegate { if (ClearComparison != null) ClearComparison(); };
         }
 
         static TableLayoutPanel Columns(params int[] widths)
@@ -94,12 +108,14 @@ namespace ThreeRealms
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
             body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,26));
-            var bar = Columns(84,0,npc ? 1 : 147,143);
+            var bar = Columns(54,0,npc ? 1 : 138,135,112,97);
             bar.Controls.Add(ReferenceUi.Caption("搜尋"),0,0);
             bar.Controls.Add(search,1,0);
             category.Visible = !npc;
             bar.Controls.Add(category,2,0);
             bar.Controls.Add(state,3,0);
+            bar.Controls.Add(compare,4,0);
+            bar.Controls.Add(clearComparison,5,0);
             body.Controls.Add(bar,0,0);
             var split = ReferenceUi.Table(2);
             split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,52));
@@ -139,14 +155,18 @@ namespace ThreeRealms
             return body;
         }
 
-        internal void SetContext(string id,SaveData save,ResourceCatalog resources,StoryRule[] story)
+        internal void SetContext(string id,SaveData save,ResourceCatalog resources,StoryRule[] story,
+            GlobalVariables other,string otherSlot)
         {
             bool switched = data != save || game != id;
-            if (!switched && catalog == resources && rows.Count != 0) return;
+            bool comparing = comparison != other;
+            if (!switched && !comparing && catalog == resources && rows.Count != 0) return;
             string previous = switched ? null : SelectedKey;
             game = id;
             data = save;
             catalog = resources;
+            comparison = other;
+            comparisonSlot = other == null ? null : otherSlot;
             busy = true;
             try
             {
@@ -155,10 +175,26 @@ namespace ThreeRealms
                     search.Clear();
                     state.SelectedIndex = 0;
                 }
+                if (comparing)
+                {
+                    if (comparison == null)
+                    {
+                        if (DifferencesOnly) state.SelectedIndex = 0;
+                        state.Items.Remove(WorldEntry.Differences);
+                    }
+                    else
+                    {
+                        if (!state.Items.Contains(WorldEntry.Differences)) state.Items.Add(WorldEntry.Differences);
+                        state.SelectedItem = WorldEntry.Differences;
+                    }
+                    list.Columns[3].Visible = comparison != null;
+                }
+                compare.Enabled = data != null;
+                clearComparison.Enabled = comparison != null;
                 rows.Clear();
                 if (data != null)
                 {
-                    if (npc) rows.AddRange(StoryCatalog.Npcs(game,data,catalog));
+                    if (npc) rows.AddRange(StoryCatalog.Npcs(game,data,catalog,comparison));
                     else rows.AddRange(story);
                 }
                 string last = switched ? null : category.SelectedItem as string;
@@ -177,7 +213,7 @@ namespace ThreeRealms
             if (npc && name != null && name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase))
             {
                 rows.Clear();
-                rows.AddRange(StoryCatalog.Npcs(game,data,catalog));
+                rows.AddRange(StoryCatalog.Npcs(game,data,catalog,comparison));
             }
             Filter(SelectedKey);
         }
@@ -213,14 +249,17 @@ namespace ThreeRealms
             return source.IndexOf(query,StringComparison.OrdinalIgnoreCase) >= 0;
         }
         static bool ChangedRow(GlobalVariable item) { return item != null && item.Changed; }
+        bool DifferencesOnly { get { return (string)state.SelectedItem == WorldEntry.Differences; } }
 
         void Filter(string select)
         {
             busy = true;
             try
             {
-                string q = StoryCatalog.Query(search.Text);
+                string original = search.Text.Trim();
+                string q = StoryCatalog.Query(original);
                 string group = category.SelectedItem as string;
+                bool differences = comparison != null && DifferencesOnly;
                 list.RowCount = 0;
                 shown.Clear();
                 foreach (var rule in rows)
@@ -230,9 +269,10 @@ namespace ThreeRealms
                     if (state.SelectedIndex == 1 && (value == null || !value.Value.HasValue)) continue;
                     if (state.SelectedIndex == 2 && value != null && value.Value.HasValue) continue;
                     if (state.SelectedIndex == 3 && !ChangedRow(value)) continue;
-                    if (state.SelectedIndex == 4 && (value == null || value.ReadOnlyReason != null || !(value.Value > 0))) continue;
-                    if (q.Length == 0 || Contains(rule.Key,q) || Contains(rule.Title,q) ||
-                        (!npc && (Contains(rule.Sources,q) || rule.Choices.Any(c => Contains(c.Label,q)))))
+                    if (npc && state.SelectedIndex == 4 && (value == null || value.ReadOnlyReason != null || !(value.Value > 0))) continue;
+                    if (differences && !WorldEntry.Different(value,comparison.Find(rule.Key))) continue;
+                    if (q.Length == 0 || Contains(rule.Key,original) || Contains(rule.Title,q) ||
+                        (!npc && (Contains(rule.Sources,original) || rule.Choices.Any(c => Contains(c.Label,q)))))
                         shown.Add(rule);
                 }
                 list.RowCount = shown.Count;
@@ -244,7 +284,8 @@ namespace ThreeRealms
                     list.CurrentCell = list.Rows[Math.Max(0,selected)].Cells[0];
                 }
                 summary.Text = data == null ? "請先在上方選擇存檔。" : "顯示 " + shown.Count + " / " + rows.Count + " 筆　" +
-                    (npc ? catalog == null ? "載入圖鑑後可查更多人物。修改計數不會復活角色。" :
+                    (comparison != null ? "唯讀對照　" + comparisonSlot + "　｜　淡藍色標示不同或無法判讀的紀錄。" :
+                    npc ? catalog == null ? "載入圖鑑後可查更多人物。修改計數不會復活角色。" :
                         "未記錄無法判定生死。共用代號的生物會共用計數。" :
                         "原版腳本條件，模組可能改寫。只改一筆變數，不連動日誌、任務或獎勵。");
             }
@@ -264,6 +305,7 @@ namespace ThreeRealms
             var rule = shown[e.RowIndex];
             var row = data.Globals.Find(rule.Key);
             if (e.ColumnIndex == 0) e.Value = rule.Title;
+            else if (e.ColumnIndex == 3) e.Value = comparison == null ? "" : ValueText(comparison.Find(rule.Key));
             else if (e.ColumnIndex == 2) e.Value = ValueText(row);
             else if (npc) e.Value = rule.Key.Substring(StoryCatalog.Death.Length);
             else if (row == null || row.ReadOnlyReason != null || !row.Value.HasValue) e.Value = "—";
@@ -277,7 +319,13 @@ namespace ThreeRealms
         string Blocked(StoryRule rule,GlobalVariable row)
         {
             if (row != null) return row.ReadOnlyReason;
-            return data.Globals.InsertError ?? GlobalVariables.NameError(rule.Key);
+            var other = comparison == null ? null : comparison.Find(rule.Key);
+            return data.Globals.InsertError ?? GlobalVariables.NameError(rule.Key) ??
+                (other == null || other.ReadOnlyReason == null ? null : "對照檔無法判讀，已停用新增。");
+        }
+        static string Describe(StoryRule rule,GlobalVariable row)
+        {
+            return row == null || row.ReadOnlyReason != null || !row.Value.HasValue ? ValueText(row) : rule.Describe(row.Value);
         }
         void RefreshInfo()
         {
@@ -286,15 +334,18 @@ namespace ThreeRealms
             var reason = rule == null ? null : Blocked(rule,row);
             title.Text = rule == null ? "沒有符合的紀錄" : rule.Title;
             key.Text = rule == null ? "" : rule.Key;
-            if (rule == null) info.Text = data == null ? "請先選擇存檔。" : "請試試其他關鍵字或紀錄狀態。";
+            if (rule == null) info.Text = data == null ? "請先選擇存檔。" :
+                DifferencesOnly ? "找不到符合篩選的差異。切到「全部紀錄」可查看相同的值，選「已修改」可復原草稿。" :
+                "請試試其他關鍵字或紀錄狀態。";
             else
             {
-                string current = row != null && (row.ReadOnlyReason != null || !row.Value.HasValue) ? ValueText(row) :
-                    rule.Describe(row == null ? null : row.Value);
                 string related = String.Join("　",rule.Related.Select(name => name + " = " + ValueText(data.Globals.Find(name))));
                 var missing = StoryCatalog.MissingSources(rule,index);
-                info.Text = (reason == null ? "" : reason+"\r\n") + "目前　" + current +
+                var other = comparison == null ? null : comparison.Find(rule.Key);
+                info.Text = (reason == null ? "" : reason+"\r\n") + "目前　" + Describe(rule,row) +
                     (ChangedRow(row) ? "　原值 " + WorldEntry.Format(row.Original) : "") + "\r\n" +
+                    (comparison == null ? "" : "對照　" + Describe(rule,other) +
+                        (WorldEntry.CanCompare(row,other) ? "" : "　無法可靠比較") + "\r\n") +
                     (missing != null && missing.Length != 0 ? "本機未核對到 " + String.Join("、",missing) +
                         " 的直接引用。請檢查版本、模組或索引範圍。\r\n" : "") +
                     (npc ? rule.Title + "　" : "") + rule.Description +

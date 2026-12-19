@@ -123,10 +123,12 @@ namespace ThreeRealms
             }
         }
 
-        internal static IEnumerable<StoryRule> Npcs(string game, SaveData data,ResourceCatalog catalog)
+        internal static IEnumerable<StoryRule> Npcs(string game, SaveData data,ResourceCatalog catalog,GlobalVariables comparison)
         {
             var scripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DRIZZT" };
-            foreach (var row in data.Globals.Entries)
+            var entries = data.Globals.Entries;
+            if (comparison != null) entries = entries.Concat(comparison.Entries);
+            foreach (var row in entries)
                 if (row.Name.StartsWith(Death,StringComparison.OrdinalIgnoreCase) && row.Name.Length > Death.Length)
                     scripts.Add(row.Name.Substring(Death.Length));
             if (catalog != null) scripts.UnionWith(catalog.CreatureScripts);

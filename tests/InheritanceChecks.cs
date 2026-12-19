@@ -43,7 +43,7 @@ internal static class InheritanceChecks
         return view.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic, null, types, null).Invoke(view, args);
     }
 
-    static T Control<T>(UserControl view, string name) where T : Control
+    static T Control<T>(Control view, string name) where T : Control
     {
         return (T)view.Controls.Find(name, true).Single();
     }
@@ -178,11 +178,135 @@ internal static class InheritanceChecks
                 Need(Read(badTarget, "BG1DrizztItem") == 0, "Setting zero keeps the record and differs from an absent value.");
                 Context(view, "IWDEE", badTarget, null);
                 Need(!setDrizzt.Visible && !apply.Visible, "A different game cannot use either write action.");
+                CheckDrizztDetails(view, temp);
             }
             Console.WriteLine("Inheritance checks passed.");
             if (args.Length == 2) CheckCloudSlots(type, args[0], args[1]);
         }
         finally { Directory.Delete(temp, true); }
+    }
+
+    static void CheckDrizztDetails(UserControl view, string root)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "drizzt")).FullName;
+        string firstPath = Path.Combine(folder, "BALDUR.GAM");
+        byte[] firstBytes = Fixture(new[] { "SW1H15", "SW1H16" }, 1,
+            "HELPDRIZZT", 1, "DRIZZTFIGHT", 0, "DRIZZTGNOLLS", 12, "SPRITE_IS_DEADDRIZZT", 1);
+        File.WriteAllBytes(firstPath, firstBytes);
+        var first = SaveData.Parse(firstBytes);
+        Context(view, "BGEE", first, firstPath);
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Control<TextBox>(dialog, "DrizztFirstSlot").Text == firstPath, "The current first-game slot must be shown as the source.");
+            Need(table.ReadOnly && table.RowCount == 8, "The Drizzt panel must contain all eight read-only rows.");
+            Need(Cell(table, "HELPDRIZZT", 2).Contains("已記協助") &&
+                Cell(table, "DRIZZTFIGHT", 2).StartsWith("0") &&
+                Cell(table, "DRIZZTGNOLLS", 2).Contains("12"), "The first-game encounter readings must stay independent.");
+            Need(Cell(table, "SW1H15", 2) == "持有" && Cell(table, "SW1H16", 2) == "未發現",
+                "Only items directly held in a party slot count.");
+            Need(Cell(table, "SPRITE_IS_DEADDRIZZT", 2) == "1" && Cell(table, "SPRITE_IS_DEADDRIZZT", 3) == "未選二代目標",
+                "Only the first-game death counter is available in the first-game view.");
+        });
+        Need(!first.Globals.HasChanges && first.Bytes.SequenceEqual(firstBytes), "Read-only details must preserve a clean first-game slot.");
+
+        string secondPath = Path.Combine(folder, "target", "BALDUR.GAM");
+        var second = SaveData.Parse(Fixture(new[] { "CHAN06" }, 1, "BG1DRIZZTITEM", 1, "SPRITE_IS_DEADDRIZZT", 0));
+        Context(view, "BG2EE", second, secondPath);
+        Control<ComboBox>(view, "DrizztChoice").SelectedIndex = 1;
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "SPRITE_IS_DEADDRIZZT", 2) == "未選一代來源" &&
+                Cell(table, "SPRITE_IS_DEADDRIZZT", 3) == "0", "A missing source differs from a recorded zero death count.");
+            Need(Cell(table, "BG1DRIZZTITEM", 3).StartsWith("1") && !Control<Label>(dialog, "DrizztRewriteWarning").Visible,
+                "An unapplied choice must not appear as a draft or activate the warning.");
+        });
+        Need(!second.Globals.HasChanges, "Opening the Drizzt details must not create a draft.");
+
+        Source(view, firstPath);
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "SW1H15", 2) == "未能核對", "An unconfirmed source must not be treated as evidence.");
+        });
+        Control<CheckBox>(view, "ConfirmInheritanceSource").Checked = true;
+        second.Globals.Set("BG1DRIZZTITEM", 0);
+        second.Globals.Remove("SPRITE_IS_DEADDRIZZT");
+        byte[] before = second.Bytes;
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Control<TextBox>(dialog, "DrizztSecondSlot").Text == secondPath &&
+                Cell(table, "SW1H15", 2) == "持有" && Cell(table, "CHAN06", 3) == "持有", "The two slots have different inventories.");
+            Need(Cell(table, "SPRITE_IS_DEADDRIZZT", 2) == "1" && Cell(table, "SPRITE_IS_DEADDRIZZT", 3).Contains("草稿 待刪除"),
+                "A draft deletion must stay distinct from a zero baseline and the first-game value.");
+            Need(Cell(table, "BG1DRIZZTITEM", 3).Contains("已存 1") && Cell(table, "BG1DRIZZTITEM", 3).Contains("草稿 0") &&
+                Control<Label>(dialog, "DrizztRewriteWarning").Visible, "A draft zero with a held item must warn about the opening script.");
+        });
+        Need(second.Bytes.SequenceEqual(before) && File.ReadAllBytes(firstPath).SequenceEqual(firstBytes),
+            "Details must preserve an existing draft and never write the first-game source.");
+
+        var editedSource = (byte[])firstBytes.Clone();
+        editedSource[0x18] ^= 1;
+        DateTime originalStamp = File.GetLastWriteTimeUtc(firstPath);
+        File.WriteAllBytes(firstPath, editedSource);
+        File.SetLastWriteTimeUtc(firstPath, originalStamp);
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Control<TextBox>(dialog, "DrizztFirstSlot").Text.Contains("請重新選擇") &&
+                Cell(table, "SW1H15", 2) == "未能核對" && Cell(table, "CHAN06", 3) == "持有",
+                "The dialog must reject a stale source even if its length and timestamp match.");
+        });
+        Need(second.Bytes.SequenceEqual(before) && File.ReadAllBytes(firstPath).SequenceEqual(editedSource),
+            "Stale-source checks must preserve the existing draft and the updated source.");
+
+        Context(view, "BG2EE", second, Path.Combine(folder, "other-target", "BALDUR.GAM"));
+        second.Actors[0].Creature[0x33] = 2;
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "CHAN06", 2) == "未選一代來源" && Cell(table, "CHAN06", 3) == "未能核對",
+                "Changing the target path clears the source; malformed inventory must never show an absence.");
+            Need(!Control<Label>(dialog, "DrizztRewriteWarning").Visible, "Unreadable contents cannot confirm the rewrite condition.");
+        });
+
+        var unknown = SaveData.Parse(Fixture(new string[0], 0, "BG1DRIZZTITEM", 32, "SPRITE_IS_DEADDRIZZT", 0, "SPRITE_IS_DEADDRIZZT", 1));
+        Context(view, "BG2EE", unknown, secondPath);
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "BG1DRIZZTITEM", 3).Contains("32") && Cell(table, "BG1DRIZZTITEM", 3).Contains("未對照") &&
+                Cell(table, "SPRITE_IS_DEADDRIZZT", 3) == "無法判讀", "Unknown numeric values and unreadable records must be distinguished.");
+        });
+
+        var zero = SaveData.Parse(Fixture(new[] { "SW1H16" }, 1, "BG1DRIZZTITEM", 0));
+        Context(view, "BG2EE", zero, secondPath);
+        InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+            Need(Cell(table, "BG1DRIZZTITEM", 3).StartsWith("0") && Cell(table, "SPRITE_IS_DEADDRIZZT", 3) == "未記錄" &&
+                Control<Label>(dialog, "DrizztRewriteWarning").Visible, "A saved zero and a held item must warn, without conflating the missing death record.");
+        });
+        Need(!zero.Globals.HasChanges, "A warning must not resolve the zero automatically.");
+    }
+
+    static string Cell(DataGridView table, string key, int column)
+    {
+        return (string)table.Rows.Cast<DataGridViewRow>().Single(row => (string)row.Cells[1].Value == key).Cells[column].Value;
+    }
+
+    static void InspectDrizzt(UserControl view, Action<Form,DataGridView> check)
+    {
+        var button = view.Controls.Find("ViewDrizztDetails", true).OfType<Button>().SingleOrDefault();
+        Need(button != null && button.Enabled, "The cross-game tab must provide a Drizzt details button.");
+        Exception failure = null;
+        bool opened = false;
+        using (var timer = new Timer { Interval = 25 })
+        {
+            timer.Tick += delegate {
+                var dialog = Application.OpenForms.Cast<Form>().FirstOrDefault(form => form.Modal && form.Visible);
+                if (dialog == null) return;
+                timer.Stop();
+                opened = true;
+                try
+                {
+                    Need(dialog.Name == "DrizztDetails", "Unexpected modal from the Drizzt details button.");
+                    check(dialog, Control<DataGridView>(dialog, "DrizztDetailsList"));
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { dialog.Close(); }
+            };
+            timer.Start();
+            button.PerformClick();
+        }
+        if (failure != null) throw failure;
+        Need(opened, "The Drizzt details button did not open a modal.");
     }
 
     // Optional Steam paths are read only. The resulting target bytes stay in memory.
@@ -203,6 +327,18 @@ internal static class InheritanceChecks
             var useNeera = Control<CheckBox>(view, "InheritNEERA_ROMANCE");
             Need(!Control<CheckBox>(view, "ConfirmInheritanceSource").Visible && useNeera.Enabled,
                 "A recognized Steam one-game profile must be ready without manual source confirmation.");
+            InspectDrizzt(view, delegate(Form dialog, DataGridView table) {
+                Need(Control<TextBox>(dialog, "DrizztFirstSlot").Text == sourcePath &&
+                    Control<TextBox>(dialog, "DrizztSecondSlot").Text == targetPath,
+                    "Both Steam slot paths must be shown in the appropriate column.");
+                foreach (var sample in new[] { source, target }.Select((session, index) => new { session, column = index + 2 }))
+                {
+                    int? death = Read(sample.session.Game, "SPRITE_IS_DEADDRIZZT");
+                    Need(Cell(table, "SPRITE_IS_DEADDRIZZT", sample.column) == (death.HasValue ? death.Value.ToString() : "未記錄"),
+                        "The Steam death counter must agree with the corresponding binary GAM slot.");
+                }
+            });
+            Need(!target.Game.Globals.HasChanges, "Viewing Steam slots must not stage changes.");
             useNeera.Checked = true;
             Control<Button>(view, "ApplyInheritance").PerformClick();
             Need(Read(SaveData.Parse(target.Game.Bytes), "NEERA_ROMANCE") == expected &&

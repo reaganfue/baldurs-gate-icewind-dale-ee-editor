@@ -67,6 +67,8 @@ namespace ThreeRealms
                 view.Inspect += ShowRaw;
                 view.Sources += delegate { LoadIndex(true); };
                 view.Related += ShowRelated;
+                view.Compare += Compare;
+                view.ClearComparison += delegate { SetComparison(null); };
             }
             Controls.Add(pages);
             grid.Name = "GlobalList";
@@ -133,7 +135,7 @@ namespace ThreeRealms
         {
             var before = target;
             if (before == null) return;
-            using (var dialog = new RelatedDialog(Font,rule,rules,before.Game.Globals))
+            using (var dialog = new RelatedDialog(Font,rule,rules,before.Game.Globals,comparison == null ? null : comparison.Globals))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK || before != target) return;
                 string selected = dialog.SelectedName;
@@ -250,10 +252,16 @@ namespace ThreeRealms
                 if (game != null && !bg) pages.TabPages.Remove(page);
                 else if (!pages.TabPages.Contains(page)) pages.TabPages.Add(page);
             }
-            foreach (var view in new[] { stories,npcs })
-                view.SetContext(bg ? game.Id : null,bg && target != null ? target.Game : null,catalog,rules);
+            RefreshGuidedViews();
             RefreshLegacy();
             Rebuild(null);
+        }
+        void RefreshGuidedViews()
+        {
+            bool available = rules.Length != 0 && target != null;
+            foreach (var view in new[] { stories,npcs })
+                view.SetContext(available ? profile.Id : null,available ? target.Game : null,catalog,rules,
+                    available && comparison != null ? comparison.Globals : null,otherSlot);
         }
         protected override void Dispose(bool disposing)
         {
@@ -352,8 +360,9 @@ namespace ThreeRealms
             refreshing = true;
             try
             {
-                string query = StoryCatalog.Query(search.Text);
-                var results = rows.Where(row => row.Matches(query)).ToList();
+                string query = search.Text.Trim();
+                string captionQuery = StoryCatalog.Query(query);
+                var results = rows.Where(row => row.Matches(query,captionQuery)).ToList();
                 filters.Clear();
                 groups.BeginUpdate();
                 groups.Items.Clear();
@@ -486,6 +495,8 @@ namespace ThreeRealms
             var other = path == null ? null : new SaveSession(path);
             comparison = other == null ? null : other.Game;
             otherSlot = other == null ? null : Path.GetFileName(other.Cloud ? other.Target : Path.GetDirectoryName(other.Target));
+            inspected = null;
+            RefreshGuidedViews();
             ResetSearch();
             if (other != null) filter = WorldEntry.Differences;
             Rebuild(null);
