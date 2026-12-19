@@ -19,6 +19,8 @@ namespace ThreeRealms
             new[]{"名稱","變數代碼","已存","目前草稿","同代對照","行為"},new[]{26,29,10,11,11,18});
         readonly Button open=ReferenceUi.Button("前往選定紀錄","OpenSourceVariable",true);
         readonly Button showSection=ReferenceUi.Button("同段條件…","ShowSection");
+        readonly Button showDialogue=ReferenceUi.Button("對話分支…","ShowDialogue");
+        DialogueRoute[] routes;
         ReferenceSection[] sections;
         readonly ReferenceResult[] entries;
         readonly WorldReferences index;
@@ -31,7 +33,7 @@ namespace ThreeRealms
 
         internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
             Func<string,WorldEntry> lookup,Func<Form,IWin32Window,DialogResult> inspect,
-            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit)
+            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit,ResourceCatalog catalog)
         {
             this.index=index;
             this.field=field;
@@ -71,6 +73,7 @@ namespace ThreeRealms
             result.Items.Add("雙變數判斷");
             result.Items.Add("條件有腳本動作");
             result.Items.Add("動作可反查條件");
+            result.Items.Add("可查對話分支");
             kind.SelectedIndex=result.SelectedIndex=0;
             var bar=ReferenceUi.Table(4);
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
@@ -109,8 +112,9 @@ namespace ThreeRealms
                 BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Muted,BorderStyle=BorderStyle.None,
                 Text=guidance};
             layout.Controls.Add(limits,0,6);
-            var footer=ReferenceUi.Table(4);
+            var footer=ReferenceUi.Table(5);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,151));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,156));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,148));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100));
@@ -119,9 +123,10 @@ namespace ThreeRealms
             CancelButton=close;
             count.AutoEllipsis=true;
             footer.Controls.Add(count,0,0);
-            footer.Controls.Add(showSection,1,0);
-            footer.Controls.Add(open,2,0);
-            footer.Controls.Add(close,3,0);
+            footer.Controls.Add(showDialogue,1,0);
+            footer.Controls.Add(showSection,2,0);
+            footer.Controls.Add(open,3,0);
+            footer.Controls.Add(close,4,0);
             layout.Controls.Add(footer,0,7);
             Controls.Add(layout);
             search.TextChanged+=delegate { Filter(); };
@@ -148,6 +153,16 @@ namespace ThreeRealms
                     DialogResult=DialogResult.OK;
                 }
             };
+            showDialogue.Click+=delegate {
+                var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
+                if (current==null || routes.Length==0) return;
+                using (var dialog=new DialogueDialog(Font,routes,current.Instruction,lookup,slot,comparison,findRule,edit,catalog))
+                {
+                    if (inspect(dialog,this)!=DialogResult.OK || DialogResult==DialogResult.Cancel) return;
+                    SelectedName=dialog.SelectedName;
+                    DialogResult=DialogResult.OK;
+                }
+            };
             Filter();
         }
 
@@ -155,6 +170,7 @@ namespace ThreeRealms
         bool Includes(ReferenceResult entry)
         {
             if (result.Text=="雙變數判斷") return entry.Instruction.IsPair;
+            if (result.Text=="可查對話分支") return index.DialogueRoutes(entry.Instruction).Length>0;
             if (result.Text=="條件有腳本動作")
                 return index.Sections(entry.Instruction).Any(section=>section.Actions.Length>0);
             if (result.Text=="動作可反查條件")
@@ -215,6 +231,10 @@ namespace ThreeRealms
         void SelectSource()
         {
             var entry=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
+            routes=index.DialogueRoutes(entry==null ? null : entry.Instruction);
+            showDialogue.Enabled=routes.Length>0;
+            showDialogue.Text=showDialogue.AccessibleName=showDialogue.Enabled ?
+                "對話分支（"+routes.Length+"）…" : "無可追查分支";
             sections=index.Sections(entry==null ? null : entry.Instruction);
             bool reverse=entry!=null && sections.Length==0;
             if (reverse) sections=index.WritingSections(entry.Instruction);

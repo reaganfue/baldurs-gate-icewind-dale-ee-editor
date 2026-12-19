@@ -552,12 +552,141 @@ namespace ThreeRealms
             };
             CheckReverseLinks(rules, roundTen.Keys, roundTenDeathSources);
 
+            var roundEleven = new Dictionary<string, int[]> {
+                { "HUSAMMOVE", new[] { 0, 1, 2, 4, 5, 6, 7, 10, 55, 99, 100 } },
+                { "KILLASSASINS", new[] { 0, 1, 2 } },
+                { "IRONTHRONEMURDER", new[] { 0, 1 } },
+                { "HELPEURIC", new[] { 0, 1, 2 } },
+                { "GIVENEURICQUEST", new[] { 0, 1 } },
+                { "TRANION", new[] { 0, 1, 2 } },
+                { "HELPPETRINE", new[] { 0, 2, 99 } },
+                { "HELPBHEREN", new[] { 0, 1 } },
+                { "NADARIN", new[] { 0, 1, 2 } },
+                { "HELPJARED", new[] { 0, 1 } },
+                { "HELPLUSSELYN", new[] { 0, 1 } },
+                { "LUSSELYNGAVEGOLD", new[] { 0, 1 } },
+                { "TALKEDTOCHICKEN", new[] { 0, 1 } },
+                { "RUMORTALKTHALAN", new[] { 0, 1 } },
+                { "HELPAGNASIA", new[] { 0, 1 } },
+                { "HELPGHORAK", new[] { 0, 1 } },
+                { "HELPNASHKELLWOMAN", new[] { 0, 1, 2, 3 } },
+                { "GOLDENPANTALOONS", new[] { 0, 1, 2 } },
+                { "HELPNEMPHRE", new[] { 0, 1, 2 } },
+                { "HELPQUINN", new[] { 0, 1, 2 } },
+                { "HELPSHAELLA", new[] { 0, 1, 2 } },
+                { "HELPPHEIRKAS", new[] { 0, 1 } },
+                { "HELPFULLER", new[] { 0, 1, 2 } },
+                { "HELPHULL", new[] { 0, 1 } },
+                { "OHHULLINPROGRESS", new[] { 0, 1 } },
+                { "BD_KNIGHT_QUEST", new[] { 0, 1 } },
+                { "XVARTSDEAD", new[] { 0, 8, 9 } },
+                { "GREYWOLF", new[] { 0, 1 } },
+                { "KILLEDDRUIDS", new[] { 0, 4 } },
+                { "BD_205_STAKEOUT", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_205_STATUS", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_205_FRAIR_HEALS_ROARK", new[] { 0, 1 } },
+                { "BD_JEGG_PLOT", new[] { 0, 1 } },
+                { "BD_SORALIS_TALK", new[] { 0, 1, 2 } },
+                { "BD_125_BOUGHT_GOLEM", new[] { 0, 1 } },
+                { "BD_SDD124_DONE", new[] { 0, 1, 2, 3, 4 } },
+                { "BD_SDD208A_SPOKE_ABOUT_ELANDRO", new[] { 0, 1 } },
+                { "BD_SDD208A_STORE", new[] { 0, 1 } },
+                { "BD_SDD222_TEN060B", new[] { 0, 1 } },
+                { "BD_123_TSOLAK_DEFEATED", new[] { 0, 1 } },
+                { "BD_PHOSSEY_PLOT", new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 } },
+                { "BD_EXPLOSIVES_PLOT", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_POISONED_FOOD", new[] { 0, 1 } },
+                { "BD_POISONED_WATER", new[] { 0, 1 } },
+                { "BD_SET_EXPLOSIVES", new[] { 0, 1 } },
+                { "BD_SDD1248_PLOT", new[] { 0, 1, 2, 3 } },
+                { "BD_SDD315", new[] { 0, 1, 2, 3, 4, 5, 99 } },
+                { "BD_315_DEPOT_REWARD", new[] { 0, 1, 2 } },
+                { "BD_SDD307", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_SDD305_DEN_OF_THIEVES", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_SDD305_RHYNWIS_AIDING", new[] { 0, 1, 2 } },
+                { "BD_SYMBOL_FENCE", new[] { 0, 1, 2, 3, 5 } },
+                { "BD_RING_FENCE", new[] { 0, 1, 2, 5 } },
+                { "BD_SDD328_LUCKYCHARM", new[] { 0, 1, 2, 3, 4, 5, 6 } },
+                { "BD_210_STATUS", new[] { 0, 1, 2, 3, 4, 5 } },
+                { "BD_210_TAJIK_HELP", new[] { 0, 1, 2 } },
+            };
+            string[] missingRoundEleven = roundEleven.Keys.Where(key => !rules.ContainsKey(key)).ToArray();
+            if (missingRoundEleven.Length != 0)
+            {
+                Console.Error.WriteLine("Missing round eleven BGEE and SoD conditions ({0}): {1}",
+                    missingRoundEleven.Length, String.Join(", ", missingRoundEleven));
+                return 1;
+            }
+            foreach (var entry in roundEleven) ExpectStages(rules, entry.Key, entry.Value);
+            Expect(roundEleven.Keys.All(key => firstGame.Contains(key) && !secondGame.Contains(key) && !icewindDale.Contains(key)),
+                "A round eleven story condition is missing from BGEE or leaked into another game.");
+            Expect(rules["XVARTSDEAD"].Describe(7).Contains("未對照") &&
+                rules["XVARTSDEAD"].Describe(8).Contains("計數") && rules["XVARTSDEAD"].Describe(9).Contains("回報") &&
+                rules["XVARTSDEAD"].Describe(null) == "未記錄",
+                "A death count, reward boundary or absent value was misidentified.");
+            Expect(rules["KILLASSASINS"].Describe(2).Contains("回報") &&
+                rules["HELPEURIC"].Describe(1).Contains("交付") && rules["HELPEURIC"].Describe(2).Contains("回報") &&
+                rules["HELPPETRINE"].Describe(1).Contains("未對照"),
+                "An NPC's underlying state, delivery and report were conflated.");
+            Expect(!rules["KILLASSASINS"].Describe(1).Contains("接受委託") &&
+                rules["KILLASSASINS"].Description.Contains("已死亡"),
+                "Husam can set 1 when both assassins are already dead.");
+            Expect(rules["BD_123_TSOLAK_DEFEATED"].Describe(1).Contains("擊退") &&
+                rules["BD_123_TSOLAK_DEAD"].Describe(1).Contains("消滅") &&
+                rules["BD_205_STAKEOUT"].Describe(5).Contains("羅阿克") &&
+                rules["BD_205_STATUS"].Describe(5).Contains("未對照") &&
+                rules["BD_POISONED_FOOD"].Related.Contains("BD_POISONED_WATER") &&
+                rules["BD_POISONED_WATER"].Related.Contains("BD_POISONED_FOOD"),
+                "A separate SoD plot stage or consequence was merged into another variable.");
+            var roundElevenDeathSources = new Dictionary<string, string> {
+                { "HUSAMMOVE:HUSAM", "AR0800.BCS" },
+                { "HUSAMMOVE:HUSAM2", "AR0300.BCS" },
+                { "HUSAMMOVE:SLYTHE", "HUSAM2.DLG" },
+                { "HUSAMMOVE:KRYSTIN", "HUSAM2.DLG" },
+                { "KILLASSASINS:SLYTHE", "HUSAM2.DLG" },
+                { "KILLASSASINS:KRYSTIN", "HUSAM2.DLG" },
+                { "IRONTHRONEMURDER:RIELTAR", "GATEWA.DLG" },
+                { "HELPEURIC:EURIC", "NADIN.DLG" },
+                { "TRANION:DETRANION", "KIERES.DLG" },
+                { "HELPPETRINE:PETRINESCAT", "PETRIN.DLG" },
+                { "HELPBHEREN:PETRINESCAT", "BHEREN.DLG" },
+                { "NADARIN:BASILNAD", "NADARI.DLG" },
+                { "HELPJARED:JAREDPBEAR", "JARED.DLG" },
+                { "HELPLUSSELYN:JELLMUL", "LUSSEL.DLG" },
+                { "LUSSELYNGAVEGOLD:JELLMUL", "LUSSEL.DLG" },
+                { "TALKEDTOCHICKEN:CHICKENWOLF", "MELICA.DLG" },
+                { "RUMORTALKTHALAN:MELICAMP", "THALAN.DLG" },
+                { "BD_KNIGHT_QUEST:DOOMSAYER", "ULCAST.DLG" },
+                { "XVARTSDEAD:HULRIKSCOW", "HULRIK.DLG" },
+                { "HELPFULLER:REVRAT", "ACHIEVEM.BCS" },
+                { "HELPHULL:REVRAT", "ACHIEVEM.BCS" },
+                { "BD_205_STAKEOUT:BDWYNAN", "BD2100.BCS" },
+                { "BD_205_STAKEOUT:BDROARK", "BDJEGG.DLG" },
+                { "BD_205_STATUS:BDROARK", "BDJEGG.DLG" },
+                { "BD_JEGG_PLOT:JAHEIRA", "BDKHALID.DLG" },
+                { "BD_SORALIS_TALK:BDPETSG", "BDSORALI.DLG" },
+                { "BD_SORALIS_TALK:BDPETSG2", "BDSORALI.DLG" },
+                { "BD_125_BOUGHT_GOLEM:BDPETSG", "BDSORALI.DLG" },
+                { "BD_125_BOUGHT_GOLEM:BDPETSG2", "BDSORALI.DLG" },
+                { "BD_125_BOUGHT_GOLEM:BDSORALI", "BD3000.BCS" },
+                { "BD_SDD124_DONE:BDCROMMU", "BDCROMMU.BCS" },
+                { "BD_SDD124_DONE:BDCARLIN", "BDCROMMU.DLG" },
+                { "BD_SDD208A_SPOKE_ABOUT_ELANDRO:BDFEYR", "BDTHIRRI.DLG" },
+                { "BD_SDD208A_STORE:BDFEYR", "BDTHIRRI.DLG" },
+                { "BD_SDD222_TEN060B:BDJUNIA", "BDTHARAN.DLG" },
+                { "BD_123_TSOLAK_DEFEATED:BDIKROS", "BDCOF01.BCS" },
+                { "BD_123_TSOLAK_DEFEATED:BDISABEL", "BDCOF01.BCS" },
+                { "BD_SDD307:BDJAMVEN", "ACHIEVEM.BCS" },
+                { "BD_SDD307:BDCHORST", "ACHIEVEM.BCS" },
+            };
+            CheckReverseLinks(rules, roundEleven.Keys, roundElevenDeathSources);
+
             if (args.Length != 0)
             {
                 try
                 {
                     CheckInstalled(args[1], rules, roundEight.Keys, roundNine.Keys, roundNineDeathSources,
-                        roundTen.Keys, roundTenDeathSources);
+                        roundTen.Keys, roundTenDeathSources, roundEleven.Keys, roundElevenDeathSources);
                 }
                 catch (Exception error)
                 {
@@ -594,7 +723,8 @@ namespace ThreeRealms
 
         private static void CheckInstalled(string root, IDictionary<string, StoryRule> rules, IEnumerable<string> roundEight,
             IEnumerable<string> roundNine, IDictionary<string, string> roundNineDeathSources,
-            IEnumerable<string> roundTen, IDictionary<string, string> roundTenDeathSources)
+            IEnumerable<string> roundTen, IDictionary<string, string> roundTenDeathSources,
+            IEnumerable<string> roundEleven, IDictionary<string, string> roundElevenDeathSources)
         {
             var index = WorldReferences.Load(root, "zh_CN");
             Expect(index.Readable && !index.Incomplete, index.Warning);
@@ -649,9 +779,21 @@ namespace ThreeRealms
             CheckDeathSources(rules, index, catalog, roundEight, newDeathSources);
             CheckDeathSources(rules, index, catalog, roundNine, roundNineDeathSources);
             CheckDeathSources(rules, index, catalog, roundTen, roundTenDeathSources);
+            CheckDeathSources(rules, index, catalog, roundEleven, roundElevenDeathSources);
             CheckSameName(catalog, rules["TALKEDTOTENYA"], "TENYA", "TENYA2");
             CheckSameName(catalog, rules["BD_DOD_DARAN_REUNITED"], "BDDEEP", "BDDEEP2");
             CheckSameName(catalog, rules["BD_PC_MET_STRUNK"], "BDPWATER", "BDNEREID");
+            var husam=index.Details("KILLASSASINS").Single(r=>r.Source=="HUSAM2.DLG" && r.Kind=="寫入" && r.Value==1);
+            var afterDeaths=index.DialogueRoutes(husam).Single(r=>r.State==13 && r.Transition==25);
+            Expect(new[]{"KRYSTIN","SLYTHE"}.All(id=>afterDeaths.ReplyConditions.Any(c=>
+                String.Equals(c.Name,StoryCatalog.Death+id,StringComparison.OrdinalIgnoreCase))),
+                "Missing the alternate path to the first assassin marker.");
+            Expect(catalog.CreatureNames("HUSAM").Intersect(catalog.CreatureNames("HUSAM2")).Any() &&
+                index.Details(StoryCatalog.Death + "HUSAM2").Any(reference =>
+                    reference.Source.Equals("AR0300.BCS", StringComparison.OrdinalIgnoreCase)) &&
+                !index.Details(StoryCatalog.Death + "HUSAM").Any(reference =>
+                    reference.Source.Equals("AR0300.BCS", StringComparison.OrdinalIgnoreCase)),
+                "The dockside appearance condition does not identify the returning Husam separately.");
             Expect(catalog.CreatureNames("DRIZZT").Length != 0, "Missing installed creature for Drizzt's death code.");
             Console.WriteLine("Verified {0} installed dialogue and script references, {1} nonzero choices and {2} death codes with direct references, plus Drizzt's creature code.",
                 references, checkedStages, deaths.Length);
@@ -678,9 +820,13 @@ namespace ThreeRealms
             {
                 string source = deathSources[link.Rule + ":" + link.Script];
                 ExpectSource(rules[link.Rule], source);
+                // The Candlekeep achievement checks the counter for six rats, rather than calling Dead().
+                bool ratCount = link.Script == "REVRAT" && (link.Rule == "HELPFULLER" || link.Rule == "HELPHULL");
                 Expect(catalog.CreatureNames(link.Script).Length != 0 &&
                     index.Details(link.Key).Any(reference => reference.Source.Equals(source, StringComparison.OrdinalIgnoreCase) &&
-                        reference.Kind == "判斷" && reference.Expression.Contains("死亡紀錄")),
+                        reference.Kind == "判斷" &&
+                        (ratCount ? reference.Value == 6 && reference.Expression.StartsWith("判斷本值 = ", StringComparison.Ordinal) :
+                            reference.Expression.Contains("死亡紀錄"))),
                     link.Rule + " lacks the creature or death check for " + link.Script + " in " + source);
             }
             Console.WriteLine("Verified {0} new death links for {1} distinct creature script names.",
@@ -694,6 +840,12 @@ namespace ThreeRealms
                     reference.Expression.StartsWith("判斷本值 = ", StringComparison.Ordinal)) &&
                     details.Any(reference => reference.Value == 1 && reference.Kind == "增減" &&
                         reference.Source.Equals("DRIZZT.DLG", StringComparison.OrdinalIgnoreCase));
+            if (key == "XVARTSDEAD" && value == 9)
+                return details.Any(reference => reference.Value == 8 &&
+                    reference.Expression.StartsWith("判斷本值 = ", StringComparison.Ordinal) &&
+                    reference.Source.Equals("HULRIK.DLG", StringComparison.OrdinalIgnoreCase)) &&
+                    details.Any(reference => reference.Value == 1 && reference.Kind == "增減" &&
+                        reference.Source.Equals("HULRIK.DLG", StringComparison.OrdinalIgnoreCase));
             if (key == "BD_NEERA_ITEMS" && value == 5)
                 return details.Any(reference => reference.Value == 4 &&
                     reference.Expression.StartsWith("判斷本值 > ", StringComparison.Ordinal)) &&

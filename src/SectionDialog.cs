@@ -133,10 +133,13 @@ namespace ThreeRealms
         bool ViewingActions { get { return pages.SelectedTab==responses; } }
         StoryRule EditableRule()
         {
-            var current=Current;
+            return EditableRule(ActiveSection,Current,findRule);
+        }
+        internal static StoryRule EditableRule(ReferenceSection section,SectionCondition current,Func<string,StoryRule> findRule)
+        {
             var first=current==null ? null : findRule(current.Name);
             if(first!=null && first.Choices.Length>0) return first;
-            return Keys(ActiveSection).Select(findRule).FirstOrDefault(r=>r!=null && r.Choices.Length>0);
+            return Keys(section).Select(findRule).FirstOrDefault(r=>r!=null && r.Choices.Length>0);
         }
         SectionCondition Current { get { return list.CurrentRow==null ? null : list.CurrentRow.Tag as SectionCondition; } }
         void Populate()
@@ -183,9 +186,12 @@ namespace ThreeRealms
         }
         string Values(string key)
         {
-            var row=lookup(key);
+            return Values(lookup(key),list.Columns[4].Visible);
+        }
+        internal static string Values(WorldEntry row,bool compare)
+        {
             return row.Name+"　"+row.Caption+"　　已存 "+row.OriginalText+"　→　草稿 "+row.ValueText+
-                (list.Columns[4].Visible ? "　　對照 "+row.ComparisonText : "")+
+                (compare ? "　　對照 "+row.ComparisonText : "")+
                 (row.Local!=null && row.Local.ReadOnlyReason!=null ? "\r\n目前槽　"+row.Local.ReadOnlyReason : "")+
                 (row.Compared!=null && row.Compared.ReadOnlyReason!=null ? "\r\n同代對照　"+row.Compared.ReadOnlyReason : "");
         }

@@ -272,6 +272,7 @@ namespace ThreeRealms
             Expect(Get<string[]>(rules["AERIEROMANCEACTIVE"], "Related").Contains("AERIEMATCH"),
                 "Aerie's eligibility must be shown separately from the active romance flag.");
             CheckExpandedBranches(rules);
+            CheckRecruitmentAndQuestBranches(rules);
             CheckNpcLinks();
         }
 
@@ -334,6 +335,132 @@ namespace ThreeRealms
                     "Expanded story rule must stay in the BG2 catalog: " + key);
         }
 
+        private static void CheckRecruitmentAndQuestBranches(Dictionary<string, object> rules)
+        {
+            AssertRule(rules, "AERIESUMMONED", "同伴與關係", "AERIE25A.DLG", 0, 1, 2);
+            AssertRule(rules, "ANOMENSUMMONED", "同伴與關係", "ANOME25A.DLG", 0, 1, 2);
+            AssertRule(rules, "CERNDSUMMONED", "同伴與關係", "CERND25A.DLG", 0, 1, 2);
+            AssertRule(rules, "EDWINSUMMONED", "同伴與關係", "EDWIN25A.DLG", 0, 1, 2);
+            AssertRule(rules, "HAERDALISSUMMONED", "同伴與關係", "HAERD25A.DLG", 0, 1, 2);
+            AssertRule(rules, "JAHEIRASUMMONED", "同伴與關係", "JAHEI25A.DLG", 0, 1, 2);
+            AssertRule(rules, "JANSUMMONED", "同伴與關係", "JAN25A.DLG", 0, 1, 2);
+            AssertRule(rules, "KELDORNSUMMONED", "同伴與關係", "KELDO25A.DLG", 0, 1, 2);
+            AssertRule(rules, "KORGANSUMMONED", "同伴與關係", "KORGA25A.DLG", 0, 1, 2);
+            AssertRule(rules, "MAZZYSUMMONED", "同伴與關係", "MAZZY25A.DLG", 0, 1, 2);
+            AssertRule(rules, "MINSCSUMMONED", "同伴與關係", "MINSC25A.DLG", 0, 1, 2);
+            AssertRule(rules, "NALIASUMMONED", "同伴與關係", "NALIA25A.DLG", 0, 1, 2);
+            AssertRule(rules, "VALYGARSUMMONED", "同伴與關係", "VALYG25A.DLG", 0, 1, 2);
+            AssertRule(rules, "VICONIASUMMONED", "同伴與關係", "VICON25A.DLG", 0, 1, 2);
+            AssertRule(rules, "OHD_DORNSUMMONED", "同伴與關係", "DORN25A.DLG", 0, 1, 2);
+            AssertRule(rules, "OHN_NEERASUMMONED", "同伴與關係", "NEERA25A.DLG", 0, 1, 2);
+            AssertRule(rules, "OHR_RASAADSUMMONED", "同伴與關係", "RASAA25A.DLG", 0, 1, 2);
+            AssertRule(rules, "OHR_WILSONSUMMONED", "同伴與關係", "WILSON.DLG", 0, 1, 2);
+            AssertRule(rules, "TALKEDTOFATESP", "同伴與關係", "FATESP.DLG", 0, 1);
+            AssertRule(rules, "YOSHIMOSUMMONED", "同伴與關係", "FATESP.DLG", 0, 2);
+            AssertRule(rules, "ORDERFIGHTBODHI", "勢力與陣營", "HPRELATE.DLG", 0, 1, 2);
+            AssertRule(rules, "SHADOWFIGHTBODHI", "勢力與陣營", "ARAN.DLG", 0, 1, 2);
+            AssertRule(rules, "ATTACKEDORDER", "勢力與陣營", "C6ERIC.DLG", 0, 1, 2);
+            AssertRule(rules, "ATTACKEDSHADOW", "勢力與陣營", "C6ARKAN.DLG", 0, 1, 2);
+            AssertRule(rules, "ARKANISFIGHTBODHI", "地區與事件", "AR0808.BCS", 0, 1);
+            AssertRule(rules, "DOMAINPALADINBATTLE", "任務進度", "GARREN.DLG", 0, 1, 2, 3, 4, 5, 6);
+            AssertRule(rules, "FOLLOWGARREN", "地區與事件", "GARREN.DLG", 0, 1);
+            AssertRule(rules, "FOLLOWEDGARREN", "地區與事件", "GARREN.BCS", 0, 1);
+            AssertRule(rules, "GARTRIG", "地區與事件", "GARTRIG.BCS", 0, 1);
+            AssertRule(rules, "FIRBANFIGHT", "地區與事件", "FIRBAN02.DLG", 0, 1);
+            AssertRule(rules, "FIRMAG01MOVE", "地區與事件", "FIRKRA02.DLG", 0, 1);
+            AssertRule(rules, "HELPEDGARREN", "任務進度", "GARREN.DLG", 0, 1);
+            AssertRule(rules, "TALKEDTODELON", "任務進度", "DELON.DLG", 0, 1);
+            AssertRule(rules, "TALKEDTOLLOYD", "任務進度", "UHMAY01.DLG", 0, 1);
+            AssertRule(rules, "MADULFMISTAKE", "任務進度", "UHMAY01.DLG", 0, 1, 2);
+            AssertRule(rules, "TALKEDTOCERNDNANNY", "任務進度", "CENANNY.DLG", 0, 1);
+            AssertRule(rules, "CAMRETIESCAPE", "地區與事件", "CAMITIS.DLG", 0, 1, 2);
+            AssertRule(rules, "CAMRETIRUN", "地區與事件", "AR0500.BCS", 0, 1);
+            AssertRule(rules, "GORFBYSTANDER", "任務進度", "GORF.BCS", 0, 1, 2, 3, 4, 6, 7);
+            AssertRule(rules, "GORFDRUGGED", "任務進度", "BUNKIN.DLG", 0, 1);
+            AssertRule(rules, "GORFHURRYUP", "任務進度", "BUNKIN.DLG", 0, 1);
+            AssertRule(rules, "GORFMAZZYTALK1", "同伴與關係", "MAZZYJ.DLG", 0, 1, 2);
+            AssertRule(rules, "ELGEAFREE", "任務進度", "ELGEA.DLG", 0, 1);
+            AssertRule(rules, "ELGEAGONE", "任務進度", "WELTHER.DLG", 0, 1);
+            AssertRule(rules, "SPAWNWELTHER", "地區與事件", "ELGEA.DLG", 0, 1);
+            AssertRule(rules, "WISHQUEST", "任務進度", "WISH.DLG", 0, 1, 2);
+            AssertRule(rules, "DENNISHASGONG", "任務進度", "LOUTCAPT.DLG", 0, 1);
+            AssertRule(rules, "GORCHOPEN", "地區與事件", "GORCH.DLG", 0, 1, 2, 3);
+            AssertRule(rules, "SARLESSPAWN", "地區與事件", "AR1006.BCS", 0, 1, 2);
+            AssertRule(rules, "SCLJYSS", "任務進度", "SCLJYSS.DLG", 0, 1);
+            Expect(Get<string[]>(rules["SCLJYSS"], "Related").Contains("SPRITE_IS_DEADSCLJYSS"),
+                "Missing separate SCLJYSS death check in the butler's reply");
+            AssertRule(rules, "AMASANADEAD", "任務進度", "AMASANA.BCS", 0, 1);
+            AssertRule(rules, "AMGUARDLEAVE", "地區與事件", "UND5509.BCS", 0, 1);
+            AssertRule(rules, "TALKEDTOAMBAR01", "任務進度", "AMBAR01.DLG", 0, 1);
+            AssertRule(rules, "TALKEDTOSCDUR", "任務進度", "SCDUR.DLG", 0, 1, 2);
+            AssertRule(rules, "TALKEDONCESENPRI", "任務進度", "SENPRI.DLG", 0, 1);
+            AssertRule(rules, "OHN_ENTER_REFUGE", "地區與事件", "NEERA.BCS", 0, 1, 2);
+            AssertRule(rules, "OHN_REFUGE_BURNED", "地區與事件", "OHNDAXUS.DLG", 0, 1);
+            AssertRule(rules, "OHN_HAYES_DROP", "任務進度", "OHNHAYES.BCS", 0, 1);
+            AssertRule(rules, "OHN_KNOCKTOR_PLOT", "任務進度", "OHNKNOCK.DLG", 0, 1, 2, 3, 4, 5);
+            AssertRule(rules, "OHN_KING_PLOT", "任務進度", "OHNKING.DLG", 0, 1);
+            AssertRule(rules, "OHN_BARAD_PLOT", "任務進度", "OHNBARAD.DLG", 0, 1, 2, 3, 4, 5);
+            AssertRule(rules, "OHN_MIRONDA_PLOT", "任務進度", "TRINNK01.DLG", 0, 1, 2, 3, 4, 5);
+
+            var first = new HashSet<string>(StoryCatalog.Story("BGEE").Select(rule => rule.Key));
+            var second = new HashSet<string>(StoryCatalog.Story("BG2EE").Select(rule => rule.Key));
+            var icewind = new HashSet<string>(StoryCatalog.Story("IWDEE").Select(rule => rule.Key));
+            foreach (string key in new[] { "AERIESUMMONED", "KELDORNSUMMONED", "OHR_WILSONSUMMONED",
+                "YOSHIMOSUMMONED", "TALKEDTOFATESP", "ORDERFIGHTBODHI", "DOMAINPALADINBATTLE",
+                "GORFBYSTANDER", "WISHQUEST", "TALKEDTOSCDUR", "OHN_BARAD_PLOT" })
+                Expect(second.Contains(key) && !first.Contains(key) && !icewind.Contains(key),
+                    "This recruitment or quest condition should only be cataloged for BG2 and Throne of Bhaal: " + key);
+
+            Expect(!Bg2Story.Rules.Single(rule => rule.Key == "YOSHIMOSUMMONED").Related
+                .Any(key => key.StartsWith(StoryCatalog.Death, StringComparison.Ordinal)),
+                "Yoshimo only advances the dialogue flag and has no death requirement in this offer.");
+        }
+
+        private static readonly string[][] NewDeathLinks =
+        {
+            new[] { "AERIESUMMONED", "AERIE", "FATESP.DLG" },
+            new[] { "ANOMENSUMMONED", "ANOMEN", "FATESP.DLG" },
+            new[] { "CERNDSUMMONED", "CERND", "FATESP.DLG" },
+            new[] { "EDWINSUMMONED", "EDWIN", "FATESP.DLG" },
+            new[] { "HAERDALISSUMMONED", "HAERDALIS", "FATESP.DLG" },
+            new[] { "JAHEIRASUMMONED", "JAHEIRA", "FATESP.DLG" },
+            new[] { "JANSUMMONED", "JAN", "FATESP.DLG" },
+            new[] { "KELDORNSUMMONED", "KELDORN", "FATESP.DLG" },
+            new[] { "KORGANSUMMONED", "KORGAN", "FATESP.DLG" },
+            new[] { "MAZZYSUMMONED", "MAZZY", "FATESP.DLG" },
+            new[] { "MINSCSUMMONED", "MINSC", "FATESP.DLG" },
+            new[] { "NALIASUMMONED", "NALIA", "FATESP.DLG" },
+            new[] { "VALYGARSUMMONED", "VALYGAR", "FATESP.DLG" },
+            new[] { "VICONIASUMMONED", "VICONIA", "FATESP.DLG" },
+            new[] { "OHD_DORNSUMMONED", "DORN", "FATESP.DLG" },
+            new[] { "OHN_NEERASUMMONED", "NEERA", "FATESP.DLG" },
+            new[] { "OHR_RASAADSUMMONED", "RASAAD", "FATESP.DLG" },
+            new[] { "OHR_WILSONSUMMONED", "WILSON", "FATESP.DLG" },
+            new[] { "ORDERFIGHTBODHI", "C6BODHI", "HPRELATE.DLG" },
+            new[] { "ORDERFIGHTBODHI", "BODHI", "C6SQUIRE.DLG" },
+            new[] { "SHADOWFIGHTBODHI", "C6BODHI", "ARAN.DLG" },
+            new[] { "WISHQUEST", "DENNIS", "WISH.DLG" },
+            new[] { "DENNISHASGONG", "DENNIS", "WISH.DLG" },
+            new[] { "TALKEDTOCERNDNANNY", "CERND", "CEGLUT.DLG" },
+            new[] { "GORFDRUGGED", "BUNKIN", "GORF1.DLG" },
+            new[] { "GORFDRUGGED", "SURLY", "GORF1.DLG" },
+            new[] { "SCLJYSS", "SCLJYSS", "SCBUTLER.DLG" },
+            new[] { "ATTACKEDORDER", "C6ERIC", "C6PALADN.BCS" },
+            new[] { "ATTACKEDSHADOW", "C6ARKAN", "C6THIEF.BCS" },
+            new[] { "DOMAINPALADINBATTLE", "PALKNI01", "AR1200.BCS" },
+            new[] { "DOMAINPALADINBATTLE", "PALKNI02", "AR1200.BCS" },
+            new[] { "DOMAINPALADINBATTLE", "PALKNI03", "AR1200.BCS" },
+            new[] { "DOMAINPALADINBATTLE", "PALKNI04", "AR1200.BCS" },
+            new[] { "DOMAINPALADINBATTLE", "PALKNI05", "AR1200.BCS" },
+            new[] { "FIRBANFIGHT", "GARJUM", "AR1200.BCS" },
+            new[] { "FIRMAG01MOVE", "FIRMAG01", "AR1202.BCS" },
+            new[] { "GORFBYSTANDER", "GORF", "AR0406.BCS" },
+            new[] { "GORFDRUGGED", "GORF", "AR0406.BCS" },
+            new[] { "GORFHURRYUP", "GORF", "AR0406.BCS" },
+            new[] { "SARLESSPAWN", "SARLES", "AR1006.BCS" },
+            new[] { "OHN_HAYES_DROP", "OHNHAYES", "OHNHAYES.BCS" },
+        };
+
         private static void CheckNpcLinks()
         {
             const int party = 0xB4, hero = party + 0x160, heroSize = 0x2D4;
@@ -368,6 +495,16 @@ namespace ThreeRealms
                 !bg2["SPRITE_IS_DEADSAERK"].Related.Contains("ANOMENCOR"),
                 "The two Anomen routes must keep their counterpart death codes separate.");
             var first = StoryCatalog.Npcs("BGEE", save, null, null).ToDictionary(entry => entry.Key);
+            foreach (string[] link in NewDeathLinks)
+            {
+                string death = StoryCatalog.Death + link[1];
+                StoryRule npc;
+                Expect(bg2.TryGetValue(death, out npc) && npc.Related.Contains(link[0]) &&
+                    Bg2Story.Rules.Single(rule => rule.Key == link[0]).Related.Contains(death),
+                    "BG2 story and NPC death code must link both ways: " + link[0] + " " + death);
+                Expect(!first.ContainsKey(death) || !first[death].Related.Contains(link[0]),
+                    "Shared names must stay with the story catalog of their game: " + death);
+            }
             Expect(!first.ContainsKey("SPRITE_IS_DEADAMSAEMON") && !first.ContainsKey("SPRITE_IS_DEADSARKIS01"),
                 "BG2-only death links must not seed the BGEE NPC catalog.");
         }
@@ -463,10 +600,25 @@ namespace ThreeRealms
             AssertDeathCheck(references, "SAEMONFAHEED", "SPRITE_IS_DEADBALTH", "AMFAHEED.DLG");
             AssertDeathCheck(references, "OHH_HEXXATSUMMONED", "SPRITE_IS_DEADHEXXAT", "FATESP.DLG");
             AssertDeathCheck(references, "OHD_INSCRIBED_SAEMON", "SPRITE_IS_DEADAMSAEMON", "OHDSCROL.DLG");
+            foreach (string[] link in NewDeathLinks)
+            {
+                AssertDeathCheck(references, link[0], StoryCatalog.Death + link[1], link[2]);
+                Expect(creatures.CreatureNames(link[1]).Length > 0,
+                    "Missing name for the installed BG2 NPC death code: " + link[1]);
+            }
             Expect(creatures.CreatureNames("AMSAEMON").Contains("赛蒙·哈瓦里安") &&
                 creatures.CreatureNames("PPSAEM").Contains("赛蒙·哈瓦里安") &&
                 !Bg2Story.Rules.Single(rule => rule.Key == "SAEMONLEAVE").Related.Contains("SPRITE_IS_DEADPPSAEM"),
                 "Saemon's same-name Spellhold and Amkethran instances must remain separate.");
+            Expect(creatures.CreatureNames("BODHI").Contains("芭荻") && creatures.CreatureNames("C6BODHI").Contains("芭荻") &&
+                !Bg2Story.Rules.Single(rule => rule.Key == "SHADOWFIGHTBODHI").Related.Contains("SPRITE_IS_DEADBODHI"),
+                "Aran checks chapter-six Bodhi, distinct from the earlier character with the same name.");
+            WorldReference retreat = references.Details("ATTACKEDSHADOW").Single(reference =>
+                reference.Source == "C6THIEF.BCS" && reference.Kind == "寫入" && reference.Value == 2);
+            Expect(references.WritingSections(retreat).Any(section => section.Conditions.Any(condition =>
+                condition.Name.Equals("SPRITE_IS_DEADC6ARKAN", StringComparison.OrdinalIgnoreCase) &&
+                IsDeathCheck(condition.Instruction) && !condition.Instruction.Expression.Contains("對結果取否定"))),
+                "The Shadow Thief retreat can write 2 when Arkanis is dead, independently of his dialogue.");
             Expect(creatures.CreatureNames("SENDAI4").Contains("仙黛") &&
                 creatures.CreatureNames("SENDAI").Contains("仙黛") &&
                 creatures.CreatureNames("IMOEN2").Contains("爱蒙"), "The named Sendai instances and Imoen death code must resolve.");

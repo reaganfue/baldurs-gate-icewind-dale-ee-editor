@@ -120,6 +120,35 @@ namespace ThreeRealms
         }
     }
 
+    internal sealed class DialogueRoute
+    {
+        internal readonly int State, Transition, ActorText, ReplyText, NextState;
+        internal readonly bool HasReply, HasStateTrigger, HasReplyTrigger, HasAction, Ends;
+        internal readonly string NextDialog;
+        internal readonly SectionCondition[] StateConditions, ReplyConditions;
+        internal readonly SectionAction[] Actions;
+
+        internal DialogueRoute(int state, int transition, int actorText, int replyText, bool hasStateTrigger, uint flags,
+            string nextDialog, int nextState, SectionCondition[] stateConditions, SectionCondition[] replyConditions,
+            SectionAction[] actions)
+        {
+            State = state;
+            Transition = transition;
+            ActorText = actorText;
+            HasReply = (flags & 1) != 0;
+            ReplyText = HasReply ? replyText : -1;
+            HasStateTrigger = hasStateTrigger;
+            HasReplyTrigger = (flags & 2) != 0;
+            HasAction = (flags & 4) != 0;
+            Ends = (flags & 8) != 0;
+            NextDialog = Ends ? "" : nextDialog;
+            NextState = Ends ? -1 : nextState;
+            StateConditions = stateConditions;
+            ReplyConditions = replyConditions;
+            Actions = actions;
+        }
+    }
+
     internal sealed class WorldReferences
     {
         private const ushort Script = 1007, Dialogue = 1011;
@@ -154,6 +183,9 @@ namespace ThreeRealms
             RegexOptions.CultureInvariant);
         private static readonly Regex DialogueValue = new Regex(
             @"\G\s*(?<value>[+-]?[0-9]+|[a-zA-Z_][a-zA-Z_0-9]*)\s*\)", RegexOptions.CultureInvariant);
+        private static readonly Regex DialogueObject = new Regex(
+            @"\G\s*(?:""[^""\r\n]+""|\[[a-zA-Z_0-9.]+\]|[a-zA-Z_][a-zA-Z_0-9]*(?:\s*\(\s*[a-zA-Z_][a-zA-Z_0-9]*\s*\))?)\s*\)",
+            RegexOptions.CultureInvariant);
         private static readonly Regex RandomArguments = new Regex(
             @"\G\s*(?<one>[+-]?[0-9]+|[a-zA-Z_][a-zA-Z_0-9]*)\s*,\s*(?<two>[+-]?[0-9]+|[a-zA-Z_][a-zA-Z_0-9]*)(?:\s*,\s*(?<extra>[+-]?[0-9]+))?\s*\)",
             RegexOptions.CultureInvariant);
@@ -184,6 +216,8 @@ namespace ThreeRealms
             new Dictionary<string, List<WorldReference>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, List<ReferenceSection>> sections =
             new Dictionary<string, List<ReferenceSection>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<DialogueRoute>> dialogueRoutes =
+            new Dictionary<string, List<DialogueRoute>>(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> failures = new List<string>();
         private int failureCount, resourcesRead;
         private bool emptyArchiveIndex;
@@ -284,6 +318,16 @@ namespace ThreeRealms
             return instruction != null && sections.TryGetValue(instruction.Source, out source)
                 ? source.Where(section => section.Actions.Any(action => action.Instruction == instruction)).ToArray()
                 : new ReferenceSection[0];
+        }
+
+        internal DialogueRoute[] DialogueRoutes(WorldReference instruction)
+        {
+            List<DialogueRoute> source;
+            return instruction != null && dialogueRoutes.TryGetValue(instruction.Source, out source)
+                ? source.Where(route => route.StateConditions.Any(condition => condition.Instruction == instruction) ||
+                    route.ReplyConditions.Any(condition => condition.Instruction == instruction) ||
+                    route.Actions.Any(action => action.Instruction == instruction)).ToArray()
+                : new DialogueRoute[0];
         }
 
         internal string[] KeysForSource(string source)
@@ -423,41 +467,7 @@ namespace ThreeRealms
                 var conditionEnds = ScanScriptConditions(script, found);
                 ScanScriptActions(script, found, conditionEnds);
             }
-            else
-            {
-                CheckRange(length, 0, 48);
-                RequireHeader(reader, "DLG V1.0");
-                reader.BaseStream.Position = offset + 24;
-                long bytesScanned = 0;
-                var seenText = new Dictionary<ulong, SectionCondition[]>();
-                for (int table = 0; table < 3; table++)
-                {
-                    long tablePosition = reader.ReadUInt32();
-                    uint count = reader.ReadUInt32();
-                    long nextTable = reader.BaseStream.Position;
-                    if (count > 0) CheckRange(length, tablePosition, count * 8L);
-                    for (uint row = 0; row < count; row++)
-                    {
-                        reader.BaseStream.Position = offset + tablePosition + row * 8L;
-                        uint textPosition = reader.ReadUInt32(), textLength = reader.ReadUInt32();
-                        CheckRange(length, textPosition, textLength);
-                        if (textLength == 0) continue;
-                        ulong location = ((ulong)textPosition << 32) | textLength;
-                        SectionCondition[] conditions;
-                        if (!seenText.TryGetValue(location, out conditions))
-                        {
-                            bytesScanned += textLength;
-                            if (bytesScanned > ResourceLimit) throw new InvalidDataException();
-                            reader.BaseStream.Position = offset + textPosition;
-                            ScanDialogue(ReadText(reader, (int)textLength), found, table < 2);
-                            conditions = found.TakeConditions();
-                            seenText.Add(location, conditions);
-                        }
-                        if (table < 2) found.AddSection(table == 0 ? "對話狀態條件" : "對話回應條件", (int)row + 1, conditions);
-                    }
-                    reader.BaseStream.Position = nextTable;
-                }
-            }
+            else ScanDialogueResource(reader, offset, length, found);
 
             foreach (string variable in found.DirectNames)
             {
@@ -485,7 +495,106 @@ namespace ThreeRealms
                 if (sections.TryGetValue(name, out source)) source.AddRange(found.Sections);
                 else sections.Add(name, found.Sections);
             }
+            if (found.Routes.Count > 0)
+            {
+                List<DialogueRoute> source;
+                if (dialogueRoutes.TryGetValue(name, out source)) source.AddRange(found.Routes);
+                else dialogueRoutes.Add(name, found.Routes);
+            }
             resourcesRead++;
+        }
+
+        private static void ScanDialogueResource(BinaryReader reader, long offset, long length, ResourceReferences found)
+        {
+            CheckRange(length, 0, 48);
+            RequireHeader(reader, "DLG V1.0");
+            uint stateCount = reader.ReadUInt32(), stateOffset = reader.ReadUInt32();
+            uint transitionCount = reader.ReadUInt32(), transitionOffset = reader.ReadUInt32();
+            var states = new DialogueTable(stateOffset, stateCount, 16);
+            var transitions = new DialogueTable(transitionOffset, transitionCount, 32);
+            var tables = new DialogueTable[3];
+            for (int table = 0; table < tables.Length; table++)
+                tables[table] = new DialogueTable(reader.ReadUInt32(), reader.ReadUInt32(), 8);
+
+            // Damage in the route metadata must leave the existing table-level reference lookup available.
+            bool routeLayout = states.Fits(length) && transitions.Fits(length) && !states.Overlaps(transitions) &&
+                !tables[0].Overlaps(tables[1]) && !tables[0].Overlaps(tables[2]) && !tables[1].Overlaps(tables[2]) &&
+                tables.All(table => table.Fits(length) && !states.Overlaps(table) && !transitions.Overlaps(table));
+            long bytesScanned = 0;
+            var seenText = new Dictionary<ulong, DialogueText>();
+            var rows = new[] { new Dictionary<int, DialogueText>(), new Dictionary<int, DialogueText>(), new Dictionary<int, DialogueText>() };
+            for (int table = 0; table < tables.Length; table++)
+            {
+                DialogueTable layout = tables[table];
+                if (layout.Count > 0) CheckRange(length, layout.Offset, layout.Size);
+                bool triggerTable = table < 2;
+                for (int row = 0; row < layout.Count; row++)
+                {
+                    reader.BaseStream.Position = offset + layout.Position(row);
+                    uint textPosition = reader.ReadUInt32(), textLength = reader.ReadUInt32();
+                    CheckRange(length, textPosition, textLength);
+                    if (textLength == 0) continue;
+                    ulong location = ((ulong)textPosition << 32) | textLength;
+                    DialogueText text;
+                    if (!seenText.TryGetValue(location, out text))
+                    {
+                        bytesScanned += textLength;
+                        if (bytesScanned > ResourceLimit) throw new InvalidDataException();
+                        reader.BaseStream.Position = offset + textPosition;
+                        var actions = new List<SectionAction>();
+                        ScanDialogue(ReadText(reader, (int)textLength), found, triggerTable, actions);
+                        text = new DialogueText(found.TakeConditions(), actions.ToArray());
+                        seenText.Add(location, text);
+                    }
+                    if (triggerTable)
+                        found.AddSection(table == 0 ? "對話狀態條件" : "對話回應條件", row + 1, text.Conditions);
+                    bool hasReferences = triggerTable ? text.Conditions.Length > 0 : text.Actions.Length > 0;
+                    if (routeLayout && hasReferences && textPosition >= 48 &&
+                        !states.Overlaps(textPosition, textLength) && !transitions.Overlaps(textPosition, textLength) &&
+                        !tables.Any(metadata => metadata.Overlaps(textPosition, textLength))) rows[table].Add(row, text);
+                }
+            }
+
+            if (routeLayout) ReadDialogueRoutes(reader, offset, states, transitions, rows, found.Routes);
+        }
+
+        private static void ReadDialogueRoutes(BinaryReader reader, long offset, DialogueTable states,
+            DialogueTable transitions, Dictionary<int, DialogueText>[] rows, List<DialogueRoute> routes)
+        {
+            // Overlapping response spans can make a short resource expand into an unbounded number of routes.
+            int pending = ResourceLimit / 32;
+            for (int state = 0; state < states.Count; state++)
+            {
+                reader.BaseStream.Position = offset + states.Position(state);
+                int actorText = reader.ReadInt32(), first = reader.ReadInt32(), count = reader.ReadInt32();
+                int stateTrigger = reader.ReadInt32();
+                if (first < 0 || count <= 0 || first + (long)count > transitions.Count) continue;
+                if (count > pending) { routes.Clear(); return; }
+                pending -= count;
+                var stateText = FindDialogueText(rows[0], stateTrigger);
+                for (int transition = first; transition < first + count; transition++)
+                {
+                    reader.BaseStream.Position = offset + transitions.Position(transition);
+                    uint flags = reader.ReadUInt32();
+                    int reply = reader.ReadInt32();
+                    reader.ReadInt32(); // Journal string reference.
+                    int trigger = reader.ReadInt32(), action = reader.ReadInt32();
+                    var replyText = FindDialogueText(rows[1], (flags & 2) != 0 ? trigger : -1);
+                    var actionText = FindDialogueText(rows[2], (flags & 4) != 0 ? action : -1);
+                    if (stateText.Conditions.Length == 0 && replyText.Conditions.Length == 0 && actionText.Actions.Length == 0)
+                        continue;
+                    string nextDialog = ReadIdentifier(reader, 8);
+                    int nextState = reader.ReadInt32();
+                    routes.Add(new DialogueRoute(state, transition, actorText, reply, stateTrigger != -1, flags,
+                        nextDialog, nextState, stateText.Conditions, replyText.Conditions, actionText.Actions));
+                }
+            }
+        }
+
+        private static DialogueText FindDialogueText(Dictionary<int, DialogueText> table, int row)
+        {
+            DialogueText text;
+            return table.TryGetValue(row, out text) ? text : DialogueText.Empty;
         }
 
         private static Dictionary<int, ReferenceSection> ScanScriptConditions(string script, ResourceReferences found)
@@ -647,18 +756,30 @@ namespace ThreeRealms
             }
         }
 
-        private static void ScanDialogue(string script, ResourceReferences found, bool triggerTable)
+        private static void ScanDialogue(string script, ResourceReferences found, bool triggerTable, List<SectionAction> actions)
         {
-            bool pendingNegation = false;
-            int depth = 0;
+            bool pendingNegation = false, pendingOverride = false, inOverride = false, hasActor = false;
+            int depth = 0, overrideArgument = 0;
             for (Match token = DialogueToken.Match(script); token.Success; token = token.NextMatch())
             {
                 if (token.Groups["comment"].Success) continue;
                 string text = token.Value;
                 bool negated = pendingNegation;
                 pendingNegation = text == "!";
-                if (text == "(") depth++;
+                if (text == "(")
+                {
+                    if (depth == 0)
+                    {
+                        inOverride = pendingOverride;
+                        hasActor = false;
+                        overrideArgument = 0;
+                    }
+                    depth++;
+                }
                 else if (text == ")" && depth > 0) depth--;
+                else if (text == "," && depth == 1 && inOverride) overrideArgument++;
+                else if (inOverride && depth == 1 && overrideArgument == 0 && text != "\"\"") hasActor = true;
+                pendingOverride = depth == 0 && !negated && text.Equals("ActionOverride", StringComparison.OrdinalIgnoreCase);
                 string call;
                 if (!DialogueCalls.TryGetValue(text, out call)) continue;
                 int start = token.Index + token.Length;
@@ -683,14 +804,19 @@ namespace ThreeRealms
                 if (!args.Success) continue;
                 string first = args.Groups["first"].Value;
                 string second = args.Groups["second"].Value;
+                bool actionPosition = !negated && (depth == 0 ||
+                    (depth == 1 && inOverride && hasActor && overrideArgument == 1 && EndsOverride(token)));
+                var action = actionPosition ? new ActionLocation(actions, 0) : default(ActionLocation);
                 if (call == "AddGlobals")
                 {
-                    AddGlobals(found, call, first, second);
+                    AddGlobals(found, call, first, second, args.Value.EndsWith(")", StringComparison.Ordinal) ? action : default(ActionLocation));
                     continue;
                 }
                 if (call == "IncrementGlobalOnceEx")
                 {
-                    AddIncrementOnce(found, call, PackedVariable(first), PackedVariable(second), ReadDialogueValue(script, args));
+                    string operand = ReadDialogueValue(script, args);
+                    AddIncrementOnce(found, call, PackedVariable(first), PackedVariable(second), operand,
+                        HasDialogueValue(operand) ? action : default(ActionLocation));
                     continue;
                 }
                 if (call == "IncrementGlobalOnce")
@@ -700,7 +826,9 @@ namespace ThreeRealms
                     if (next.Success)
                     {
                         var target = new Variable(next.Groups["first"].Value, next.Groups["second"].Value);
-                        AddIncrementOnce(found, call, new Variable(first, second), target, ReadDialogueValue(script, next));
+                        string operand = ReadDialogueValue(script, next);
+                        AddIncrementOnce(found, call, new Variable(first, second), target, operand,
+                            HasDialogueValue(operand) ? action : default(ActionLocation));
                     }
                     continue;
                 }
@@ -709,17 +837,47 @@ namespace ThreeRealms
                 {
                     int end = args.Index + args.Length;
                     var numbers = script[end-1] == ',' ? RandomArguments.Match(script,end) : Match.Empty;
-                    AddOperation(found, call, first, numbers.Groups["one"].Value, negated, triggerTable,
-                        numbers.Groups["two"].Value, numbers.Groups["extra"].Value);
+                    string one = numbers.Groups["one"].Value, two = numbers.Groups["two"].Value, extra = numbers.Groups["extra"].Value;
+                    bool complete = (call == "SetGlobalTimerRandom"
+                        ? HasDialogueValue(one) && HasDialogueValue(two)
+                        : IntegerValue(one).HasValue && IntegerValue(two).HasValue) &&
+                        (call == "SetGlobalRandomPlus" ? IntegerValue(extra).HasValue : extra.Length == 0);
+                    AddOperation(found, call, first, one, negated, triggerTable, two, extra,
+                        action: complete ? action : default(ActionLocation));
                 }
                 else
                 {
                     string value = ReadDialogueValue(script, args);
                     bool complete = call == "Global" || call == "GlobalGT" || call == "GlobalLT"
-                        ? value.Length > 0 : script[args.Index + args.Length - 1] == ')';
-                    AddOperation(found, call, first, value, negated, triggerTable, includeCondition: condition && complete);
+                        ? HasDialogueValue(value) : script[args.Index + args.Length - 1] == ')';
+                    bool writeArguments = call == "TakeObjectGoldGlobal"
+                        ? script[args.Index + args.Length - 1] == ',' && DialogueObject.IsMatch(script, args.Index + args.Length)
+                        : HasDialogueValue(value);
+                    AddOperation(found, call, first, value, negated, triggerTable, includeCondition: condition && complete,
+                        action: writeArguments ? action : default(ActionLocation));
                 }
             }
+        }
+
+        // Only an intact wrapper can attach an inner write to a transition. Quoted parentheses are one token.
+        private static bool EndsOverride(Match call)
+        {
+            int depth = 0;
+            bool closed = false;
+            for (Match next = call.NextMatch(); next.Success; next = next.NextMatch())
+            {
+                if (next.Groups["comment"].Success) continue;
+                if (closed) return next.Value == ")";
+                if (next.Value == "(") depth++;
+                else if (depth == 0) return false;
+                else if (next.Value == ")" && --depth == 0) closed = true;
+            }
+            return false;
+        }
+
+        private static bool HasDialogueValue(string operand)
+        {
+            return operand.Length > 0 && (Char.IsLetter(operand[0]) || operand[0] == '_' || IntegerValue(operand).HasValue);
         }
 
         private static string ReadDialogueValue(string script, Match args)
@@ -910,6 +1068,7 @@ namespace ThreeRealms
             internal readonly Dictionary<string, Dictionary<string, WorldReference>> Entries =
                 new Dictionary<string, Dictionary<string, WorldReference>>(StringComparer.OrdinalIgnoreCase);
             internal readonly List<ReferenceSection> Sections = new List<ReferenceSection>();
+            internal readonly List<DialogueRoute> Routes = new List<DialogueRoute>();
 
             internal ResourceReferences(string source) { this.source = source; }
 
@@ -1017,6 +1176,46 @@ namespace ThreeRealms
         }
 
         private static uint ResourceKey(ushort type, uint locator) { return ((uint)type << 16) | (locator & IndexMask); }
+
+        private struct DialogueTable
+        {
+            internal readonly uint Offset, Count;
+            private readonly int rowSize;
+
+            internal DialogueTable(uint offset, uint count, int rowSize)
+            {
+                Offset = offset;
+                Count = count;
+                this.rowSize = rowSize;
+            }
+
+            internal long Size { get { return Count * (long)rowSize; } }
+            internal long Position(int index) { return Offset + index * (long)rowSize; }
+            internal bool Fits(long length) { return Count == 0 || (Offset >= 48 && Offset <= length - Size); }
+            internal bool Overlaps(DialogueTable other)
+            {
+                return Overlaps(other.Offset, other.Size);
+            }
+
+            internal bool Overlaps(long offset, long size)
+            {
+                return Count > 0 && size > 0 && Offset < offset + size && offset < Offset + Size;
+            }
+        }
+
+        private sealed class DialogueText
+        {
+            internal static readonly DialogueText Empty = new DialogueText(new SectionCondition[0], new SectionAction[0]);
+            internal readonly SectionCondition[] Conditions;
+            internal readonly SectionAction[] Actions;
+
+            internal DialogueText(SectionCondition[] conditions, SectionAction[] actions)
+            {
+                Conditions = conditions;
+                Actions = actions;
+            }
+        }
+
         private struct KeyEntry { internal string Name; internal uint Locator; }
         private struct ArchiveEntry { internal uint Offset, Size; }
     }

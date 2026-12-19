@@ -38,7 +38,7 @@ internal static class WorldBuildChecks
         string settings = Path.Combine(root,"使用設定.xml");
         var assembly = Assembly.LoadFrom(Path.Combine(root,"Editor.exe"));
         var type = assembly.GetType("ThreeRealms.EditorForm",true);
-        for (int pass = 0; pass < 5; pass++)
+        for (int pass = 0; pass < 6; pass++)
         using (var editor = (Form)Activator.CreateInstance(type,true))
         {
             editor.ShowInTaskbar = false;
@@ -152,12 +152,13 @@ internal static class WorldBuildChecks
                 {
                     world.SelectedIndex=2;
                     Get<TextBox>(editor,"StorySearch").Text="DRIZZTGNOLLS";
-                    Need((string)Get<DataGridView>(editor,"StoryList").CurrentRow.Cells[2].Value=="12" &&
+                    Need((string)Get<DataGridView>(editor,"StoryList").CurrentRow.Cells[2].Value==(pass==4 ? "12" : "0") &&
                         !Get<Button>(editor,"StoryRevertBatch").Enabled,"Related choice missing or old undo survived save");
                     world.SelectedIndex=3;
                     Get<TextBox>(editor,"NpcSearch").Text="DRIZZT";
                     Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="1" &&
                         !save.Enabled && isolated(),"Related death count did not persist");
+                    if(pass==4) VerifyDialogue(editor,world,root,slot,isolated);
                 }
             }
             editor.Close();
@@ -165,7 +166,68 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, four backups, five startups, favorite, guided story, NPC count, progress review, script verdicts, comparison, selected import and related changes");
+        Console.WriteLine("PASS built editor, discovery, index, edit, five backups, six startups, favorite, guided story, NPC count, progress review, script verdicts, comparison, selected import, related changes and Drizzt dialogue");
+    }
+
+    static void VerifyDialogue(Form editor,TabControl world,string root,string slot,Func<bool> isolated)
+    {
+        const string key="DRIZZTGNOLLS";
+        var before=File.ReadAllBytes(slot);
+        var areas=File.ReadAllBytes(Path.ChangeExtension(slot,"SAV"));
+        var companions=Directory.GetFiles(Path.GetDirectoryName(slot)).Where(path=>!String.Equals(path,slot,StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(path=>Path.GetFileName(path),File.ReadAllBytes);
+        Func<string,bool> intact=file=>companions.All(pair=>
+            File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(file),pair.Key)).SequenceEqual(pair.Value));
+        var wanted=before.ToArray();
+        int start=BitConverter.ToInt32(before,0x38);
+        int offset=Enumerable.Range(0,BitConverter.ToInt32(before,0x3c)).Select(n=>start+n*84)
+            .Single(at=>System.Text.Encoding.ASCII.GetString(before,at,32).TrimEnd('\0')==key);
+        Array.Clear(wanted,offset+0x28,4);
+        var save=Get<Button>(editor,"Save");
+        world.SelectedIndex=0;
+        var scan=Get<Button>(editor,"ScanGlobals");
+        scan.PerformClick();
+        WaitFor(()=>scan.Enabled && scan.Text!="查詢中…","No BG1 dialogue index");
+        world.SelectedIndex=2;
+        Get<TextBox>(editor,"StorySearch").Text=key;
+        InspectModal(editor,"StorySources",source=>{
+            Get<TextBox>(source,"ReferenceSearch").Text="DRIZZT.DLG";
+            Get<ComboBox>(source,"ReferenceKind").SelectedItem="增減";
+            Need(Get<DataGridView>(source,"ReferenceList").RowCount==1,"Missing the single Drizzt increment");
+            Need(Get<ComboBox>(source,"ReferenceResult").Items.Contains("可查對話分支"),"Built editor lacks dialogue routes");
+            InspectModal(source,"ShowDialogue",dialog=>{
+                var choices=Get<ComboBox>(dialog,"DialoguePicker");
+                Need(choices.Items.Count==4,"The shared action did not resolve four transitions");
+                choices.SelectedIndex=1;
+                var reply=Get<TextBox>(dialog,"DialogueReply");
+                Need(reply.Text.Contains("2459") && choices.Text.Contains("回應 9"),"Wrong first reply");
+                InspectModal(dialog,"EditDialogue",plan=>{
+                    var rows=Get<DataGridView>(plan,"RelatedList");
+                    Need(rows.RowCount==2 && rows.Rows.Cast<DataGridViewRow>().Any(r=>(string)r.Cells[1].Value=="HELPDRIZZT"),
+                        "Wrong Drizzt branch conditions");
+                    // The dialogue spells the key DrizztGnolls while the GAM stores it in capitals.
+                    rows.CurrentCell=rows.Rows.Cast<DataGridViewRow>().Single(r=>
+                        String.Equals((string)r.Cells[1].Value,key,StringComparison.OrdinalIgnoreCase)).Cells[0];
+                    Console.WriteLine("Branch counter in condition editor: "+rows.CurrentRow.Cells[1].Value);
+                    var values=Get<ComboBox>(plan,"RelatedChoice");
+                    Need(values.Items.Cast<object>().Any(c=>c.ToString().StartsWith("0 ")),
+                        "Counter zero missing. Choices "+String.Join(", ",values.Items.Cast<object>())+" "+Get<TextBox>(plan,"RelatedDetail").Text);
+                    values.SelectedItem=values.Items.Cast<object>().Single(c=>c.ToString().StartsWith("0 "));
+                    Get<Button>(plan,"PreviewRelated").PerformClick();
+                    Need(rows.RowCount==1 && !save.Enabled,"Preview changed values or selected another condition");
+                    Get<Button>(plan,"ApplyRelated").PerformClick();
+                    Need(plan.DialogResult==DialogResult.OK,"Branch adjustment failed");
+                });
+            });
+        });
+        Need(isolated() && save.Enabled && File.ReadAllBytes(slot).SequenceEqual(before),"Branch was not draft-only");
+        save.PerformClick();
+        var copies=Directory.GetFiles(Path.Combine(root,"備份","BGEE"),"BALDUR.GAM",SearchOption.AllDirectories);
+        Need(!save.Enabled && isolated() && File.ReadAllBytes(slot).SequenceEqual(wanted) &&
+            File.ReadAllBytes(Path.ChangeExtension(slot,"SAV")).SequenceEqual(areas) && intact(slot) && copies.Length==5 &&
+            copies.Any(f=>File.ReadAllBytes(f).SequenceEqual(before) && intact(f)),
+            "Drizzt branch changed an unrelated value or lost its backup");
+        Console.WriteLine("PASS branch backup and unchanged companions: "+String.Join(", ",companions.Keys));
     }
 
     static void VerifyProgress(Form editor,bool pending)
@@ -420,7 +482,7 @@ internal static class WorldBuildChecks
                 timer.Stop();
                 var modal=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f!=host && f.Visible && f.Modal);
                 try { Need(modal!=null,"No modal for "+button); inspect(modal); }
-                catch(Exception error) { failure=error; }
+                catch(Exception error) { failure=new InvalidDataException("Inspecting "+button,error); }
                 finally { if(modal!=null && modal.Visible) modal.Close(); }
             };
             timer.Start();
