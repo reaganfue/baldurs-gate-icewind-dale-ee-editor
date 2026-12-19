@@ -10,7 +10,7 @@ namespace ThreeRealms
                 new QuestStep(1, "進展", "交付原本的押金", "BD_TEERA_DEPOSITED", 1, "BDSENNA.DLG",
                     "狀態 1 的給付答覆記入收款。"),
                 new QuestStep(2, "結果", "回報帳目已更新", "BD_TO_THE_BANK", 2, "BDTEERA.DLG",
-                    "委託中且塞納已記收款即可。遇竊後補繳也能這樣回報，無法由這句話判斷是否遇竊。"),
+                    "狀態 7 回應 14 查委託中與塞納收款兩項。遇竊後補繳也能這樣回報，無法由這句話判斷是否遇竊。", reply:14),
                 new QuestStep(1, "分支", "押金遭澤爾瑪扒走", "BD_ZELMA_PICKPOCKETED", 1, "BDZELMA.DLG",
                     "扒竊分支扣除 50 金幣。是否補繳再查塞納的紀錄。"),
                 new QuestStep(4, "進展", "拿自己的錢補繳", "BD_TEERA_DEPOSITED", 1, "BDSENNA.DLG",

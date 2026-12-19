@@ -113,6 +113,54 @@ internal static class CreatureNamesChecks
             found.Count(x=>x.Person)==5 && !catalog.CreatureScripts.Contains("NoName"),
             "Same title, unknown name, override, known portrait or script-only death");
         Console.WriteLine("PASS discovery aliases, overrides, script-only death, same names, known entries, no edit promotion");
+
+        // Same display name, distinct IDs. A death check may have no direct GLOBAL source.
+        byte[] text=Encoding.ASCII.GetBytes("Dead(\"group\")\nGlobal(\"NEWQUEST\",\"GLOBAL\",1)");
+        using(var writer=new BinaryWriter(File.Create(Path.Combine(folder,"visit.dlg"))))
+        {
+            writer.Write(Encoding.ASCII.GetBytes("DLG V1.0"));
+            foreach(int field in new[]{0,52,0,52,52,1,60,0,60,0,0,60,text.Length}) writer.Write(field);
+            writer.Write(text);
+        }
+        index=WorldReferences.Load(root,"zh_TW");
+        var progress=new GlobalVariables(new byte[0],0,0);
+        progress.Set("SPRITE_IS_DEADGROUP",0);
+        progress.Set("SPRITE_IS_DEADGHOST",1);
+        using(var dialog=new StoryDiscovery(System.Drawing.SystemFonts.MessageBoxFont,"BG2EE",catalog,index,progress))
+        {
+            var source=dialog.Controls.Find("DiscoverySource",true).OfType<System.Windows.Forms.ComboBox>().SingleOrDefault();
+            Check(source!=null,"Missing candidate source filter");
+            var list=(System.Windows.Forms.ListBox)dialog.Controls.Find("DiscoveryList",true).Single();
+            var query=(System.Windows.Forms.TextBox)dialog.Controls.Find("DiscoverySearch",true).Single();
+            var detail=(System.Windows.Forms.TextBox)dialog.Controls.Find("DiscoveryDetail",true).Single();
+            Func<string> ids=()=>String.Join(",",list.Items.Cast<DiscoveryCandidate>().Select(c=>c.Id));
+            query.Text="甲";
+            Check(ids()=="GROUP,TWIN","Same-name candidates missing");
+            source.SelectedItem="目前僅見生物檔";
+            Check(ids()=="TWIN" && detail.Text.Contains("SAME.CRE") && detail.Text.Contains("目前僅見生物檔"),"Wrong CRE-only evidence");
+            source.SelectedItem="全部來源";
+            Check(ids()=="GROUP,TWIN" && ((DiscoveryCandidate)list.SelectedItem).Id=="TWIN","Lost selected ID after clearing");
+            source.SelectedItem="有對話引用";
+            Check(ids()=="GROUP" && detail.Text.Contains("有對話引用") && detail.Text.Contains("有腳本引用") &&
+                detail.Text.Contains("visit.dlg") && detail.Text.Contains("mod.bcs"),"Lost overlap or supporting sources");
+            query.Clear();
+            Check(ids()=="NEWQUEST,GROUP","Incorrect dialogue-only result "+ids());
+            var recorded=(System.Windows.Forms.CheckBox)dialog.Controls.Find("DiscoveryRecorded",true).Single();
+            var kind=(System.Windows.Forms.ComboBox)dialog.Controls.Find("DiscoveryKind",true).Single();
+            recorded.Checked=true;
+            Check(ids()=="GROUP","Recorded zero or unrecorded story misclassified");
+            kind.SelectedItem="人物代號";
+            query.Text="甲";
+            Check(ids()=="GROUP" && detail.Text.Contains("草稿 0"),"Missing recorded NPC with matching title and dialogue");
+            query.Clear();
+            recorded.Checked=false;
+            kind.SelectedIndex=0;
+            source.SelectedItem="有腳本引用";
+            Check(ids()=="NEWQUEST,GHOST,GROUP","Missing script-only death or repeated candidate "+ids());
+            query.Text="同名不存在";
+            Check(list.Items.Count==0 && detail.Text=="","Stale empty result");
+        }
+        Console.WriteLine("PASS source overlap, same-name CRE only, script-only death and preserved selection");
     }
 
     private static void Installed(string root)
@@ -121,6 +169,10 @@ internal static class CreatureNamesChecks
         string game=GameProfile.All[1].IsValidInstall(root) ? "BG2EE" : "BGEE";
         var index=WorldReferences.Load(root,"zh_CN");
         var candidates=DiscoveryCandidate.Collect(game,catalog,index);
+        var flags=candidates.Where(x=>!x.Person).ToArray();
+        Check(!flags.Any(x=>x.Id=="BD_ARKION_QUEST" || x.Id=="HELPARKION" || x.Id=="JERMIENJOB") &&
+            new[]{"BD_CUTSCENE_BREAKABLE","ACH_GRANDMASTER"}.All(id=>flags.Any(x=>x.Id==id && x.HasScript)),
+            "Guide events and unconfirmed script flags must stay separate in "+game);
         Check(!candidates.Any(x=>x.Files.Length==0 || (x.Person && x.Id=="DRIZZT")) &&
             candidates.Any(x=>!x.Person && x.Files.Any(f=>f.EndsWith(".DLG")) && x.Files.Any(f=>f.EndsWith(".BCS"))),
             "Missing installation sources, or Drizzt listed as unreviewed");

@@ -176,7 +176,28 @@ namespace ThreeRealms
                 new QuestStep(0, "獎勵", "貓仍活著時向佩德林交戒指", "HELPPETRINE", 2, "PETRIN.DLG", "交談檢查隊伍持有 OHRING16 且貓還活著。原對話收走戒指並給 500 隊伍經驗。"),
                 new QuestStep(0, "分支", "向佩德林說明貓已死", "HELPPETRINE", 99, "PETRIN.DLG", "此收尾清理日誌、扣 1 聲望，佩德林離場。"),
                 new QuestStep(0, "獎勵", "聲望低於八時向拜倫回報", "HELPBHEREN", 1, "BHEREN.DLG", "貓已死且拜倫尚未結算時，聲望低於 8 的分支給 400 隊伍經驗及 CLCK01。"),
-                new QuestStep(0, "結果", "聲望八以上時向拜倫回報", "HELPBHEREN", 1, "BHEREN.DLG", "貓已死且拜倫尚未結算時，聲望至少 8 的分支給 400 隊伍經驗並扣 1 聲望。"))
+                new QuestStep(0, "結果", "聲望八以上時向拜倫回報", "HELPBHEREN", 1, "BHEREN.DLG", "貓已死且拜倫尚未結算時，聲望至少 8 的分支給 400 隊伍經驗並扣 1 聲望。")),
+
+            new QuestFlow("莎兒－蒂爾與亞多士｜隊內衝突", "先查威脅對話，再核對雙方的腳本。標記清除後仍需另查人物死亡紀錄。",
+                new QuestStep(0, "起點", "莎兒－蒂爾威脅亞多士", "ELDOTHFIGHT", 1, "BSHART.DLG", "狀態 4 的回應 4 寫入交戰標記。"),
+                new QuestStep(1, "分支", "亞多士清除標記", "ELDOTHFIGHT", 0, "ELDOTH.BCS", "檢查莎兒－蒂爾死亡及標記 1 後清除。"),
+                new QuestStep(1, "分支", "莎兒－蒂爾清除標記", "ELDOTHFIGHT", 0, "SHARTEEL.BCS", "檢查亞多士死亡及標記 1 後清除。")),
+
+            new QuestFlow("多恩與莎兒－蒂爾｜決鬥", "兩種收場都會記 5。要分辨之前發生什麼事，請比對 3、4 兩段回話。",
+                new QuestStep(0, "起點", "多恩的腳本準備決鬥", "DORN_SHARTEEL_FIGHT", 1, "DORN.BCS", "另查兩人同行及場景條件。"),
+                new QuestStep(1, "進展", "莎兒－蒂爾挑戰多恩", "DORN_SHARTEEL_FIGHT", 2, "SHARTJ.DLG", "狀態 4 查 1 與多恩在隊，狀態 5 寫 2。"),
+                new QuestStep(2, "分支", "核對多恩分支的對話條件", "DORN_SHARTEEL_FIGHT", 3, "SHARTJ.DLG", "狀態 7 查 3，可接多恩回話。DORN.BCS 在多恩死亡時也能寫 3，不能保證對話發生。"),
+                new QuestStep(3, "結果", "多恩不服", "DORN_SHARTEEL_FIGHT", 5, "DORNJ.DLG", "多恩在狀態 76 回應 109 寫 5。"),
+                new QuestStep(2, "分支", "核對莎兒－蒂爾分支的對話條件", "DORN_SHARTEEL_FIGHT", 4, "SHARTJ.DLG", "狀態 6 查 4，可接認輸對話。DORN.BCS 在莎兒－蒂爾死亡時也能寫 4，不能保證對話發生。"),
+                new QuestStep(5, "結果", "莎兒－蒂爾認輸", "DORN_SHARTEEL_FIGHT", 5, "SHARTJ.DLG", "莎兒－蒂爾在狀態 6 回應 6 也寫 5。")),
+
+            new QuestFlow("阿肯恩｜下水道的委託", "先查阿肯恩是否開口，再看交付條件。兩種酬金共用一個結果值。",
+                new QuestStep(0, "起點", "聽阿肯恩提出委託", "BD_ARKION_QUEST", 1, "ARKION.DLG",
+                    "初次交談查 0，反應低於 FRIENDLY_LOWER 時走狀態 1，請隊伍從下水道帶回屍體。這一步尚未交付。"),
+                new QuestStep(1, "前置", "回去找阿肯恩", "HELPARKION", 0, "ARKION.DLG",
+                    "狀態 2 只詢問是否帶回。再查狀態 3、4 的物品與數量，不能只看 0。"),
+                new QuestStep(2, "結果", "核對交付與兩種酬金", "HELPARKION", 1, "ARKION.DLG",
+                    "狀態 3 查 MISC80 或 MISC79，對話給 250 金幣。狀態 4 另查三組數量條件，收走這兩類的全部物品並給 400 金幣。兩者都寫 1，無法由此判斷實領金額。"))
         };
     }
 }

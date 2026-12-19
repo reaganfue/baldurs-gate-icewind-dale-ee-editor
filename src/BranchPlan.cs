@@ -55,6 +55,11 @@ namespace ThreeRealms
             {
                 var plan=new BranchPlan(step.Title,step.Key,step.Source,step,variables);
                 plans.Add(plan);
+                if(step.Source=="BDTEERA.DLG" && step.Key=="BD_TO_THE_BANK" && step.Value==2 && step.Reply==14)
+                {
+                    plan.CheckBankReply(index,lookup);
+                    continue;
+                }
                 if(!step.Value.HasValue || flow.Shared(step))
                 {
                     plan.Blocked="缺少唯一參照值，或有多個分支共用相同值。請先查卡關分析，不推定要走的路線。";
@@ -115,6 +120,41 @@ namespace ThreeRealms
             return plans.ToArray();
         }
 
+        // The other report writes the same 2, and a later state only reads it.
+        // Authorize the two gates only for this specific, locally verified reply.
+        void CheckBankReply(WorldReferences index,Func<string,StoryRule> lookup)
+        {
+            const string deposit="BD_TEERA_DEPOSITED";
+            var replies=index.DialogueState(Source,7).Where(r=>r.Transition==Step.Reply).ToArray();
+            var route=replies.Length==1 ? replies[0] : null;
+            var places=BranchEvidence.Locate(index,Key,Source,Step.Value).Where(p=>p.Route==route && p.Exact).ToArray();
+            if(route==null || route.ActorText!=59930 || route.ReplyText!=59931 ||
+                !Same(route.NextDialog,"BDTEERA") || route.NextState!=8 ||
+                !index.DialogueState(Source,8).Any(r=>r.ActorText==59936 && r.Transition>=0) ||
+                !route.HasStateTrigger || !route.PlainState || !route.HasReplyTrigger || !route.PlainReply ||
+                route.StateConditions.Length!=1 || !Same(route.StateConditions[0].Name,Key) ||
+                route.ReplyConditions.Length!=1 || !Same(route.ReplyConditions[0].Name,deposit) ||
+                !route.HasAction || !route.PlainSet || route.Actions.Length!=1 || !Same(route.Actions[0].Name,Key) ||
+                route.Actions[0].Instruction.Value!=2 || places.Length!=1 || !Pair(places[0],Key,1,deposit,1))
+            {
+                Blocked="本機無法核對蒂拉的帳目回報、兩項等值前置及後續動作。";
+                return;
+            }
+            Evidence=Source+"　"+places[0].Label;
+            Note="只預備委託中與已收款兩項。保留失竊紀錄，不移交錢袋、不扣款、不發獎，也不代填回報結果。";
+            foreach(string key in new[]{Key,deposit})
+            {
+                var row=variables.Find(key);
+                if(row!=null && (row.ReadOnlyReason!=null || !row.Value.HasValue ||
+                    (row.Original.HasValue && row.Original!=0 && row.Original!=1) || (row.Value!=0 && row.Value!=1)))
+                {
+                    Blocked=key+" 已回報、待刪除或數值不明，請先核對已存進度與草稿。";
+                    return;
+                }
+            }
+            Populate(places[0],lookup);
+        }
+
         static bool Same(string a,string b) { return String.Equals(a,b,StringComparison.OrdinalIgnoreCase); }
 
         static bool Pair(BranchEvidence place,string a,int av,string b,int bv)
@@ -126,14 +166,14 @@ namespace ThreeRealms
 
         void Populate(BranchEvidence place,Func<string,StoryRule> lookup)
         {
-            Evidence=Source+"　"+(place.Dialogue ? "對話狀態 "+place.State+" 的開場條件" : place.Label);
+            Evidence=Source+"　"+(place.Dialogue && Step.Reply<0 ? "對話狀態 "+place.State+" 的開場條件" : place.Label);
             var fields=new List<ComparisonChange>();
             foreach(var condition in place.Conditions)
             {
                 string key=condition.Name.ToUpperInvariant();
                 var rule=lookup(key);
                 int value=condition.Instruction.Value.Value;
-                if(rule==null || !rule.Choices.Any(c=>c.Value==value) || fields.Any(c=>Same(c.Name,key)) ||
+                if(rule==null || !rule.EditableChoices.Any(c=>c.Value==value) || fields.Any(c=>Same(c.Name,key)) ||
                     key.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase))
                 {
                     Blocked=key+" 沒有唯一、可由劇情選項確認的前置值。";

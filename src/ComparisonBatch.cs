@@ -23,15 +23,15 @@ namespace ThreeRealms
             manual = chosenValue.HasValue;
             After = chosenValue ?? entry.OtherValue;
             Pending = entry.Changed;
-            Rule = rule;
-            Group = rule != null ? "劇情與人物" :
+            Rule = rule!=null && rule.GuideOnly ? null : rule;
+            Group = Rule != null ? "劇情與人物" :
                 Name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase) ? "NPC 死亡紀錄" : "其他變數";
             Blocked = target.InsertError ?? (entry.Local == null ? null : entry.Local.ReadOnlyReason) ??
                 GlobalVariables.NameError(Name);
             if (Blocked == null && manual)
             {
                 if (rule == null || !String.Equals(rule.Key,Name,StringComparison.OrdinalIgnoreCase) ||
-                    !rule.Choices.Any(c=>c.Value==After)) Blocked = "請選擇已對照的條件。";
+                    !rule.EditableChoices.Any(c=>c.Value==After)) Blocked = "請選擇已對照且可編輯的條件。";
                 else if (entry.Local == null && !entry.Comparable) Blocked = "對照檔無法判讀，已停用新增。";
             }
             if (Blocked == null && !manual)

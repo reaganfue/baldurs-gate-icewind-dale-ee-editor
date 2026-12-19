@@ -15,7 +15,7 @@ namespace ThreeRealms
         internal ComparisonBatch Applied { get; private set; }
 
         internal DrizztDialog(SaveData first, string firstSlot, string firstUnavailable, SaveData second,
-            string secondSlot, Font font)
+            string secondSlot, Font font, bool stale)
         {
             Name = "DrizztDetails";
             Text = "崔斯特的跨代紀錄";
@@ -36,7 +36,7 @@ namespace ThreeRealms
             var reunion = second == null ? null : second.Globals.Find(InheritanceView.Drizzt);
             var equipment = ImportItem.Rules.Where(item =>
                 String.Equals(item.Variable, InheritanceView.Drizzt, StringComparison.OrdinalIgnoreCase)).ToArray();
-            var warn = reunion != null && reunion.ReadOnlyReason == null && reunion.Value == 0 &&
+            var warn = !stale && reunion != null && reunion.ReadOnlyReason == null && reunion.Value == 0 &&
                 equipment.Any(item => secondItems.Contains(item.Code));
 
             bool two = second != null;
@@ -75,9 +75,12 @@ namespace ThreeRealms
             table.Rows[deathRow].Cells[0].ToolTipText =
                 "芭荻巢穴的 AR0809.BCS 檢查 C6DRIZZ2 的死亡狀態。此代號與 DRIZZT 分開記錄。";
 
-            var note = ReferenceUi.Caption("裝備列核對隊伍直接持有的物品，含草稿。芭荻巢穴另查墓園的 C6DRIZZ2。死亡計數不會跨代複製，也無法判定擊殺者。");
-            note.ForeColor = ReferenceUi.Muted;
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+            var note = new TextBox { Name = "DrizztEvidence", AccessibleName = "跨代紀錄與同名遭遇依據",
+                Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
+                BackColor = Color.White, ForeColor = ReferenceUi.Ink, BorderStyle = BorderStyle.None,
+                Text = "裝備列核對隊伍直接持有的物品，含草稿。芭荻巢穴另查墓園的 C6DRIZZ2。死亡計數不會跨代複製，也無法判定擊殺者。" +
+                    Environment.NewLine + Bg2QuestFlows.Namesake };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
             AddWide(layout, note, 3);
 
             var warning = ReferenceUi.Caption("目前二代重逢條件為 0，隊伍持有相關裝備。二代開場的 AR0602.BCS 可能將此值改回 1。");
@@ -102,7 +105,8 @@ namespace ThreeRealms
             Action update = () => {
                 string key = selection();
                 edit.Enabled = current != null && Commit != null && keys.Contains(key);
-                reason.Text = edit.Enabled ? "只改目前槽的草稿。設為 0 不會復活角色。" :
+                reason.Text = stale ? "目標已變更或無法核對，請重載後再調整。" :
+                    edit.Enabled ? "只改目前槽的草稿。設為 0 不會復活角色。" :
                     equipment.Any(item => item.Code == key) ? "裝備列只供核對。請到「查看物品條件」查閱標記。" :
                     two ? "一代來源唯讀。請選二代的紀錄。" : "此列只適用於二代。請選一代的紀錄。";
             };

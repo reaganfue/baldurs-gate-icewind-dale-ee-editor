@@ -17,6 +17,7 @@ namespace ThreeRealms
         internal readonly bool Derived;
         internal readonly bool PlainOpening;
         internal readonly int State;
+        internal readonly DialogueRoute Route;
         internal readonly string Hint = "";
 
         BranchEvidence(ReferenceSection section, bool exact)
@@ -32,17 +33,25 @@ namespace ThreeRealms
         BranchEvidence(DialogueRoute route, bool exact, string formula = null)
         {
             Dialogue = true;
+            Route = route;
             State = route.State;
             PlainOpening = route.HasStateTrigger && route.PlainState && !route.HasReplyTrigger;
             Label = "狀態 " + route.State + "　回應 " + route.Transition +
                 (route.HasReply && route.ReplyText >= 0 ? "　台詞 #" + route.ReplyText : "");
             StateCount = route.StateConditions.Length;
             Derived = formula != null;
-            Hint = formula + (route.HasStateTrigger && StateCount==0 ? "狀態另有未解析的判斷。" : "") +
-                (route.HasReplyTrigger && route.ReplyConditions.Length==0 ? "回應另有未解析的判斷。" : "");
+            Hint = formula + GateHint("狀態",route.HasStateTrigger,StateCount,route.StateHint) +
+                GateHint("回應",route.HasReplyTrigger,route.ReplyConditions.Length,route.ReplyHint);
             Conditions = route.StateConditions.Concat(route.ReplyConditions).ToArray();
             Actions = route.Actions;
             Exact = exact;
+        }
+
+        static string GateHint(string origin,bool enabled,int variables,string hint)
+        {
+            if(!enabled) return "";
+            if(hint.Length!=0) return origin+"　"+hint;
+            return variables==0 ? origin+"另有未解析的判斷。" : "";
         }
 
         internal static BranchEvidence[] Locate(WorldReferences index, string key, string source, int? value,
@@ -99,7 +108,7 @@ namespace ThreeRealms
         public override string ToString()
         {
             var names = Conditions.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
-            return Label + "　·　" + (Conditions.Length == 0 ? "未解析出條件" : String.Join("、",names));
+            return Label + "　·　" + (Conditions.Length == 0 ? "未解析出變數前置" : String.Join("、",names));
         }
     }
 }

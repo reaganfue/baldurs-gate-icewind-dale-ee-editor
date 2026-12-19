@@ -2103,6 +2103,14 @@ namespace ThreeRealms
                 "LBNALIA.BCS、NALIAJ.DLG", "NALIAKEEPPLOT SPRITE_IS_DEADKPGLAI01",
                 new StoryChoice(0, "未標記圖書館談話"), new StoryChoice(1, "已開始娜里亞的圖書館談話"),
                 new StoryChoice(2, "已越過圖書館觸發的談話階段")),
+            StoryRule.Guide("EDWINMINSCFIGHT", "同伴與關係", "明斯克與艾德溫｜隊內衝突",
+                "明斯克在爭執中宣戰，兩人另有交戰腳本。對方死亡或無法偵測時都可能結算，不能從 2 判定勝負。",
+                "BMINSC.DLG、MINSC.BCS、EDWIN.BCS、EDVSMIN.BCS、MINVSED.BCS",
+                new StoryChoice(1,"對話引發衝突"), new StoryChoice(2,"任一方的腳本結算")),
+            StoryRule.Guide("JERMIENJOB", "任務進度", "傑米恩｜尋找擬形怪之血",
+                "交出血液與稍後的贈劍分屬不同對話。放棄也可回到 0，不能由此推定未曾接洽。", "JUGJER01.DLG",
+                new StoryChoice(0,"一般交談或放棄後的值"), new StoryChoice(1,"可回報尋找進度"),
+                new StoryChoice(2,"交出擬形怪之血的分支")),
         };
 
         private static StoryRule Summoning(string key, string name, string dialogue, string script,

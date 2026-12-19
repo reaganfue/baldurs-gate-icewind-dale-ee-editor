@@ -198,7 +198,7 @@ namespace ThreeRealms
             return new TextBox {Name=name,AccessibleName=label,Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,
                 ScrollBars=ScrollBars.Vertical,BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Ink,BorderStyle=BorderStyle.FixedSingle};
         }
-        string Words(int id)
+        internal static string Words(ResourceCatalog catalog,int id)
         {
             string text=catalog.GetSearchableText(id);
             return "#"+id+"\r\n"+(String.IsNullOrWhiteSpace(text) ? "此語系找不到文字" : text);
@@ -223,7 +223,7 @@ namespace ThreeRealms
             if(query.Length==0) return true;
             Func<string,bool> found=s=>s.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0;
             return found(Position(route)) || found(Destination(route)) ||
-                matchesWords(Words(route.ActorText)) || (route.HasReply && matchesWords(Words(route.ReplyText))) ||
+                matchesWords(Words(catalog,route.ActorText)) || (route.HasReply && matchesWords(Words(catalog,route.ReplyText))) ||
                 route.StateConditions.Concat(route.ReplyConditions).Any(c=>found(c.Name) || found(c.Instruction.Expression)) ||
                 route.Actions.Any(a=>found(a.Name) || found(a.Instruction.Expression));
         }
@@ -279,8 +279,8 @@ namespace ThreeRealms
                 else
                 {
                     var route=filtered[at];
-                    actor.Text="角色台詞　"+Words(route.ActorText);
-                    reply.Text=route.Transition<0 ? "沒有回應" : route.HasReply ? "玩家答覆　"+Words(route.ReplyText) : "無答覆文字";
+                    actor.Text="角色台詞　"+Words(catalog,route.ActorText);
+                    reply.Text=route.Transition<0 ? "沒有回應" : route.HasReply ? "玩家答覆　"+Words(catalog,route.ReplyText) : "無答覆文字";
                     target.Text=Destination(route)+"　　　角色判斷 "+Identified(route.HasStateTrigger,route.StateConditions.Length)+
                         "　回應判斷 "+Identified(route.HasReplyTrigger,route.ReplyConditions.Length)+
                         "　可能動作 "+Identified(route.HasAction,route.Actions.Length)+"　（僅計可辨認的變數）";
@@ -326,9 +326,9 @@ namespace ThreeRealms
             string blocked=null;
             var editable=section==null ? null : SectionDialog.EditableRule(section,Current as SectionCondition,key=>{
                 var rule=findRule(key);
-                if(rule==null || rule.Choices.Length==0) return null;
+                if(rule==null || rule.EditableChoices.Length==0) return null;
                 // Match the availability check used by the preview, including ambiguous save rows.
-                var change=new ComparisonChange(lookup(key),rule,variables,rule.Choices[0].Value);
+                var change=new ComparisonChange(lookup(key),rule,variables,rule.EditableChoices[0].Value);
                 if(change.Blocked==null) return rule;
                 if(blocked==null) blocked=change.Blocked;
                 return null;

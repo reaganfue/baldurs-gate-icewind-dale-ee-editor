@@ -26,6 +26,16 @@ namespace ThreeRealms
         internal readonly string Key, Category, Title, Description, Sources;
         internal readonly string[] Related;
         internal readonly StoryChoice[] Choices;
+        internal StoryChoice[] EditableChoices { get; private set; }
+        internal bool GuideOnly { get { return EditableChoices.Length==0 && Choices.Length!=0; } }
+
+        // A documented stage can identify a route without authorizing a draft change.
+        internal static StoryRule Guide(string key,string category,string title,string description,string source,params StoryChoice[] stages)
+        {
+            return new StoryRule(key,category,title,description,source,"",stages) {
+                EditableChoices=new StoryChoice[0]
+            };
+        }
 
         internal StoryRule(string key,string category,string title,string description,string sources,
             string related,params StoryChoice[] choices)
@@ -36,7 +46,7 @@ namespace ThreeRealms
             Description = description;
             Sources = sources;
             Related = (related ?? "").Split(new[] { ' ' },StringSplitOptions.RemoveEmptyEntries);
-            Choices = choices;
+            Choices = EditableChoices = choices;
         }
         internal string Label(int? value)
         {

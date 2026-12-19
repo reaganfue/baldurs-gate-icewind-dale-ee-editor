@@ -138,8 +138,8 @@ namespace ThreeRealms
         internal static StoryRule EditableRule(ReferenceSection section,SectionCondition current,Func<string,StoryRule> findRule)
         {
             var first=current==null ? null : findRule(current.Name);
-            if(first!=null && first.Choices.Length>0) return first;
-            return Keys(section).Select(findRule).FirstOrDefault(r=>r!=null && r.Choices.Length>0);
+            if(first!=null && first.EditableChoices.Length>0) return first;
+            return Keys(section).Select(findRule).FirstOrDefault(r=>r!=null && r.EditableChoices.Length>0);
         }
         SectionCondition Current { get { return list.CurrentRow==null ? null : list.CurrentRow.Tag as SectionCondition; } }
         void Populate()

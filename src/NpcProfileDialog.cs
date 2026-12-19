@@ -146,7 +146,7 @@ namespace ThreeRealms
                 Func<bool> active=()=>!cancelled && !IsDisposed && Visible && DialogResult==DialogResult.None &&
                     SelectedName==null && person==Current;
                 if(person==null || !active() || InspectRelation==null) return;
-                using(var map=new NpcRelationDialog(Font,game,person.Script,all,story,local,other,slot,comparison,active))
+                using(var map=new NpcRelationDialog(Font,game,person.Script,all,story,local,other,slot,comparison,active,key.Text))
                 {
                     if(InspectRelation(map)!=DialogResult.OK || !active() || map.LocationSelected==null) return;
                     RelationLocation=map.LocationSelected;

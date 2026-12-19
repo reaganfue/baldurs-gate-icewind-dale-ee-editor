@@ -2610,6 +2610,22 @@ namespace ThreeRealms
                 "接受詹姆文的請求並談及可提供的魔法物品寫 1。種子任務進度與實際道具仍分開。",
                 "BDJAMVEN.DLG、BDCHORST.DLG", "BD_SDD307",
                 new StoryChoice(0, "未記德魯伊提到魔法物品"), new StoryChoice(1, "已走談妥魔法物品的分支")),
+            StoryRule.Guide("ELDOTHFIGHT", "同伴與關係", "莎兒－蒂爾與亞多士｜隊內衝突",
+                "莎兒－蒂爾在對話中威脅亞多士。雙方的腳本都能在對方死亡後清除此值，0 無法分辨事前或事後。",
+                "BSHART.DLG、ELDOTH.BCS、SHARTEEL.BCS",
+                new StoryChoice(0,"未開始或已清除"), new StoryChoice(1,"威脅後的交戰標記")),
+            StoryRule.Guide("DORN_SHARTEEL_FIGHT", "同伴與關係", "多恩與莎兒－蒂爾｜決鬥",
+                "這場決鬥與主角初遇莎兒－蒂爾時的單挑分開記錄。兩人的不同回話都能寫 5。",
+                "DORN.BCS、SHARTEEL.BCS、SHARTJ.DLG、DORNJ.DLG",
+                new StoryChoice(1,"準備挑戰"), new StoryChoice(2,"挑戰後交戰"),
+                new StoryChoice(3,"多恩分支，死亡時也可寫入"), new StoryChoice(4,"莎兒－蒂爾分支，死亡時也可寫入"),
+                new StoryChoice(5,"兩條回話共用的結算值")),
+            StoryRule.Guide("BD_ARKION_QUEST", "任務進度", "阿肯恩｜下水道的委託",
+                "初次交談受反應值影響。提出委託時記 1，交付另查 HELPARKION。", "ARKION.DLG",
+                new StoryChoice(0,"可核對初次交談的反應條件"), new StoryChoice(1,"阿肯恩提出委託的分支")),
+            StoryRule.Guide("HELPARKION", "任務進度", "阿肯恩｜交付屍體",
+                "兩種酬金都記 1。請在攻略中切換狀態 3、4，比對物品、數量與原文。", "ARKION.DLG",
+                new StoryChoice(0,"詢問及交付前檢查的值"), new StoryChoice(1,"兩種交付共用的值")),
         };
 
         private static StoryRule SodRomance(string key, string name, string sources, string related)

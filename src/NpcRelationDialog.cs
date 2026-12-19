@@ -33,7 +33,7 @@ namespace ThreeRealms
         internal string PersonKey {get;private set;}
 
         internal NpcRelationDialog(Font font,string game,string anchor,NpcHistory[] all,StoryRule[] story,
-            GlobalVariables local,GlobalVariables other,string slot,string comparison,Func<bool> current)
+            GlobalVariables local,GlobalVariables other,string slot,string comparison,Func<bool> current,string selectedKey)
         {
             this.local=local;
             this.other=other;
@@ -114,10 +114,13 @@ namespace ThreeRealms
             chart.Choose=i=>target.SelectedIndex=i;
             pivot.Click+=delegate {
                 if(Link==null) return;
-                string old=FocusId;
-                center.SelectedIndex=Array.IndexOf(centers,Link.Other(old));
-                int i=Array.FindIndex(shown,l=>l.Other(FocusId)==old);
-                if(i>=0) target.SelectedIndex=i;
+                var pair=Link;
+                int field=record.SelectedIndex, source=node.SelectedIndex;
+                center.SelectedIndex=Array.IndexOf(centers,pair.Other(FocusId));
+                // Both directions share the same ordered keys and bookmarks for this pair.
+                target.SelectedIndex=Array.IndexOf(shown,pair);
+                record.SelectedIndex=field;
+                node.SelectedIndex=source;
             };
             close.Click+=delegate {cancelled=true;};
             FormClosing+=delegate {if(DialogResult!=DialogResult.OK) cancelled=true;};
@@ -129,6 +132,12 @@ namespace ThreeRealms
                 DialogResult=DialogResult.OK;
             };
             center.SelectedIndex=Array.FindIndex(centers,id=>String.Equals(id,anchor,StringComparison.OrdinalIgnoreCase));
+            var matches=shown.Where(l=>l.Keys.Contains(selectedKey)).ToArray();
+            if(matches.Length==1)
+            {
+                target.SelectedIndex=Array.IndexOf(shown,matches[0]);
+                record.SelectedIndex=Array.IndexOf(matches[0].Keys,selectedKey);
+            }
         }
 
         static TableLayoutPanel Stack(params int[] heights)

@@ -2,6 +2,8 @@ namespace ThreeRealms
 {
     internal static class Bg2QuestFlows
     {
+        internal const string Namesake = "二代同名遭遇（原版 C6DRIZZ1.DLG）　狀態 57 檢查主角名為 Drizzt 或 Drizzt Do'Urden、種族為精靈且聲望低於 12。狀態 58 有敵對與召喚動作。這兩段不查裝備旗標或死亡計數，無法據此確認復仇已觸發或開場先後。";
+
         internal static readonly QuestFlow[] All =
         {
             new QuestFlow("深地侏儒｜貝德蘭的下落", "從幽暗地域的水晶救人到向瑟恩德回報，對照救人前後的外貌，以及同值的謝禮和死訊兩種結果。",
@@ -18,9 +20,9 @@ namespace ThreeRealms
             ),
             new QuestFlow("崔斯特｜返程重逢與芭荻之戰", "二代第六章重逢，對照持物引出的談話、協助討伐芭荻的承諾及之後的敵對。",
                 new QuestStep(0,"起點","返程遇見崔斯特","DRIZZTENCOUNTER",1,"AR2601.BCS",
-                    "返程遭遇的地區建立時安排崔斯特一行登場，並記下這筆遭遇。"),
+                    "返程遭遇的地區建立時安排崔斯特一行登場，並記下這筆遭遇。" + Namesake),
                 new QuestStep(1,"分支","崔斯特認出裝備","BG1DRIZZTITEM",1,"C6DRIZZ1.DLG",
-                    "裝備旗標使對話從崔斯特質問舊事開始。二代開場腳本可依冰亡、閃光或秘銀鎖子甲設定旗標，一代擊殺經過須另外查證。"),
+                    "裝備旗標可引出崔斯特質問舊事的開場。二代開場腳本可依冰亡、閃光或秘銀鎖子甲設定旗標，一代擊殺經過須另外查證。"),
                 new QuestStep(1,"分支","由迷路話題開場","BG1DRIZZTITEM",0,"C6DRIZZ1.DLG",
                     "旗標為 0 可進入崔斯特和旅伴談迷路的開場，後續仍視同伴、對話選擇與較優先的條件。"),
                 new QuestStep(1,"結果","答應討伐芭荻","DRIZZTFIGHTBODHI",1,"C6DRIZZ1.DLG",

@@ -110,11 +110,11 @@ namespace ThreeRealms
         internal bool SimpleConjunction { get; private set; }
 
         internal string Unverified { get; private set; }
-        internal void CheckCoverage(int triggerCount, List<string> hints)
+        internal void CheckCoverage(int triggerCount, string hints)
         {
             SimpleConjunction = triggerCount == Conditions.Length && Conditions.Length != 0 &&
                 Conditions.All(c => c.Instruction.CanEvaluate || c.Instruction.IsPair);
-            Unverified = hints.Count == 0 ? "" : "另須在遊戲中核對　" + String.Join("、",hints) + "。";
+            Unverified = hints;
         }
 
         internal ReferenceSection(string category, int number, SectionCondition[] conditions)
@@ -140,12 +140,14 @@ namespace ThreeRealms
         internal readonly bool HasReply, HasStateTrigger, HasReplyTrigger, HasAction, Ends;
         internal readonly string Source, NextDialog;
         internal readonly SectionCondition[] StateConditions, ReplyConditions;
-        internal readonly bool PlainState, PlainReply, PlainIncrement;
+        internal readonly bool PlainState, PlainReply, PlainIncrement, PlainSet;
+        internal readonly string StateHint, ReplyHint;
         internal readonly SectionAction[] Actions;
 
         internal DialogueRoute(string source, int state, int transition, int actorText, int replyText, bool hasStateTrigger, uint flags,
             string nextDialog, int nextState, SectionCondition[] stateConditions, SectionCondition[] replyConditions,
-            SectionAction[] actions, bool plainState=false, bool plainReply=false, bool plainIncrement=false)
+            SectionAction[] actions, bool plainState=false, bool plainReply=false, bool plainIncrement=false,
+            string stateHint="", string replyHint="", bool plainSet=false)
         {
             Source = source;
             State = state;
@@ -164,6 +166,9 @@ namespace ThreeRealms
             PlainState = plainState;
             PlainReply = plainReply;
             PlainIncrement = plainIncrement;
+            PlainSet = plainSet;
+            StateHint = stateHint;
+            ReplyHint = replyHint;
             Actions = actions;
         }
     }
@@ -189,7 +194,7 @@ namespace ThreeRealms
             Pair + @"[ \t]*AC[ \t]*\r?$|(?<invalid>)))",
             RegexOptions.Multiline | RegexOptions.CultureInvariant);
         private static readonly Regex DialogueToken = new Regex(
-            @"(?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z))|""(?:\\[\s\S]|[^""\\])*(?:""|\\?\z)|[a-zA-Z_][a-zA-Z_0-9]*|\S",
+            @"(?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z))|""(?:\\[\s\S]|[^""\\])*(?:""|\\?\z)|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|\S",
             RegexOptions.CultureInvariant);
         private static readonly Regex DialoguePair = new Regex(
             @"\G\s*\(\s*""(?<first>[^""\r\n\\]*)""\s*,\s*""(?<second>[^""\r\n\\]*)""\s*[,)]",
@@ -668,7 +673,7 @@ namespace ThreeRealms
                     }
                     if (triggerTable)
                         found.AddSection(table == 0 ? "對話狀態條件" : "對話回應條件", row + 1, text.Conditions);
-                    bool hasReferences = triggerTable ? text.Conditions.Length > 0 : text.Actions.Length > 0;
+                    bool hasReferences = triggerTable ? text.Conditions.Length > 0 || text.Hint.Length > 0 : text.Actions.Length > 0;
                     if (routeLayout && hasReferences && textPosition >= 48 &&
                         !states.Overlaps(textPosition, textLength) && !transitions.Overlaps(textPosition, textLength) &&
                         !tables.Any(metadata => metadata.Overlaps(textPosition, textLength))) rows[table].Add(row, text);
@@ -692,7 +697,7 @@ namespace ThreeRealms
                 if (count == 0)
                 {
                     routes.Add(new DialogueRoute(source, state, -1, actorText, -1, stateTrigger != -1, 0, "", -1,
-                        stateText.Conditions, DialogueText.Empty.Conditions, DialogueText.Empty.Actions));
+                        stateText.Conditions, DialogueText.Empty.Conditions, DialogueText.Empty.Actions, stateHint:stateText.Hint));
                     continue;
                 }
                 if (first < 0 || count < 0 || first + (long)count > transitions.Count) continue;
@@ -712,7 +717,8 @@ namespace ThreeRealms
                     int nextState = ends ? -1 : reader.ReadInt32();
                     routes.Add(new DialogueRoute(source, state, transition, actorText, reply, stateTrigger != -1, flags,
                         nextDialog, nextState, stateText.Conditions, replyText.Conditions, actionText.Actions,
-                        stateText.PlainChecks, replyText.PlainChecks, actionText.PlainIncrement));
+                        stateText.PlainChecks, replyText.PlainChecks, actionText.PlainIncrement,
+                        stateText.Hint, replyText.Hint, actionText.PlainSet));
                 }
             }
         }
@@ -726,11 +732,16 @@ namespace ThreeRealms
         private static Dictionary<int, ReferenceSection> ScanScriptConditions(string script, ResourceReferences found)
         {
             bool inRule = false, awaitingCondition = false, inCondition = false;
-            int conditionNumber = 0, triggerCount = 0;
-            var hints = new List<string>();
+            int conditionNumber = 0, triggerCount = 0, lastEnd = 0;
+            var hints = new TriggerHints();
             var conditionEnds = new Dictionary<int, ReferenceSection>();
             for (Match record = TriggerRecord.Match(script); record.Success; record = record.NextMatch())
             {
+                // A damaged TR may not match at all. Never fill its place with a later operand.
+                if(inCondition)
+                    for(int i=lastEnd;i<record.Index;i++)
+                        if(!Char.IsWhiteSpace(script[i])) { triggerCount++; hints.Unknown(); break; }
+                lastEnd=record.Index+record.Length;
                 string boundary = record.Groups["boundary"].Value;
                 if (boundary.Length != 0)
                 {
@@ -740,11 +751,11 @@ namespace ThreeRealms
                         var conditions = found.TakeConditions();
                         var section = found.AddSection("腳本條件", conditionNumber, conditions) ??
                             new ReferenceSection("腳本條件", conditionNumber, conditions);
-                        section.CheckCoverage(triggerCount,hints);
+                        section.CheckCoverage(triggerCount,hints.Describe());
                         conditionEnds.Add(record.Index, section);
                     }
                     inCondition = boundary == "CO" && awaitingCondition;
-                    if (inCondition) { conditionNumber++; triggerCount = 0; hints.Clear(); }
+                    if (inCondition) { conditionNumber++; triggerCount = 0; hints = new TriggerHints(); }
                     awaitingCondition = false;
                     if (boundary == "CR")
                     {
@@ -757,7 +768,11 @@ namespace ThreeRealms
                 if (inCondition) triggerCount++;
                 int opcode;
                 string call;
-                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode)) continue;
+                if (!Int32.TryParse(record.Groups["opcode"].Value, out opcode))
+                {
+                    if(inCondition) hints.Unknown();
+                    continue;
+                }
                 string first = record.Groups["first"].Value;
                 string second = record.Groups["second"].Value;
                 string value = record.Groups["value"].Value;
@@ -765,11 +780,17 @@ namespace ThreeRealms
                 bool negated = (flags.GetValueOrDefault() & 1) != 0;
                 bool completeCondition = inCondition && flags.HasValue;
                 // EE TRIGGER.IDS. Preserve alternatives and inventory checks as evidence, never as GLOBAL values.
-                if (completeCondition && (opcode == 0x4089 || opcode == 0x4042))
+                if (inCondition)
                 {
-                    string prefix = negated ? "!" : "";
-                    hints.Add(prefix + (opcode == 0x4089 ? "OR(" + value + ") 擇一" :
-                        "PartyHasItem(" + first + ")" + (negated ? " 隊伍未持有" : " 隊伍持有")));
+                    if(!flags.HasValue) hints.Unknown();
+                    else if(opcode==0x4089) hints.Or(negated ? null : IntegerValue(value));
+                    else if(opcode==0x4042) hints.Item(first,negated);
+                    else if(hints.InGroup)
+                    {
+                        string name;
+                        hints.Term((negated ? "!" : "")+(TriggerCalls.TryGetValue(opcode,out name)
+                            ? name+"("+first+", "+second+", "+value+")" : "未判明指令 #"+opcode));
+                    }
                 }
                 if (!TriggerCalls.TryGetValue(opcode, out call)) continue;
                 if (call == "Dead")
@@ -1356,7 +1377,10 @@ namespace ThreeRealms
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             private static readonly Regex Increment = new Regex(@"\A\s*IncrementGlobal" + Literal +
                 @"(?:EscapeArea\s*\(\s*\)\s*)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            internal readonly bool PlainChecks, PlainIncrement;
+            private static readonly Regex Set = new Regex(@"\A\s*SetGlobal" + Literal + @"\z",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            internal readonly bool PlainChecks, PlainIncrement, PlainSet;
+            internal readonly string Hint;
             internal static readonly DialogueText Empty = new DialogueText(new SectionCondition[0], new SectionAction[0]);
             internal readonly SectionCondition[] Conditions;
             internal readonly SectionAction[] Actions;
@@ -1367,7 +1391,115 @@ namespace ThreeRealms
                 Actions = actions;
                 PlainChecks = conditions.Length>0 && Checks.IsMatch(script);
                 PlainIncrement = actions.Length==1 && actions[0].Instruction.IsIncrement && Increment.IsMatch(script);
+                PlainSet = actions.Length==1 && Set.IsMatch(script);
+                Hint = actions.Length==0 ? DialogueHint(script) : "";
             }
+        }
+
+        // Count the original triggers, not the deduplicated GLOBAL rows. Evidence never
+        // participates in comparisons, branch plans or inferred counter values.
+        private sealed class TriggerHints
+        {
+            readonly List<string> notes = new List<string>();
+            readonly List<string> alternatives = new List<string>();
+            int expected;
+            bool invalid, item;
+            internal bool InGroup { get { return expected>0; } }
+
+            internal void Or(int? size)
+            {
+                if(InGroup || !size.HasValue || size.Value<=0) invalid=true;
+                else expected=size.Value;
+            }
+            internal void Unknown()
+            {
+                invalid=true;
+            }
+            internal void Item(string code,bool negated)
+            {
+                if(!Regex.IsMatch(code,@"\A[!-~]{1,8}\z") || code.IndexOf('"')>=0)
+                {
+                    invalid=true;
+                    return;
+                }
+                item=true;
+                Term((negated ? "隊伍未持有 " : "隊伍持有 ")+code);
+            }
+            internal void Term(string text)
+            {
+                if(invalid) return;
+                if(!InGroup) notes.Add(text);
+                else
+                {
+                    alternatives.Add(text);
+                    if(alternatives.Count!=expected) return;
+                    notes.Add("OR("+expected+") 擇一〔"+String.Join(" 或 ",alternatives)+"〕");
+                    alternatives.Clear();
+                    expected=0;
+                }
+            }
+            internal string Describe()
+            {
+                string warning=invalid || InGroup ? "部分判斷、物品參數或擇一範圍未判明，請核對原始條件。" : "";
+                if(notes.Count==0) return warning;
+                return "另須在遊戲中核對"+(item ? "（PartyHasItem）" : "")+"　"+String.Join("；",notes)+"。"+warning;
+            }
+        }
+
+        private static readonly Regex ExtraGate = new Regex(@"\b(?:PartyHasItem|OR)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string DialogueHint(string script)
+        {
+            if(!ExtraGate.IsMatch(script)) return "";
+            var hints=new TriggerHints();
+            bool relevant=false;
+            // Quoted strings and comments are single tokens. Each top-level call is one
+            // operand, even when it has nested object selectors or no GLOBAL reference.
+            var token=DialogueToken.Match(script);
+            while(token.Success)
+            {
+                if(token.Groups["comment"].Success) { token=token.NextMatch(); continue; }
+                bool negated=token.Value=="!";
+                if(negated) token=NextCode(token);
+                if(!token.Success || !Char.IsLetter(token.Value[0])) { hints.Unknown(); break; }
+                string name=token.Value;
+                int start=token.Index;
+                token=NextCode(token);
+                if(!token.Success || token.Value!="(") { hints.Unknown(); break; }
+                int depth=1, count=0;
+                string arg="";
+                while(depth>0)
+                {
+                    token=NextCode(token);
+                    if(!token.Success) { hints.Unknown(); break; }
+                    if(token.Value=="(") depth++;
+                    if(token.Value==")") depth--;
+                    if(depth>0) { count++; arg=token.Value; }
+                }
+                if(!token.Success) break;
+                if(name.Equals("OR",StringComparison.OrdinalIgnoreCase))
+                {
+                    relevant=true;
+                    hints.Or(!negated && count==1 ? IntegerValue(arg) : null);
+                }
+                else if(name.Equals("PartyHasItem",StringComparison.OrdinalIgnoreCase))
+                {
+                    relevant=true;
+                    hints.Item(count==1 && arg.Length>=2 && arg[0]=='"' && arg[arg.Length-1]=='"'
+                        ? arg.Substring(1,arg.Length-2) : "",negated);
+                }
+                else if(hints.InGroup || !DialogueCalls.ContainsKey(name))
+                    hints.Term((negated ? "!" : "")+script.Substring(start,token.Index+1-start));
+                token=token.NextMatch();
+            }
+            return relevant ? hints.Describe() : "";
+        }
+
+        private static Match NextCode(Match token)
+        {
+            do { token=token.NextMatch(); } while(token.Success && token.Groups["comment"].Success);
+            return token;
         }
 
         private struct KeyEntry { internal string Name; internal uint Locator; }

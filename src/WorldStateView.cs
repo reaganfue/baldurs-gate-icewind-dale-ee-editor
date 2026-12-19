@@ -253,7 +253,7 @@ namespace ThreeRealms
                             if(mode==QuestFlowDialog.Inspection.Guide)
                             {
                                 using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
-                                    before.Game.Globals,other,lookup,FindRule,()=>active() && snapshot==index))
+                                    before.Game.Globals,other,lookup,FindRule,resources,()=>active() && snapshot==index))
                                     if(Inspect(guide,dialog)==DialogResult.OK && active() && guide.Position>=0)
                                         dialog.JumpFromGuide(guide.Position,snapshot);
                                 return active() ? snapshot : null;
@@ -526,7 +526,7 @@ namespace ThreeRealms
                 if (inspected != null) suggested.Add(inspected);
                 if (bg)
                 {
-                    suggested.AddRange(rules.Select(rule => rule.Key));
+                    suggested.AddRange(rules.Where(rule=>!rule.GuideOnly).Select(rule => rule.Key));
                     suggested.AddRange(WorldEntry.LegacyNames);
                     suggested.Add("SPRITE_IS_DEADDRIZZT");
                     if (profile.Id == "BG2EE") suggested.AddRange(ImportItem.Rules.Select(rule => rule.Variable));
@@ -546,7 +546,7 @@ namespace ThreeRealms
                             continue;
                         }
                         StoryRule rule;
-                        if (!byKey.TryGetValue(row.Name,out rule))
+                        if (!byKey.TryGetValue(row.Name,out rule) || rule.GuideOnly)
                         {
                             if (profile.Id=="BG2EE") row.DescribeSecondGameCounter();
                             continue;

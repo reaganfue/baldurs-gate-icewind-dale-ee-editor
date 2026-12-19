@@ -7,12 +7,13 @@ namespace ThreeRealms
     // It groups evidence for reading, never implies automatic progression or a write.
     internal sealed class QuestStep
     {
-        internal readonly int Parent;
+        internal readonly int Parent, Reply;
         internal readonly int? Value;
         internal readonly string Kind,Title,Key,Source,Note;
-        internal QuestStep(int parent,string kind,string title,string key,int? value,string source,string note)
+        internal QuestStep(int parent,string kind,string title,string key,int? value,string source,string note,int reply=-1)
         {
             Parent=parent;
+            Reply=reply;
             Kind=kind;
             Title=title;
             Key=key;

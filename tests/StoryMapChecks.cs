@@ -417,8 +417,7 @@ namespace ThreeRealms
                         "Shared family battle treated as one rival's flag: "+person);
                 }
             });
-            foreach(var route in new[]{"維康妮亞 VICVSKEL.BCS "+vic,"艾德溫 KELVSED.BCS "+ed,"阿諾門 KELVSAN.BCS "+an})
-            {
+            Action<string,string,bool> openSource=(actor,route,pivot)=>{
                 string[] parts=route.Split(' ');
                 bool reached=false;
                 using(var timer=new Timer {Interval=45})
@@ -430,15 +429,21 @@ namespace ThreeRealms
                         reached=flow.Selection!=null && flow.Selection.Key==parts[2] && flow.Selection.Source==parts[1];
                         flow.Close();
                     };
-                    browse("KELDORN",map=>{
+                    browse(actor,map=>{
                         Choose(map,"RelationTarget",parts[0]);
+                        Choose(map,"RelationRecord",parts[2]);
                         Choose(map,"RelationNode",parts[1]);
+                        if(pivot) Btn(map,"RelationPivot").PerformClick();
                         timer.Start();
                         Btn(map,"RelationFlow").PerformClick();
                     });
                 }
                 Need(reached,"Wrong conflict source "+route);
-            }
+            };
+            foreach(var route in new[]{"維康妮亞 VICVSKEL.BCS "+vic,"艾德溫 KELVSED.BCS "+ed,"阿諾門 KELVSAN.BCS "+an})
+                openSource("KELDORN",route,false);
+            openSource("MINSC","艾德溫 EDVSMIN.BCS EDWINMINSCFIGHT",true);
+            openSource("EDWIN","明斯克 MINVSED.BCS EDWINMINSCFIGHT",true);
             // Move through an existing bookmark and choose a different source with the same key and value.
             Exception routeError=null;
             int phase=0;
@@ -535,6 +540,11 @@ namespace ThreeRealms
             bg1.Globals.Set("BD_VICONIA_ROMANCEACTIVE",2);
             var first=new SaveSession(Fixture(root,"000000043-一代關係",bg1.Bytes));
             world.SetContext(GameProfile.All[0],first,null);
+            openSource("DORN","莎兒－蒂爾 DORNJ.DLG DORN_SHARTEEL_FIGHT",true);
+            openSource("SHARTEEL","多恩 DORNJ.DLG DORN_SHARTEEL_FIGHT",true);
+            openSource("KRYLL","多恩 AR5500.BCS KRYLLDEAD",true);
+            openSource("RASAAD","加麥茲 OH3100.BCS GAMAZ_DEFEATED",true);
+            openSource("ELDOTH","莎兒－蒂爾 SHARTEEL.BCS ELDOTHFIGHT",true);
             browse("RASAAD",map=>{
                 var graph=Get<Control>(map,"RelationMap");
                 Need(graph.AccessibleDescription!=null && graph.AccessibleDescription.Contains("本篇 4") &&
@@ -1349,7 +1359,7 @@ namespace ThreeRealms
             var steps=flows.SelectMany(f=>f.Steps).ToArray();
             var relations=NpcRelation.For(game);
             var actors=NpcPortrait.For(game).Select(p=>p.Script).Concat(new[]{NpcRelation.Player}).ToArray();
-            Need(relations.Length==(game=="BGEE" ? 14 : 16) &&
+            Need(relations.Length==(game=="BGEE" ? 18 : 17) &&
                 relations.Select(l=>String.Join("/",new[]{l.Left,l.Right}.OrderBy(z=>z))).Distinct().Count()==relations.Length,
                 "Missing or duplicated relationship");
             foreach(var link in relations)

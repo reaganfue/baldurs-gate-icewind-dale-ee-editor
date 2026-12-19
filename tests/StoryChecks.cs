@@ -80,6 +80,16 @@ namespace ThreeRealms
                     world.SetContext(GameProfile.All[0],slot,null);
                     form.Show();
                     var tabs = Field<TabControl>(form,"WorldPages");
+                    var rawQuery=Field<TextBox>(form,"GlobalSearch");
+                    foreach(var name in new[]{"BD_ARKION_QUEST","HELPARKION","HELPFIREBEAD"})
+                    {
+                        rawQuery.Text=name;
+                        bool regular=name=="HELPFIREBEAD";
+                        Need(Field<DataGridView>(form,"GlobalList").RowCount==(regular ? 1 : 0) &&
+                            Field<Button>(form,"EditGlobal").Enabled==regular,"Guide changed unindexed raw suggestions "+name);
+                    }
+                    rawQuery.Clear();
+                    Console.WriteLine("PASS missing guide variables not suggested for raw insertion before indexing");
                     Need(tabs.TabPages.Cast<TabPage>().Any(p => p.Text=="劇情與人物"),"Missing guided story page");
                     Need(tabs.TabPages.Cast<TabPage>().Any(p => p.Text=="NPC 死亡紀錄"),"Missing NPC browser");
                     tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text=="劇情與人物");

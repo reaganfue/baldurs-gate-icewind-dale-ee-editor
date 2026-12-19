@@ -33,8 +33,9 @@ namespace ThreeRealms
                 Before=entry.ValueText;
                 initialValue=entry.Local!=null && entry.Local.ReadOnlyReason==null ? entry.Value : null;
                 Options=rule==null ? new ComparisonChange[0] :
-                    rule.Choices.Select(c=>new ComparisonChange(entry,rule,variables,c.Value)).ToArray();
-                Reason=Options.Length==0 ? "這筆尚無中文選項，可前往原始變數查閱。" : Options[0].Blocked;
+                    rule.EditableChoices.Select(c=>new ComparisonChange(entry,rule,variables,c.Value)).ToArray();
+                Reason=rule!=null && rule.GuideOnly ? "攻略只供查閱。" :
+                    Options.Length==0 ? "這筆尚無中文選項，可前往原始變數查閱。" : Options[0].Blocked;
             }
         }
 
