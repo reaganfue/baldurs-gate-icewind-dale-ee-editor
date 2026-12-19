@@ -38,7 +38,7 @@ internal static class WorldBuildChecks
         string settings = Path.Combine(root,"使用設定.xml");
         var assembly = Assembly.LoadFrom(Path.Combine(root,"Editor.exe"));
         var type = assembly.GetType("ThreeRealms.EditorForm",true);
-        for (int pass = 0; pass < 6; pass++)
+        for (int pass = 0; pass < 7; pass++)
         using (var editor = (Form)Activator.CreateInstance(type,true))
         {
             editor.ShowInTaskbar = false;
@@ -159,6 +159,15 @@ internal static class WorldBuildChecks
                     Need((string)Get<DataGridView>(editor,"NpcList").CurrentRow.Cells[2].Value=="1" &&
                         !save.Enabled && isolated(),"Related death count did not persist");
                     if(pass==4) VerifyDialogue(editor,world,root,slot,isolated);
+                    if(pass==5) VerifyFollow(editor,world,root,slot,isolated);
+                    if(pass==6)
+                    {
+                        world.SelectedIndex=2;
+                        Get<TextBox>(editor,"StorySearch").Text="CHAPTER";
+                        Need(Get<TextBox>(editor,"StoryKey").Text=="CHAPTER" &&
+                            (string)Get<DataGridView>(editor,"StoryList").CurrentRow.Cells[2].Value=="4" &&
+                            !Get<Button>(editor,"StoryRevertBatch").Enabled && !save.Enabled,"Lost chapter after restart");
+                    }
                 }
             }
             editor.Close();
@@ -166,7 +175,68 @@ internal static class WorldBuildChecks
             Need(XElement.Load(settings).Elements("profile").Single(p => (string)p.Attribute("id")=="BGEE")
                 .Elements("favorite").Any(v => (string)v.Attribute("name")=="DREAM"),"Favorite missing from preferences");
         }
-        Console.WriteLine("PASS built editor, discovery, index, edit, five backups, six startups, favorite, guided story, NPC count, progress review, script verdicts, comparison, selected import, related changes and Drizzt dialogue");
+        Console.WriteLine("PASS built editor, discovery, index, edit, six backups, seven startups, favorite, guided story, NPC count, progress review, script verdicts, comparison, selected import, related changes and Drizzt dialogue");
+    }
+
+    static void VerifyFollow(Form editor,TabControl world,string root,string slot,Func<bool> isolated)
+    {
+        var before=File.ReadAllBytes(slot);
+        var original=Directory.GetFiles(Path.GetDirectoryName(slot)).ToDictionary(p=>Path.GetFileName(p),File.ReadAllBytes);
+        var wanted=before.ToArray();
+        int start=BitConverter.ToInt32(before,0x38);
+        int offset=Enumerable.Range(0,BitConverter.ToInt32(before,0x3c)).Select(n=>start+n*84)
+            .Single(at=>System.Text.Encoding.ASCII.GetString(before,at,32).TrimEnd('\0')=="CHAPTER")+0x28;
+        Need(BitConverter.ToInt32(before,offset)==0,"The chapter fixture is no longer a prologue");
+        BitConverter.GetBytes(4).CopyTo(wanted,offset);
+        var save=Get<Button>(editor,"Save");
+        world.SelectedIndex=0;
+        var scan=Get<Button>(editor,"ScanGlobals");
+        scan.PerformClick();
+        WaitFor(()=>scan.Enabled && scan.Text!="查詢中…","No dialogue lookup index");
+        world.SelectedIndex=3;
+        Need(editor.Controls.Find("NpcDialogues",true).Length==1,"No dialogue text lookup on the NPC page");
+        InspectModal(editor,"NpcDialogues",search=>{
+            Get<TextBox>(search,"DialogueQuery").Text="#2459";
+            var find=Get<Button>(search,"FindDialogue");
+            find.PerformClick();
+            WaitFor(()=>find.Enabled,"No search results");
+            var hits=Get<DataGridView>(search,"DialogueHits");
+            int selected=Enumerable.Range(0,hits.RowCount).Single(i=>(string)hits[0,i].Value=="DRIZZT.DLG" &&
+                (string)hits[1,i].Value=="6 / 9");
+            Need(hits[3,selected].Value.ToString().Contains("保持和平"),"Wrong installed answer for #2459");
+            Get<TextBox>(search,"DialogueQuery").Text="保持和平";
+            Need(!Get<Button>(search,"OpenDialogueHit").Enabled && hits.RowCount==0,"Stale ID search still selectable");
+            find.PerformClick();
+            WaitFor(()=>find.Enabled,"No answer text results");
+            selected=Enumerable.Range(0,hits.RowCount).Single(i=>(string)hits[0,i].Value=="DRIZZT.DLG" &&
+                (string)hits[1,i].Value=="6 / 9" && hits[3,i].Value.ToString().Contains("#2459"));
+            hits.CurrentCell=hits[0,selected];
+            InspectModal(search,"OpenDialogueHit",dialog=>{
+                Get<Button>(dialog,"FollowDialogue").PerformClick();
+                Need(Get<ComboBox>(dialog,"DialoguePicker").Text.Contains("回應 12"),"Wrong response after text lookup");
+                InspectModal(dialog,"EditDialogue",plan=>{
+                    var rows=Get<DataGridView>(plan,"RelatedList");
+                    Need(rows.RowCount==1 && String.Equals((string)rows[1,0].Value,"CHAPTER",StringComparison.OrdinalIgnoreCase),
+                        "Earlier conditions leaked into the adjustment");
+                    var choice=Get<ComboBox>(plan,"RelatedChoice");
+                    choice.SelectedItem=choice.Items.Cast<object>().Single(c=>c.ToString().StartsWith("4 "));
+                    Get<Button>(plan,"PreviewRelated").PerformClick();
+                    Need(!save.Enabled && Get<Label>(plan,"SectionForecast").Text.Contains("符合 1"),"Wrong chapter preview");
+                    Get<Button>(plan,"ApplyRelated").PerformClick();
+                    Need(plan.DialogResult==DialogResult.OK,"Chapter change blocked");
+                });
+            });
+        });
+        Need(isolated() && save.Enabled && File.ReadAllBytes(slot).SequenceEqual(before),"Search wrote before save");
+        save.PerformClick();
+        var copies=Directory.GetFiles(Path.Combine(root,"備份","BGEE"),"BALDUR.GAM",SearchOption.AllDirectories);
+        Need(isolated() && !save.Enabled && copies.Length==6 && File.ReadAllBytes(slot).SequenceEqual(wanted) &&
+            copies.Any(copy=>original.All(file=>File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(copy),file.Key))
+                .SequenceEqual(file.Value))) &&
+            original.Where(file=>!String.Equals(file.Key,"BALDUR.GAM",StringComparison.OrdinalIgnoreCase)).All(file=>
+                File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(slot),file.Key)).SequenceEqual(file.Value)),
+            "Following dialogue changed other data or lost the backup");
+        Console.WriteLine("PASS NPC reply ID and text lookup, Drizzt 6/9 to 7/12, chapter-only save and "+original.Count+" backup files");
     }
 
     static void VerifyDialogue(Form editor,TabControl world,string root,string slot,Func<bool> isolated)

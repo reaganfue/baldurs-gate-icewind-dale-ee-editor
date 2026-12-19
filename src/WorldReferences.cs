@@ -124,14 +124,15 @@ namespace ThreeRealms
     {
         internal readonly int State, Transition, ActorText, ReplyText, NextState;
         internal readonly bool HasReply, HasStateTrigger, HasReplyTrigger, HasAction, Ends;
-        internal readonly string NextDialog;
+        internal readonly string Source, NextDialog;
         internal readonly SectionCondition[] StateConditions, ReplyConditions;
         internal readonly SectionAction[] Actions;
 
-        internal DialogueRoute(int state, int transition, int actorText, int replyText, bool hasStateTrigger, uint flags,
+        internal DialogueRoute(string source, int state, int transition, int actorText, int replyText, bool hasStateTrigger, uint flags,
             string nextDialog, int nextState, SectionCondition[] stateConditions, SectionCondition[] replyConditions,
             SectionAction[] actions)
         {
+            Source = source;
             State = state;
             Transition = transition;
             ActorText = actorText;
@@ -218,6 +219,12 @@ namespace ThreeRealms
             new Dictionary<string, List<ReferenceSection>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, List<DialogueRoute>> dialogueRoutes =
             new Dictionary<string, List<DialogueRoute>>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> ambiguousDialogues = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> knownDialogues = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Dictionary<int, List<DialogueRoute>>> dialogueParents =
+            new Dictionary<string, Dictionary<int, List<DialogueRoute>>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly DialogueRoute[] NoRoutes = new DialogueRoute[0];
+        private string[] dialogueSources = new string[0];
         private readonly List<string> failures = new List<string>();
         private int failureCount, resourcesRead;
         private bool emptyArchiveIndex;
@@ -225,13 +232,20 @@ namespace ThreeRealms
         internal IEnumerable<string> Names { get { return index.Keys; } }
         internal bool Readable { get { return resourcesRead > 0 || (emptyArchiveIndex && !Incomplete); } }
         internal bool Incomplete { get { return failureCount > 0; } }
+        internal string ReadFailures
+        {
+            get
+            {
+                return Incomplete ? "有 " + failureCount.ToString(CultureInfo.InvariantCulture) + " 項資源無法讀取（" +
+                    String.Join("、", failures) + "）。" : "";
+            }
+        }
         internal string Warning
         {
             get
             {
                 const string scope = "僅查安裝內主封存及覆寫資料夾中的 BCS、DLG 已辨識直接引用。未涵蓋獨立 DLC 封包、使用者資料夾及動態產生的名稱。";
-                return Incomplete ? "有 " + failureCount.ToString(CultureInfo.InvariantCulture) + " 項資源無法讀取（" +
-                    String.Join("、", failures) + "）。" + scope : scope;
+                return ReadFailures + scope;
             }
         }
 
@@ -264,6 +278,7 @@ namespace ThreeRealms
 
             foreach (var file in loose)
             {
+                if(file.Key.EndsWith(".DLG",StringComparison.OrdinalIgnoreCase)) result.knownDialogues.Add(file.Key);
                 try
                 {
                     using (var reader = Open(CheckedPath(root, file.Value)))
@@ -275,6 +290,7 @@ namespace ThreeRealms
                     result.Fail(file.Key);
                 }
             }
+            result.IndexDialogueParents();
             return result;
         }
 
@@ -324,10 +340,84 @@ namespace ThreeRealms
         {
             List<DialogueRoute> source;
             return instruction != null && dialogueRoutes.TryGetValue(instruction.Source, out source)
-                ? source.Where(route => route.StateConditions.Any(condition => condition.Instruction == instruction) ||
+                ? source.Where(route => route.Transition >= 0 && (route.StateConditions.Any(condition => condition.Instruction == instruction) ||
                     route.ReplyConditions.Any(condition => condition.Instruction == instruction) ||
-                    route.Actions.Any(action => action.Instruction == instruction)).ToArray()
-                : new DialogueRoute[0];
+                    route.Actions.Any(action => action.Instruction == instruction))).ToArray()
+                : NoRoutes;
+        }
+
+        internal DialogueRoute[] DialogueState(string source, int state)
+        {
+            List<DialogueRoute> routes;
+            int first = FindDialogueState(source, state, out routes);
+            if (first < 0) return NoRoutes;
+            int end = first + 1;
+            while (end < routes.Count && routes[end].State == state) end++;
+            var result = new DialogueRoute[end - first];
+            routes.CopyTo(first, result, 0, result.Length);
+            return result;
+        }
+
+        internal string MissingDestination(string source)
+        {
+            if (ambiguousDialogues.Contains(source)) return "對話檔有重名";
+            if (!knownDialogues.Contains(source)) return "索引無此對話檔";
+            return dialogueRoutes.ContainsKey(source) ? "找不到目標狀態" : "無可讀的狀態";
+        }
+
+        internal DialogueRoute[] DialogueParents(string source, int state)
+        {
+            Dictionary<int, List<DialogueRoute>> states;
+            List<DialogueRoute> parents;
+            return source != null && dialogueParents.TryGetValue(source, out states) && states.TryGetValue(state, out parents)
+                ? parents.ToArray() : NoRoutes;
+        }
+
+        internal IEnumerable<DialogueRoute> AllDialogueRoutes()
+        {
+            foreach (string source in dialogueSources)
+                foreach (DialogueRoute route in dialogueRoutes[source]) yield return route;
+        }
+
+        private int FindDialogueState(string source, int state, out List<DialogueRoute> routes)
+        {
+            routes = null;
+            if (source == null || state < 0 || ambiguousDialogues.Contains(source) ||
+                !dialogueRoutes.TryGetValue(source, out routes)) return -1;
+            int low = 0, high = routes.Count;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (routes[middle].State < state) low = middle + 1;
+                else high = middle;
+            }
+            return low < routes.Count && routes[low].State == state ? low : -1;
+        }
+
+        private void IndexDialogueParents()
+        {
+            dialogueSources = dialogueRoutes.Keys.Where(source => !ambiguousDialogues.Contains(source))
+                .OrderBy(source => source, StringComparer.OrdinalIgnoreCase).ToArray();
+            foreach (DialogueRoute route in AllDialogueRoutes())
+            {
+                if (route.Ends || route.NextState < 0 || route.NextDialog.Length == 0) continue;
+                string target = route.NextDialog + ".DLG";
+                List<DialogueRoute> destination;
+                if (FindDialogueState(target, route.NextState, out destination) < 0) continue;
+                Dictionary<int, List<DialogueRoute>> states;
+                if (!dialogueParents.TryGetValue(target, out states))
+                {
+                    states = new Dictionary<int, List<DialogueRoute>>();
+                    dialogueParents.Add(target, states);
+                }
+                List<DialogueRoute> parents;
+                if (!states.TryGetValue(route.NextState, out parents))
+                {
+                    parents = new List<DialogueRoute>();
+                    states.Add(route.NextState, parents);
+                }
+                parents.Add(route);
+            }
         }
 
         internal string[] KeysForSource(string source)
@@ -383,6 +473,7 @@ namespace ThreeRealms
                     if (code.Length == 0) { Fail("chitin.key"); continue; }
                     string name = code + (type == Script ? ".BCS" : ".DLG");
                     if (loose.ContainsKey(name)) continue;
+                    if (type == Dialogue && !knownDialogues.Add(name)) ambiguousDialogues.Add(name);
                     uint archive = locator >> 20;
                     if (archive >= archives) { Fail(name); continue; }
                     List<KeyEntry> group;
@@ -467,7 +558,7 @@ namespace ThreeRealms
                 var conditionEnds = ScanScriptConditions(script, found);
                 ScanScriptActions(script, found, conditionEnds);
             }
-            else ScanDialogueResource(reader, offset, length, found);
+            else ScanDialogueResource(reader, offset, length, name, found);
 
             foreach (string variable in found.DirectNames)
             {
@@ -504,7 +595,8 @@ namespace ThreeRealms
             resourcesRead++;
         }
 
-        private static void ScanDialogueResource(BinaryReader reader, long offset, long length, ResourceReferences found)
+        private static void ScanDialogueResource(BinaryReader reader, long offset, long length, string source,
+            ResourceReferences found)
         {
             CheckRange(length, 0, 48);
             RequireHeader(reader, "DLG V1.0");
@@ -555,10 +647,10 @@ namespace ThreeRealms
                 }
             }
 
-            if (routeLayout) ReadDialogueRoutes(reader, offset, states, transitions, rows, found.Routes);
+            if (routeLayout) ReadDialogueRoutes(reader, offset, source, states, transitions, rows, found.Routes);
         }
 
-        private static void ReadDialogueRoutes(BinaryReader reader, long offset, DialogueTable states,
+        private static void ReadDialogueRoutes(BinaryReader reader, long offset, string source, DialogueTable states,
             DialogueTable transitions, Dictionary<int, DialogueText>[] rows, List<DialogueRoute> routes)
         {
             // Overlapping response spans can make a short resource expand into an unbounded number of routes.
@@ -568,10 +660,16 @@ namespace ThreeRealms
                 reader.BaseStream.Position = offset + states.Position(state);
                 int actorText = reader.ReadInt32(), first = reader.ReadInt32(), count = reader.ReadInt32();
                 int stateTrigger = reader.ReadInt32();
-                if (first < 0 || count <= 0 || first + (long)count > transitions.Count) continue;
+                var stateText = FindDialogueText(rows[0], stateTrigger);
+                if (count == 0)
+                {
+                    routes.Add(new DialogueRoute(source, state, -1, actorText, -1, stateTrigger != -1, 0, "", -1,
+                        stateText.Conditions, DialogueText.Empty.Conditions, DialogueText.Empty.Actions));
+                    continue;
+                }
+                if (first < 0 || count < 0 || first + (long)count > transitions.Count) continue;
                 if (count > pending) { routes.Clear(); return; }
                 pending -= count;
-                var stateText = FindDialogueText(rows[0], stateTrigger);
                 for (int transition = first; transition < first + count; transition++)
                 {
                     reader.BaseStream.Position = offset + transitions.Position(transition);
@@ -581,11 +679,10 @@ namespace ThreeRealms
                     int trigger = reader.ReadInt32(), action = reader.ReadInt32();
                     var replyText = FindDialogueText(rows[1], (flags & 2) != 0 ? trigger : -1);
                     var actionText = FindDialogueText(rows[2], (flags & 4) != 0 ? action : -1);
-                    if (stateText.Conditions.Length == 0 && replyText.Conditions.Length == 0 && actionText.Actions.Length == 0)
-                        continue;
-                    string nextDialog = ReadIdentifier(reader, 8);
-                    int nextState = reader.ReadInt32();
-                    routes.Add(new DialogueRoute(state, transition, actorText, reply, stateTrigger != -1, flags,
+                    bool ends = (flags & 8) != 0;
+                    string nextDialog = ends ? "" : ReadIdentifier(reader, 8);
+                    int nextState = ends ? -1 : reader.ReadInt32();
+                    routes.Add(new DialogueRoute(source, state, transition, actorText, reply, stateTrigger != -1, flags,
                         nextDialog, nextState, stateText.Conditions, replyText.Conditions, actionText.Actions));
                 }
             }
