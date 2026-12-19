@@ -166,7 +166,10 @@ namespace ThreeRealms
             try { return dialog.ShowDialog(owner); }
             finally { InspectionInvalidated-=cancel; }
         }
-        void ShowNpcProfile(string key)
+        void ShowNpcProfile(string key) { BrowseStory(key,true); }
+        void ShowQuestFlow(string key) { BrowseStory(key,false); }
+
+        void BrowseStory(string key,bool people)
         {
             if(target==null || rules.Length==0) return;
             var before=target;
@@ -174,31 +177,43 @@ namespace ThreeRealms
             var game=profile;
             var resources=catalog;
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
-            using(var dialog=new NpcProfileDialog(Font,game.Id,npcs.AllRules(),rules,key,slot,otherSlot,
-                before.Game.Globals,comparison==null ? null : comparison.Globals,resources!=null && !scanning))
+            var roster=npcs.AllRules();
+            var counts=NpcHistory.CountPeople(roster,NpcPortrait.For(game.Id));
+            QuestFlowDialog.Bookmark previous=null;
+            string person=people ? key : null;
+            Func<bool> current=()=>target==before && source==comparisonSession && profile==game && catalog==resources;
+            // Dispose each modal before handing off, even when following the same event many times.
+            while(current())
             {
-                if(Inspect(dialog,this)!=DialogResult.OK || target!=before || source!=comparisonSession ||
-                    profile!=game || catalog!=resources || dialog.SelectedName==null) return;
-                if(dialog.FlowRequested) { ShowQuestFlow(dialog.SelectedName); return; }
-                GoToRecord(dialog.SelectedName);
-                if(dialog.SourcesRequested && FocusedVariable()==dialog.SelectedName) LoadIndex(true);
-            }
-        }
-        void ShowQuestFlow(string key)
-        {
-            if(target==null || rules.Length==0) return;
-            var before=target;
-            var source=comparisonSession;
-            var game=profile;
-            var resources=catalog;
-            string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
-            using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
-                before.Game.Globals,comparison==null ? null : comparison.Globals,resources!=null && !scanning,index))
-            {
-                if(Inspect(dialog,this)!=DialogResult.OK || target!=before || source!=comparisonSession ||
-                    profile!=game || catalog!=resources || dialog.SelectedName==null) return;
-                GoToRecord(dialog.SelectedName);
-                if(dialog.SourcesRequested && FocusedVariable()==dialog.SelectedName) LoadIndex(true);
+                bool showSources;
+                var other=comparison==null ? null : comparison.Globals;
+                bool available=resources!=null && !scanning;
+                if(people)
+                {
+                    using(var dialog=new NpcProfileDialog(Font,game.Id,roster,rules,person,slot,otherSlot,
+                        before.Game.Globals,other,available,previous==null ? null : previous.Key))
+                    {
+                        if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
+                        key=dialog.SelectedName;
+                        if(dialog.FlowRequested) {person=dialog.SelectedPerson;people=false;continue;}
+                        showSources=dialog.SourcesRequested;
+                    }
+                }
+                else
+                {
+                    using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
+                        before.Game.Globals,other,available,index,counts,previous))
+                    {
+                        if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
+                        key=dialog.SelectedName;
+                        previous=dialog.ProfileLocation;
+                        if(previous!=null) {people=true;continue;}
+                        showSources=dialog.SourcesRequested;
+                    }
+                }
+                GoToRecord(key);
+                if(showSources && FocusedVariable()==key) LoadIndex(true);
+                return;
             }
         }
         void ShowProgress()

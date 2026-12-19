@@ -238,6 +238,164 @@ namespace ThreeRealms
             });
             Console.WriteLine("PASS book and step filters, selected hits in both directions, two Firebead locations and cancellation");
         }
+        static void SpeakerProfiles()
+        {
+            var bank=NpcPortrait.For("BGEE");
+            Need(bank.Any(p=>p.Script=="BDTEERA" && p.Keys.Contains("BD_TO_THE_BANK")) &&
+                bank.Any(p=>p.Script=="BDSENNA" && p.Keys.Contains("BD_TEERA_DEPOSITED")),
+                "Missing depositor and clerk");
+            var second=NpcPortrait.For("BG2EE");
+            Need(bank.Any(p=>p.Script=="SSDOPPLE" && p.Summary.Contains("變形怪") && p.Summary.Contains("共用")) &&
+                second.Any(p=>p.Script=="SOLAR" && p.Summary.Contains("墮落熾天神侍") && p.Summary.Contains("共用")),
+                "Missing shared death code warning offline");
+            Need(second.Any(p=>p.Script=="UDSVIR05" && p.Keys.Contains("RESCUEDSVIRFCHILD")) &&
+                second.Any(p=>p.Script=="LAVOK" && p.Keys.Contains("TALKEDLAVOK")) &&
+                !second.Any(p=>p.Script=="BDTEERA"),"Lost the father, Lavok, or campaign isolation");
+        }
+        static void FollowPeople(Form host,bool first,string[] args)
+        {
+            string key=first ? "SDD705_PANIC" : "ASANAPLOT";
+            string[] scripts=first ? new[]{"BDANJI","BDBARDYL","BDSPENSS"} :
+                new[]{"AMASANA","AMMAYOR","AMMERC03","AMMERC04"};
+            string branch=null;
+            int stage=0;
+            Exception error=null;
+            using(var timer=new Timer {Interval=60})
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                    if(form==null) return;
+                    timer.Stop();
+                    try
+                    {
+                        stage++;
+                        if(stage==2)
+                        {
+                            Need(form.Name=="QuestFlowDialog" && Box(form,"FlowKey").Text==key &&
+                                Get<Label>(form,"FlowStepTitle").Text==branch,"Branch lost after returning from profile");
+                            Need(Get<ComboBox>(form,"FlowBook").SelectedIndex==2 && Box(form,"FlowSearch").Text==key,
+                                "Lost chapter or search when returning to the same branch");
+                            timer.Start();
+                            Btn(form,"FlowPeople").PerformClick();
+                            return;
+                        }
+                        Need(form.Name=="NpcProfileDialog" && stage<=3,"Unexpected handoff "+form.Name);
+                        var list=Get<ListBox>(form,"ProfilePeople");
+                        var scope=Get<ComboBox>(form,"ProfileScope");
+                        var search=Box(form,"ProfileSearch");
+                        Need(list.Items.Cast<NpcHistory>().Select(p=>p.Script).OrderBy(s=>s).SequenceEqual(scripts),
+                            "Wrong people for "+key);
+                        if(stage==3) Need(Box(form,"ProfileId").Text==StoryCatalog.Death+scripts.Last(),
+                            "Opening the same event lost the last selected person");
+                        for(int i=0;i<list.Items.Count;i++)
+                        {
+                            list.SelectedIndex=i;
+                            Need(Box(form,"ProfileKey").Text==key && Btn(form,"ProfileFlow").Enabled,
+                                "Wrong record on person switch");
+                        }
+                        if(stage==3)
+                        {
+                            Btn(form,"CloseProfile").PerformClick();
+                            Btn(form,"ProfileOpen").PerformClick();
+                            Need(form.DialogResult==DialogResult.Cancel,"Late selection");
+                            return;
+                        }
+                        form.Size=form.MinimumSize;
+                        Picture(form,args[2],first ? "ProfilePanic" : "ProfileAsana");
+                        search.Text="DRIZZT";
+                        Need(list.Items.Count==0 && Box(form,"ProfileKey").Text=="" &&
+                            !Btn(form,"ProfileFlow").Enabled,"Search escaped related people");
+                        search.Text=scripts.Last();
+                        Need(list.Items.Count==1 && Box(form,"ProfileKey").Text==key,"Lost selected event");
+                        scope.SelectedItem="有任務流程";
+                        search.Text="";
+                        var mapped=QuestFlow.For(first ? "BGEE" : "BG2EE").SelectMany(f=>f.Steps).Select(s=>s.Key).Distinct().ToArray();
+                        Need(list.Items.Count>scripts.Length && list.Items.Cast<NpcHistory>().All(p=>p.Records.Any(r=>mapped.Contains(r.Key))),
+                            "Wrong mapped scope");
+                        scope.SelectedIndex=0;
+                        search.Text=key;
+                        Need(Box(form,"ProfileKey").Text==key,"Event lookup did not select record");
+                        list.SelectedItem=list.Items.Cast<NpcHistory>().Single(p=>p.Script==scripts.Last());
+                        timer.Start();
+                        Btn(form,"ProfileFlow").PerformClick();
+                    }
+                    catch(Exception ex){error=ex;timer.Stop();form.Close();}
+                };
+                Inspect(host,"StoryFlow","QuestFlowDialog",form=>{
+                    var search=Box(form,"FlowSearch");
+                    var people=Btn(form,"FlowPeople");
+                    search.Text="__missing__";
+                    Need(!people.Enabled,"Empty route kept a profile");
+                    Get<ComboBox>(form,"FlowBook").SelectedIndex=2;
+                    search.Text=key;
+                    Btn(form,"FlowNextHit").PerformClick();
+                    if(!first) Btn(form,"FlowNextHit").PerformClick();
+                    Need(Box(form,"FlowKey").Text==key && people.Enabled &&
+                        people.Text.Contains(scripts.Length.ToString()),"Wrong related count");
+                    branch=Get<Label>(form,"FlowStepTitle").Text;
+                    timer.Start();
+                    people.PerformClick();
+                });
+            }
+            if(error!=null) throw error;
+            Need(stage==3,"Profile round trip incomplete "+key);
+            Console.WriteLine("PASS "+key+" exact people, event, return to same branch, repeat and cancellation");
+        }
+        static void ChangeEvent(Form host)
+        {
+            Exception error=null;
+            int stage=0;
+            using(var timer=new Timer { Interval=50 })
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                    if(form==null) return;
+                    timer.Stop();
+                    try
+                    {
+                        stage++;
+                        if(stage==1)
+                        {
+                            Need(Box(form,"ProfileKey").Text=="DRIZZTFIGHT","Lost upstream detail");
+                            timer.Start();
+                            Btn(form,"ProfileFlow").PerformClick();
+                        }
+                        else if(stage==2)
+                        {
+                            Need(Box(form,"FlowKey").Text=="DRIZZTFIGHT" && Box(form,"FlowSearch").Text==Counter &&
+                                Get<ComboBox>(form,"FlowScope").Text=="數值相符","Off-filter step not restored");
+                            timer.Start();
+                            Btn(form,"FlowPeople").PerformClick();
+                        }
+                        else if(stage==3)
+                        {
+                            var grid=Get<DataGridView>(form,"ProfileRecords");
+                            grid.CurrentCell=grid.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Tag==Counter).Cells[0];
+                            timer.Start();
+                            Btn(form,"ProfileFlow").PerformClick();
+                        }
+                        else
+                        {
+                            Need(Box(form,"FlowKey").Text==Counter && Box(form,"FlowSearch").Text=="" &&
+                                Get<ComboBox>(form,"FlowScope").SelectedIndex==0,"Wrong branch or stale filters after changing event");
+                            form.Close();
+                        }
+                    }
+                    catch(Exception ex){error=ex; timer.Stop(); form.Close();}
+                };
+                Inspect(host,"StoryFlow","QuestFlowDialog",form=>{
+                    Box(form,"FlowSearch").Text=Counter;
+                    Get<ComboBox>(form,"FlowScope").SelectedItem="數值相符";
+                    Btn(form,"FlowParent").PerformClick();
+                    Need(Box(form,"FlowKey").Text=="DRIZZTFIGHT","Cannot inspect upstream");
+                    timer.Start();
+                    Btn(form,"FlowPeople").PerformClick();
+                });
+            }
+            if(error!=null) throw error;
+            Need(stage==4,"Incomplete event switch");
+            Console.WriteLine("PASS upstream outside filter, changing event and clearing obsolete filters");
+        }
         static void WalkFlows(Form host,bool first,string[] args)
         {
             var all=QuestFlow.For(first ? "BGEE" : "BG2EE");
@@ -267,6 +425,13 @@ namespace ThreeRealms
                         {
                             Btn(dialog,"FlowNode"+(n+1)).PerformClick();
                             var step=item.Steps[n];
+                            var scripts=StoryCatalog.Story(first ? "BGEE" : "BG2EE").Single(r=>r.Key==step.Key).Related
+                                .Where(k=>k.StartsWith(StoryCatalog.Death))
+                                .Concat(NpcPortrait.For(first ? "BGEE" : "BG2EE").Where(p=>p.Keys.Contains(step.Key))
+                                    .Select(p=>StoryCatalog.Death+p.Script)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                            var related=Btn(dialog,"FlowPeople");
+                            Need(related.Enabled==(scripts>0) && related.Text==(scripts==0 ? "尚無關聯" : "相關人物 "+scripts+"…"),
+                                "Missing, duplicated or stale people for "+step.Key);
                             Need(key.Text==step.Key && Box(dialog,"FlowDetail").Text.Contains(step.Source) &&
                                 Get<Label>(dialog,"FlowStepTitle").Text.Contains(step.Title) &&
                                 Btn(dialog,"FlowParent").Enabled==(step.Parent!=0),"Lost node "+item.Title+" / "+n);
@@ -314,6 +479,8 @@ namespace ThreeRealms
             pages.SelectedIndex=2;
             Box(host,"StorySearch").Text=Counter;
             FlowFilters(host,args);
+            FollowPeople(host,true,args);
+            ChangeEvent(host);
             WalkFlows(host,true,args);
             Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
                 var key=Box(dialog,"FlowKey");
@@ -461,6 +628,7 @@ namespace ThreeRealms
                         .Count(f=>f.Title.StartsWith("觀察者堡壘｜"))==1,"Shared keep missing or duplicated in chapter "+b);
                 }
             });
+            FollowPeople(host,false,args);
             WalkFlows(host,false,args);
             Inspect(host,"StoryFlow","QuestFlowDialog",dialog=>{
                 var nodes=Get<Panel>(dialog,"FlowChart").Controls.OfType<Button>()
@@ -489,7 +657,8 @@ namespace ThreeRealms
         static void InstalledProfiles(Form host,WorldStateView world,SaveSession session,string[] args,bool first)
         {
             string game=first ? "BGEE" : "BG2EE";
-            var profiles=first ? BgeeNpcProfiles.All : Bg2NpcProfiles.All;
+            var profiles=NpcPortrait.For(game);
+            Need(profiles.Length>=(first ? 228 : 234),game+" story-linked profiles missing");
             var catalog=ResourceCatalog.Open(first ? args[3] : args[4],"zh_CN");
             var data=session.Game;
             var roster=StoryCatalog.Npcs(game,data,catalog,null).ToArray();
@@ -504,6 +673,7 @@ namespace ThreeRealms
             foreach(var h in histories)
             {
                 var linked=stories.Where(s=>s.Related.Contains(h.Person.Key,StringComparer.OrdinalIgnoreCase)).Select(s=>s.Key);
+                Need(!linked.Any() || h.Portrait!=null,h.Script+" has a story link but no profile");
                 var curated=h.Portrait==null ? new string[0] : h.Portrait.Keys;
                 var expected=new[]{h.Person.Key}.Concat(curated).Concat(linked).Distinct(StringComparer.OrdinalIgnoreCase);
                 Need(h.Records.Select(r=>r.Key).SequenceEqual(expected),h.Script+" unknown or duplicate key or foreign record");
@@ -614,6 +784,14 @@ namespace ThreeRealms
                 }
             }
             var steps=flows.SelectMany(f=>f.Steps).ToArray();
+            var speakers=NpcPortrait.For(game).Where(p=>p.Dialogue!=null).ToArray();
+            Need(speakers.Length>=(game=="BGEE" ? 41 : 69),"Missing dialogue profiles");
+            foreach(var speaker in speakers)
+                foreach(string key in speaker.Keys)
+                    Need(steps.Any(s=>s.Key==key && s.Source==speaker.Dialogue) &&
+                        index.Sources(key).Contains(speaker.Dialogue,StringComparer.OrdinalIgnoreCase),
+                        "Unverified dialogue "+speaker.Script+" "+key);
+            Console.WriteLine("PASS {0} {1} dialogue profiles, {2} references",game,speakers.Length,speakers.Sum(p=>p.Keys.Length));
             Need(unsupported.Count==0,"Inspect value evidence: "+String.Join(" / ",unsupported));
             Console.WriteLine("PASS {0} base {1}, expansion {2}, shared {3}, {4} values supported, {5} conditions without a map",game,
                 flows.Count(f=>f.Book==QuestBook.Main),flows.Count(f=>f.Book==QuestBook.Expansion),flows.Count(f=>f.Book==QuestBook.Both),
@@ -642,6 +820,7 @@ namespace ThreeRealms
                     host.Shown+=delegate {
                         try
                         {
+                            SpeakerProfiles();
                             Profiles(host,world,args,root);
                             First(host,world,args,root);
                             Second(host,world,args,root);

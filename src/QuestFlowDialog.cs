@@ -29,10 +29,12 @@ namespace ThreeRealms
         readonly TextBox keyText=Readout("FlowKey","變數代碼"),values=Readout("FlowValues","存檔核對"),
             detail=Readout("FlowDetail","節點說明與出處");
         readonly Button open=ReferenceUi.Button("前往紀錄","OpenFlowRecord",true),
+            people=ReferenceUi.Button("相關人物","FlowPeople"),
             sources=ReferenceUi.Button("查看引用…","FlowSources"),
             parent=ReferenceUi.Button("回上游","FlowParent"),next=ReferenceUi.Button("下一個同值分支","FlowShared");
         readonly QuestFlow[] flows;
         readonly Dictionary<string,StoryRule> rules;
+        readonly Dictionary<string,int> peopleByKey;
         readonly GlobalVariables variables,other;
         readonly WorldReferences index;
         readonly bool canRead;
@@ -41,10 +43,20 @@ namespace ThreeRealms
         QuestFlow Current { get { return list.SelectedItem as QuestFlow; } }
         internal string SelectedName { get; private set; }
         internal bool SourcesRequested { get; private set; }
+        internal sealed class Bookmark
+        {
+            internal QuestFlow Flow;
+            internal int Position,Book,Scope;
+            internal string Search;
+            internal string Key { get {return Flow.Steps[Position].Key;} }
+        }
+        internal Bookmark ProfileLocation { get; private set; }
 
         internal QuestFlowDialog(Font font,string game,QuestFlow[] flows,StoryRule[] rules,string anchor,string slot,string comparison,
-            GlobalVariables variables,GlobalVariables other,bool canRead,WorldReferences index)
+            GlobalVariables variables,GlobalVariables other,bool canRead,WorldReferences index,
+            Dictionary<string,int> peopleByKey,Bookmark resume)
         {
+            this.peopleByKey=peopleByKey;
             this.flows=flows;
             this.rules=rules.ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
             this.variables=variables;
@@ -133,10 +145,11 @@ namespace ThreeRealms
             read.Controls.Add(buttons,0,4);
             panes.Controls.Add(read,2,0);
             body.Controls.Add(panes,0,1);
-            var footer=ReferenceUi.Table(3);
+            var footer=ReferenceUi.Table(4);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,202));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));
             status.Name="FlowStatus";
             status.ForeColor=ReferenceUi.Muted;
             status.AutoEllipsis=true;
@@ -150,7 +163,8 @@ namespace ThreeRealms
             close.Click+=delegate {cancelled=true;};
             FormClosing+=delegate {if(DialogResult!=DialogResult.OK) cancelled=true;};
             CancelButton=close;
-            footer.Controls.Add(close,2,0);
+            footer.Controls.Add(people,2,0);
+            footer.Controls.Add(close,3,0);
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             chart.Pick+=SelectStep;
@@ -165,15 +179,23 @@ namespace ThreeRealms
                     if(candidate.Key==step.Key && candidate.Value==step.Value) {SelectStep(pos); return;}
                 }
             };
+            if(resume!=null && resume.Key==anchor)
+            {
+                book.SelectedIndex=resume.Book;
+                scope.SelectedIndex=resume.Scope;
+                query.Text=resume.Search;
+            }
+            else resume=null;
             query.TextChanged+=delegate {Filter(null);};
             book.SelectedIndexChanged+=delegate {Filter(at<0 ? null : Current.Steps[at].Key);};
             previousHit.Click+=delegate {MoveHit(-1);};
             nextHit.Click+=delegate {MoveHit(1);};
             scope.SelectedIndexChanged+=delegate {Filter(at<0 ? null : Current.Steps[at].Key);};
             list.SelectedIndexChanged+=delegate { if(!binding) Display(null); };
-            open.Click+=delegate {Finish(false);};
-            sources.Click+=delegate {Finish(true);};
-            Filter(anchor);
+            open.Click+=delegate {Finish(open);};
+            sources.Click+=delegate {Finish(sources);};
+            people.Click+=delegate {Finish(people);};
+            Filter(anchor,resume);
         }
         static TextBox Readout(string name,string caption)
         {
@@ -222,7 +244,7 @@ namespace ThreeRealms
             return new[]{step.Key,step.Title,step.Source,step.Note,rules[step.Key].Title}
                 .Any(t=>t.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0);
         }
-        void Filter(string anchor)
+        void Filter(string anchor,Bookmark resume=null)
         {
             var previous=Current;
             string text=StoryCatalog.Query(query.Text);
@@ -247,7 +269,8 @@ namespace ThreeRealms
                     if(hits.Count>before) list.Items.Add(flow);
                 }
                 var exact=hits.FirstOrDefault(h=>h.Key==anchor || String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase));
-                if(list.Items.Count>0)
+                if(resume!=null && list.Items.Contains(resume.Flow)) list.SelectedItem=resume.Flow;
+                else if(list.Items.Count>0)
                     list.SelectedItem=previous!=null && list.Items.Contains(previous) &&
                         (exact==null || hits.Any(h=>h.Flow==previous && h.Key==exact.Key)) ? previous :
                         exact!=null ? exact.Flow : list.Items[0];
@@ -255,6 +278,8 @@ namespace ThreeRealms
             finally {list.EndUpdate();binding=false;}
             total.Text="顯示 "+list.Items.Count+" / "+flows.Length+" 條流程";
             Display(anchor,anchor!=null && Current==previous ? at : -1);
+            // The player may have followed an upstream step outside the current search hits.
+            if(resume!=null && resume.Flow==Current) SelectStep(resume.Position);
         }
 
         void Display(string anchor,int preferred=-1)
@@ -309,10 +334,13 @@ namespace ThreeRealms
                 "符合節點　"+(match+1)+" / "+hits.Count;
             previousHit.Enabled=nextHit.Enabled=hits.Count>(match<0 ? 0 : 1);
             open.Enabled=step!=null;
+            int count=0;
+            people.Enabled=step!=null && peopleByKey.TryGetValue(step.Key,out count);
+            people.Text=count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
-            status.Text="連線表示查閱路徑。數值相符無法證明走過某段劇情、完成任務或領過獎勵。";
+            status.Text="連線供查閱。數值相符無法證明走過該分支或領過獎勵。";
             if(step==null)
             {
                 stepTitle.Text=keyText.Text=values.Text=detail.Text="";
@@ -330,13 +358,15 @@ namespace ThreeRealms
                 "出處　"+step.Source+"\r\n"+evidence+"\r\n\r\n"+rule.Title+"\r\n"+rule.Description+
                 (canRead ? "" : "\r\n\r\n圖鑑或索引尚未就緒，暫時無法查看引用。");
         }
-        void Finish(bool browse)
+        void Finish(Button action)
         {
             // Late WinForms button events can reset DialogResult before invoking Click.
             if(cancelled) {DialogResult=DialogResult.Cancel;return;}
             if(SelectedName!=null) {DialogResult=DialogResult.OK;return;}
-            if(at<0 || Current==null) return;
-            SourcesRequested=browse;
+            if(!action.Enabled || at<0 || Current==null) return;
+            SourcesRequested=action==sources;
+            if(action==people) ProfileLocation=new Bookmark {Flow=Current, Position=at, Search=query.Text,
+                Book=book.SelectedIndex, Scope=scope.SelectedIndex};
             SelectedName=Current.Steps[at].Key;
             DialogResult=DialogResult.OK;
         }
