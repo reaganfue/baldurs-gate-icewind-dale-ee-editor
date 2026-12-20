@@ -43,7 +43,7 @@
 | 第五十至五十二輪 | 冰風之谷完成判讀、容器、計時器、說話者、支線與人物。 | [規格及驗收](#第五十至五十二輪開發規格) · [PR #46](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/46) |
 | 第五十三至五十五輪 | 冰風之谷製盾及任務結算、容器、對話資格、支線與人物。 | [規格及驗收](#第五十三至五十五輪開發規格) · [PR #48](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/48) |
 | 第五十六至五十八輪 | 攻略及變數雙向查詢、分支與進度篩選、同槽自動同步。 | [規格](#攻略與變數查詢及進度同步規格) · [隔離驗收](#第五十六至五十八輪隔離驗收) · [PR #49](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/49) |
-| 第五十九至六十一輪 | 主線、夥伴、戀愛與資料片進度判讀，補齊分類並標示互斥與卡關。 | [規格](#劇情判讀與路線引導規格) · [隔離驗收](#第五十九至六十一輪隔離驗收) |
+| 第五十九至六十一輪 | 主線、夥伴、戀愛與資料片進度判讀，補齊分類並標示互斥與卡關。 | [規格](#劇情判讀與路線引導規格) · [隔離驗收](#第五十九至六十一輪隔離驗收) · [PR #50](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/50) |
 
 第十七至二十四輪下載版均在 Windows 完成修改器操作、隔離存檔往返、備份及重開檢查。遊戲內結果另列。合併紀錄對應原始碼，既有發行包未更新。
 
