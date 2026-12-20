@@ -36,6 +36,7 @@ namespace ThreeRealms
         // A queued button click may reset DialogResult before FormClosing is raised.
         internal void InvalidateProfile() { cancelled=true; }
         internal string FilterScript { get; private set; }
+        internal bool UsedFallback { get; private set; }
         internal bool SourcesRequested { get; private set; }
 
         internal NpcProfileDialog(Font font,string game,StoryRule[] roster,StoryRule[] story,string anchor,string slot,
@@ -299,7 +300,8 @@ namespace ThreeRealms
             if(action==allFlows)
             {
                 FilterScript=Current.Script;
-                if(!routes.Contains(SelectedName)) SelectedName=Current.Records.First(r=>routes.Contains(r.Key)).Key;
+                UsedFallback=!routes.Contains(SelectedName);
+                if(UsedFallback) SelectedName=Current.Records.First(r=>routes.Contains(r.Key)).Key;
             }
             SourcesRequested=action==sources;
             DialogResult=DialogResult.OK;

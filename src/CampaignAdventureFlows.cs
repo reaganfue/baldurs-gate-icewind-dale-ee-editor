@@ -16,9 +16,9 @@ namespace ThreeRealms
                 new QuestStep(4, "進展", "拿自己的錢補繳", "BD_TEERA_DEPOSITED", 1, "BDSENNA.DLG",
                     "狀態 2 可拿隊伍的 50 金幣補繳，收款值和交原款相同。"),
                 new QuestStep(5, "結果", "回報遇竊後已補繳", "BD_TO_THE_BANK", 2, "BDTEERA.DLG",
-                    "同時檢查遇竊與收款紀錄，再給出補繳的回報選項。"),
+                    "同時檢查遇竊與收款紀錄，再給出補繳的回報選項。", reply:15),
                 new QuestStep(4, "結果", "回報失竊而未存入", "BD_TO_THE_BANK", 3, "BDTEERA.DLG",
-                    "此回報檢查遇竊且塞納未記收款。")),
+                    "此回報檢查遇竊且塞納未記收款。", reply:16)),
 
             new QuestFlow(QuestBook.Expansion, "龍矛｜夜獵索拉克與塔科斯的盾", "獵人、吸血鬼與塔科斯的家傳物品各有紀錄。",
                 new QuestStep(0, "起點", "約好入夜會合", "BD_123_STATUS", 1, "BDISABEL.DLG",

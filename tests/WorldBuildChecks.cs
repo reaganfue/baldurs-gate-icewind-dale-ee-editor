@@ -30,7 +30,55 @@ internal static class WorldBuildChecks
         }
     }
 
-    static void Verify(string root)
+    static void VerifyLanguage(Form editor,string language)
+    {
+        var world=Get<TabControl>(editor,"WorldPages");
+        world.SelectedIndex=3;
+        InspectModal(editor,"NpcDialogues",search=>{
+            Get<TextBox>(search,"DialogueQuery").Text="#2459";
+            var find=Get<Button>(search,"FindDialogue");
+            find.PerformClick();
+            WaitFor(()=>find.Enabled,"No localized results");
+            var hits=Get<DataGridView>(search,"DialogueHits");
+            int row=Enumerable.Range(0,hits.RowCount).Single(i=>(string)hits[0,i].Value=="DRIZZT.DLG" &&
+                (string)hits[1,i].Value=="6 / 9");
+            Need(hits[3,row].Value.ToString().Contains(language=="zh_CN" ? "保持和平" :
+                "return peace to these lands"),"Wrong installed language for #2459 "+language);
+        });
+        world.SelectedIndex=2;
+        Get<TextBox>(editor,"StorySearch").Text="BD_TO_THE_BANK";
+        var choices=Get<ComboBox>(editor,"StoryChoice");
+        choices.SelectedItem=choices.Items.Cast<object>().Single(c=>c.ToString().StartsWith("2 "));
+        Get<Button>(editor,"StoryApply").PerformClick();
+        Need(Get<Button>(editor,"Save").Enabled,"No Teera draft");
+        InspectModal(editor,"StoryFlow",flow=>{
+            Get<TextBox>(flow,"FlowSearch").Text="回報遇竊後已補繳";
+            InspectModal(flow,"FlowGuide",guide=>{
+                var places=Get<ComboBox>(guide,"GuidePlaces");
+                Need(places.Items.Count==1 && places.Text.Contains("回應 15") &&
+                    Get<TextBox>(guide,"GuideGates").Text.ToUpperInvariant().Contains("BD_ZELMA_PICKPOCKETED"),
+                    "Crossed Teera replies in "+language);
+                var mode=Get<ComboBox>(guide,"GuideMode");
+                mode.SelectedIndex=1;
+                Need(places.Items.Count==2 && !Get<Button>(guide,"GuideJump").Enabled,"Missing Teera writers");
+                foreach(int reply in new[]{14,15})
+                {
+                    places.SelectedItem=places.Items.Cast<object>().Single(p=>p.ToString().Contains("BDTEERA.DLG　狀態 7　回應 "+reply));
+                    Need(Get<TextBox>(guide,"GuideGates").Text.ToUpperInvariant().Contains("BD_ZELMA_PICKPOCKETED")==
+                        (reply==15),"Wrong theft condition in "+language);
+                }
+                mode.SelectedIndex=2;
+                Need(places.Items.Cast<object>().Any(p=>p.ToString().Contains("BDTEERA.DLG　狀態 14　回應 32")),
+                    "Missing reader in "+language);
+            });
+        });
+        Get<Button>(editor,"StoryUndo").PerformClick();
+        world.SelectedIndex=0;
+        Need(!Get<Button>(editor,"Save").Enabled,"Language check dirtied slot");
+        Console.WriteLine("PASS "+language+" matching Teera writes 14/15, read 32 and draft undo");
+    }
+
+    static void Verify(string root,string language=null,bool restored=false)
     {
         Need(root == AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'),"Mismatched test folder");
         string slot = Path.Combine(root,"save","000000027-Test","BALDUR.GAM");
@@ -38,7 +86,7 @@ internal static class WorldBuildChecks
         string settings = Path.Combine(root,"使用設定.xml");
         var assembly = Assembly.LoadFrom(Path.Combine(root,"Editor.exe"));
         var type = assembly.GetType("ThreeRealms.EditorForm",true);
-        for (int pass = 0; pass < 7; pass++)
+        for (int pass = 0; pass < (language==null ? 7 : restored ? 1 : 2); pass++)
         using (var editor = (Form)Activator.CreateInstance(type,true))
         {
             editor.ShowInTaskbar = false;
@@ -65,9 +113,22 @@ internal static class WorldBuildChecks
                 Need(scan.Text.Contains("重掃"),"Index failed to load, button " + scan.Text +
                     " visible=" + scan.Visible + " page=" + tabs.SelectedIndex + " title=" + tabs.SelectedTab.Text +
                     " summary=" + Get<Label>(editor,"GlobalSummary").Text);
+                if(language!=null) VerifyLanguage(editor,language);
                 search.Text = "DREAM";
                 Need(Get<TextBox>(editor,"GlobalName").Text == "DREAM","Exact search chose " +
                     Get<TextBox>(editor,"GlobalName").Text + " instead of DREAM");
+                if(language!=null)
+                {
+                    var dream=Get<DataGridView>(editor,"GlobalList").CurrentRow;
+                    Need((string)dream.Cells[1].Value=="DREAM" && (string)dream.Cells[2].Value=="-1" &&
+                        (string)dream.Cells[3].Value=="-1" && !save.Enabled && isolated(),"Expected original DREAM");
+                    if(restored)
+                    {
+                        editor.Close();
+                        Console.WriteLine("PASS "+language+" restored DREAM=-1, #2459 and Teera reply 15 in fresh process");
+                        return;
+                    }
+                }
                 Get<Button>(editor,"StarGlobal").PerformClick();
                 Need(!save.Enabled,"Favorite caused a pending save");
                 using (var timer = new System.Windows.Forms.Timer { Interval = 100 })
@@ -82,7 +143,7 @@ internal static class WorldBuildChecks
                     Get<Button>(editor,"EditGlobal").PerformClick();
                 }
                 Need(save.Enabled && isolated(),"Incorrect save target");
-                VerifyStoryDiscovery(editor,root,slot,isolated);
+                if(language==null) VerifyStoryDiscovery(editor,root,slot,isolated);
                 save.PerformClick();
                 Need(!save.Enabled && isolated(),"Editor did not reload the isolated slot");
                 string backup = Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",SearchOption.AllDirectories).Single();
@@ -100,6 +161,12 @@ internal static class WorldBuildChecks
                 var grid = Get<DataGridView>(editor,"GlobalList");
                 Need(grid.RowCount == 1 && (string)grid[1,0].Value=="DREAM" && (string)grid[2,0].Value=="0" &&
                     (string)grid[3,0].Value=="0" && !save.Enabled,"Second startup did not restore favorites and committed value");
+                if(language!=null)
+                {
+                    editor.Close();
+                    Console.WriteLine("PASS "+language+" #2459, Teera reply 15, DREAM=-1 to 0 and reopened");
+                    return;
+                }
                 var world = Get<TabControl>(editor,"WorldPages");
                 Need(world.TabPages.Count==4,"Built editor is missing story and NPC pages");
                 if (pass == 1)
@@ -1577,7 +1644,7 @@ internal static class WorldBuildChecks
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length == 1 && args[0] == "--isolated")
+        if (args.Length == 1 && (args[0] == "--isolated" || args[0]=="--language" || args[0]=="--restored"))
         {
             string sandbox = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
             Need(sandbox.StartsWith(Path.Combine(Path.GetTempPath(),"ThreeRealms-Build-"), StringComparison.OrdinalIgnoreCase),
@@ -1590,7 +1657,13 @@ internal static class WorldBuildChecks
             {
                 run.Tick += delegate {
                     run.Stop();
-                    try { Verify(sandbox); VerifyFlags(sandbox); result = 0; }
+                    try
+                    {
+                        if(args[0]=="--isolated") { Verify(sandbox); VerifyFlags(sandbox); }
+                        else Verify(sandbox,(string)XElement.Load(Path.Combine(sandbox,"使用設定.xml")).Elements("profile")
+                            .Single(p=>(string)p.Attribute("id")=="BGEE").Attribute("language"),args[0]=="--restored");
+                        result = 0;
+                    }
                     catch (Exception error) { Console.Error.WriteLine(error); }
                     finally { Application.ExitThread(); }
                 };
@@ -1602,11 +1675,13 @@ internal static class WorldBuildChecks
         string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"ThreeRealms-Build-"+Guid.NewGuid().ToString("N"))).FullName;
         try
         {
+            string language=args.Length==4 ? args[3] : null;
+            Need(language==null || language=="zh_CN" || language=="en_US","Unknown test language");
             string file = Path.Combine(Directory.CreateDirectory(Path.Combine(root,"save","000000027-Test")).FullName,"BALDUR.GAM");
             foreach (var source in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(args[1]))))
                 File.Copy(source,Path.Combine(Path.GetDirectoryName(file),Path.GetFileName(source)));
             new XElement("settings",new XAttribute("game","BGEE"),new XElement("profile",new XAttribute("id","BGEE"),
-                new XAttribute("folder",Path.Combine(root,"save")),new XAttribute("slot",file),new XAttribute("language","zh_CN"),
+                new XAttribute("folder",Path.Combine(root,"save")),new XAttribute("slot",file),new XAttribute("language",language ?? "zh_CN"),
                 new XAttribute("install",args[2]))).Save(Path.Combine(root,"使用設定.xml"));
             if(args.Length==5)
             {
@@ -1621,22 +1696,48 @@ internal static class WorldBuildChecks
             File.Copy(args[0],Path.Combine(root,"Editor.exe"));
             string harness = Path.Combine(root,"WorldBuildChecks.exe");
             File.Copy(Assembly.GetExecutingAssembly().Location,harness);
-            using (var child = Process.Start(new ProcessStartInfo(harness,"--isolated") { UseShellExecute = false,
-                WorkingDirectory = root, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true,
-                RedirectStandardError = true, RedirectStandardOutput = true }))
+            if(language==null) return RunChild(root,harness,"--isolated");
+            var folderPath=Path.GetDirectoryName(file);
+            var baseline=Directory.GetFiles(folderPath).ToDictionary(Path.GetFileName,File.ReadAllBytes);
+            Need(baseline.Count==5 && baseline.ContainsKey("BALDUR.SAV"),"Need complete slot 27 fixture");
+            if(RunChild(root,harness,"--language")!=0) return 1;
+            var backup=Path.GetDirectoryName(Directory.GetFiles(Path.Combine(root,"備份"),"BALDUR.GAM",
+                SearchOption.AllDirectories).Single());
+            Need(Directory.GetFiles(backup).Length==baseline.Count && Directory.GetFiles(folderPath).Length==baseline.Count,
+                "Slot or backup changed file count");
+            foreach(var pair in baseline)
             {
-                if (!child.WaitForExit(90000))
-                {
-                    child.Kill();
-                    child.WaitForExit();
-                    throw new TimeoutException("Sandbox editor smoke test timed out");
-                }
-                Console.Write(child.StandardOutput.ReadToEnd());
-                Console.Error.Write(child.StandardError.ReadToEnd());
-                return child.ExitCode;
+                var saved=Path.Combine(backup,pair.Key);
+                var target=Path.Combine(folderPath,pair.Key);
+                Need(File.ReadAllBytes(saved).SequenceEqual(pair.Value),"Incomplete backup "+pair.Key);
+                if(pair.Key!="BALDUR.GAM") Need(File.ReadAllBytes(target).SequenceEqual(pair.Value),"Changed "+pair.Key);
+                File.Copy(saved,target,true);
             }
+            if(RunChild(root,harness,"--restored")!=0) return 1;
+            Need(Directory.GetFiles(folderPath).Length==baseline.Count && baseline.All(pair=>
+                File.ReadAllBytes(Path.Combine(folderPath,pair.Key)).SequenceEqual(pair.Value)),"Restore mismatch");
+            Console.WriteLine("PASS "+language+" five files byte-identical after backup restore and restart");
+            return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
         finally { Directory.Delete(root,true); }
+    }
+
+    static int RunChild(string root,string harness,string action)
+    {
+        using (var child = Process.Start(new ProcessStartInfo(harness,action) { UseShellExecute = false,
+            WorkingDirectory = root, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true,
+            RedirectStandardError = true, RedirectStandardOutput = true }))
+        {
+            if (!child.WaitForExit(90000))
+            {
+                child.Kill();
+                child.WaitForExit();
+                throw new TimeoutException("Sandbox editor smoke test timed out");
+            }
+            Console.Write(child.StandardOutput.ReadToEnd());
+            Console.Error.Write(child.StandardError.ReadToEnd());
+            return child.ExitCode;
+        }
     }
 }
