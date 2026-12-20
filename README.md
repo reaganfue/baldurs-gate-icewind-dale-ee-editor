@@ -10,7 +10,7 @@
 
 ## English quick start
 
-1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and extract it into a new writable folder. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
+1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and verify the source. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
 3. To edit a test slot, select a member under **Party**. Use **Inventory** to add an item or **Items → Use template** to start a custom design. Check the selected slot and member before saving. **Save** writes a local slot after backup. **Save copy…** creates a new local slot for a complete Steam cloud copy.
 4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress.
@@ -38,10 +38,12 @@ English is available for all 544 curated profile titles and summaries across the
 
 ## 下載與開啟
 
-1. 下載上方 ZIP，或在 GitHub 選 **Code → Download ZIP**。將整包解壓到可寫入的新資料夾，保留 `src` 和 `tools`。
-2. 雙擊 **`啟動修改器.cmd`**。首次啟動會使用 Windows 的 .NET Framework 4.x C# 編譯器，在同一資料夾建立並開啟 `柏德之門與冰風之谷修改器.exe`。
+1. 從上方連結或 GitHub 的 **Code → Download ZIP** 下載。確認來源可信後，完整解壓到僅供修改器使用、可寫入的新資料夾，保留 `src` 和 `tools`。
+2. 雙擊 **`啟動修改器.cmd`**。啟動器會先用 Windows PowerShell 解除同資料夾和子資料夾內一般檔案的下載標記，跳過連結與 `.git`。首次啟動會使用 Windows 的 .NET Framework 4.x C# 編譯器，在同一資料夾建立並開啟 `柏德之門與冰風之谷修改器.exe`。
 3. 用右上方「切換遊戲」選作品，從「存檔槽」核對隊伍人數與儲存時間。找不到進度時，按「自動尋找」、「選擇資料夾…」或「開啟 GAM…」。手動開啟 `BALDUR.GAM` 或 `.cloud` 時，先核對這份進度屬於哪款遊戲。
 4. 要查物品、職業專精或劇情來源，請核對「遊戲資料夾」與語系，再按「載入圖鑑」。若路徑不對，按「選擇遊戲…」指定含 `chitin.key` 的遊戲安裝資料夾。
+
+**若 Windows 在啟動器執行前就攔截**，請先核對下載來源。對可信的原始 ZIP 按右鍵，選「內容 → 一般」，若有「解除封鎖」請勾選並按「套用」，再完整解壓到另一個新資料夾。這一步必須在啟動器外完成。若系統仍阻擋，請核對警告內容與裝置政策。
 
 **更新舊版時**，啟動器會優先開啟同目錄已有的 EXE。請解壓到新資料夾，或關閉修改器後[手動重新建置](#手動建置)。保留舊資料夾的「備份」、「物品設計」及 `使用設定.xml`，以便取回原有資料。
 
