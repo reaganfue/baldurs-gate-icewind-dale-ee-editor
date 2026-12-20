@@ -16,7 +16,7 @@ Extract the whole source ZIP into a new writable folder on Windows. Keep src and
 Select Game and Save slot. Choose your installed text language beside Load data. Open World & variables → Story & NPCs → Quest map… and search for @DORN in BGEE. For Teera in Siege of Dragonspear, search for All the Way to the Bank. Open Guide… to compare sources. Browsing needs no save. English coverage is partial. Untranslated features still show Chinese.
 
 Try Rescuing Dynaheir in BGEE or Jaheira · Romance eligibility in BG2EE. All 462 Baldur’s Gate profile titles and summaries are in English. Other quest notes and some diagnostics still appear in Chinese. In Item design, open Edit effects… and choose Edit effect… to inspect the current settings, references and warnings. Changing the interface keeps your custom text and game text language.
-In Icewind Dale EE, select a save, load data and open World & variables. Under Story & NPCs, open Quest map… and search for @HOBART. Choose Trials of the Luremaster. Select a step and use Guide… or Conditions… to check what to do next. The 33 maps and 73 profiles are read only. Dialogue uses your game data language.
+In Icewind Dale EE, select a save, load data and open World & variables. Under Story & NPCs, open Quest map… and search for @HOBART. Choose Trials of the Luremaster. Select a step and use Guide… or Conditions… to check what to do next. The 47 maps and 82 profiles are read only. Dialogue uses your game data language.
 
 一、開啟修改器並選擇存檔
 
