@@ -554,6 +554,7 @@ namespace ThreeRealms
             hitCount.Text=ui.English ? (match<0 ? hits.Count+" matches" : "Match "+(match+1)+" / "+hits.Count) :
                 match<0 ? (hits.Count==0 ? "無符合節點" : "查看上下游　符合 "+hits.Count+" 筆") :
                 "符合節點　"+(match+1)+" / "+hits.Count;
+            if(stale && verified) hitCount.Text=T("舊快照 · ","Stale · ")+hitCount.Text;
             previousHit.Enabled=nextHit.Enabled=hits.Count>(match<0 ? 0 : 1);
             locate.Enabled=step!=null && !stale;
             open.Enabled=step!=null;

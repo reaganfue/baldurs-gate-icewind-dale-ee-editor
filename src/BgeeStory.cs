@@ -226,7 +226,7 @@ namespace ThreeRealms
                 "BDBELHIF.DLG、BDCAELAR.DLG、BDCAELAR.BCS、BD4700.BCS",
                 "BD_HEPHERNANN_TALK_BELHIFET SPRITE_IS_DEADBDCAELAR SPRITE_IS_DEADBDBELHIF SPRITE_IS_DEADBDHEPHER",
                 new StoryChoice(1, "凱拉聽命於拜萊菲特"), new StoryChoice(2, "凱拉與玩家並肩作戰"),
-                new StoryChoice(3, "凱拉反抗並遇害的過場")),
+                new StoryChoice(3, "選定凱拉反抗的過場")),
             new StoryRule("BD_GREEN_DRAGON_AWAKE", "地區與事件", "龍矛｜綠龍甦醒",
                 "綠龍、龍蛋或地區腳本可設 1，地區腳本接手甦醒事件後設 2。另有陣營、死亡、難度等條件。",
                 "BDMORENT.BCS、BDEGGS.BCS、BD7210.BCS", "BD_205_FORGE_DRAGONSCALE SPRITE_IS_DEADBDMORENT",

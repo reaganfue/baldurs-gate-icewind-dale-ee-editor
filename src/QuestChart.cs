@@ -13,12 +13,14 @@ namespace ThreeRealms
             internal int ParentNumber,Depth;
             internal bool Active,Match,Shared,Dim;
             internal string Caption,ValueText,Number,Actual,Key;
+            internal Color Signal;
             internal QuestStep Step;
             protected override void OnPaint(PaintEventArgs e)
             {
                 Color ink=Active ? Color.White : Dim ? ReferenceUi.Muted : ReferenceUi.Ink;
-                Color accent=Active ? ReferenceUi.Gold : Match ? Color.FromArgb(28,108,87) : ReferenceUi.Muted;
-                e.Graphics.Clear(Active ? ReferenceUi.Plum : Match ? Color.FromArgb(232,246,239) : Color.White);
+                Color accent=Active ? ReferenceUi.Gold : Signal;
+                e.Graphics.Clear(Active ? ReferenceUi.Plum : Color.White);
+                using(var brush=new SolidBrush(accent)) e.Graphics.FillRectangle(brush,2,3,4,Height-6);
                 using(var pen=new Pen(Focused ? ReferenceUi.Gold : Active ? ReferenceUi.Plum : Color.FromArgb(211,203,211),Focused ? 2 : 1))
                     e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
                 var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter;
@@ -88,12 +90,13 @@ namespace ThreeRealms
                 node.Invalidate();
             }
         }
-        internal void Mark(Func<int,string> caption,Func<int,bool> included)
+        internal void Mark(Func<int,string> caption,Func<int,bool> included,Func<int,Color> signal)
         {
             for(int i=0;i<nodes.Length;i++)
             {
                 var n=nodes[i];
                 n.Dim=!included(i);
+                n.Signal=signal(i);
                 n.ValueText=caption(i)+" · "+n.ValueText;
                 n.AccessibleName=n.Number+" "+n.Caption+" "+n.Key+" "+n.ValueText;
                 n.Invalidate();

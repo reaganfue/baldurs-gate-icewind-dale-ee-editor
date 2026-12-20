@@ -11,6 +11,7 @@ namespace ThreeRealms
         readonly UiLanguage ui;
         readonly IwdProgress progress;
         readonly Func<QuestFlow,QuestStep,string> savedHeading;
+        readonly Func<QuestFlow,QuestStep,bool,bool> allowPreview;
         readonly QuestFlow[] charts;
         readonly WorldReferences index;
         readonly ResourceCatalog catalog;
@@ -32,10 +33,12 @@ namespace ThreeRealms
 
         internal QuestGuideDialog(Font font,QuestFlow[] charts,QuestFlow flow,QuestStep step,WorldReferences index,string slot,string comparison,
             GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,ResourceCatalog catalog,UiLanguage ui,Func<bool> current,
-            IwdProgress progress=null,Func<QuestFlow,QuestStep,string> savedHeading=null,GlobalVariables draft=null)
+            IwdProgress progress=null,Func<QuestFlow,QuestStep,string> savedHeading=null,GlobalVariables draft=null,
+            Func<QuestFlow,QuestStep,bool,bool> allowPreview=null)
         {
             this.draft=draft;
             this.savedHeading=savedHeading;
+            this.allowPreview=allowPreview;
             this.ui=ui;
             this.progress=progress;
             this.flow=flow;
@@ -168,6 +171,9 @@ namespace ThreeRealms
 
         string Advice(QuestStep step)
         {
+            if(allowPreview!=null && !allowPreview(flow,step,false))
+                return ui.English ? "This route is not recommended. Check the saved evidence above." :
+                    "不建議沿此路線前進，請先核對上方已存證據。";
             var field=lookup(step.Key);
             if(ProgressReview.Invalid(field) || !field.Value.HasValue)
                 return ui.English ? "Check "+ui.Text(rule(step.Key).Title)+". Missing or unreadable records do not count as 0." :
@@ -175,7 +181,11 @@ namespace ThreeRealms
             var sources=readers.Select(r=>r.Source)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             string advice;
-            if(step.Key=="KEEPPLOT" && field.Value==16 && readers.Any(p=>p.Source=="KPDOMO01.DLG" &&
+            bool previewOnly=savedHeading!=null && field.Value!=field.Original;
+            if(previewOnly)
+                advice=ui.English ? "The draft differs from the save. The sources below describe the draft only." :
+                    "草稿與已存值不同。下列來源僅供核對草稿。";
+            else if(step.Key=="KEEPPLOT" && field.Value==16 && readers.Any(p=>p.Source=="KPDOMO01.DLG" &&
                 p.Conditions.Any(c=>String.Equals(c.Name,step.Key,StringComparison.OrdinalIgnoreCase) &&
                     c.Instruction.RequiresValue && c.Instruction.Value==16)))
                 advice=ui.Text("請找管家核對要塞後續。KPDOMO01.DLG 會查 16，仍要確認當前場景及談話是否可用。");
@@ -201,7 +211,8 @@ namespace ThreeRealms
                     "不同來源檔　·　單憑此值無法判定經過")+"\r\n"+String.Join("\r\n",matches.Select(m=>m.Text));
             }
             else if(matches.Length==1) advice+="\r\n\r\n"+ui.Text("相符線索")+"　"+matches[0].Text;
-            var follow=flow.Steps.Where(s=>s.Parent>0 && same.Contains(flow.Steps[s.Parent-1])).ToArray();
+            var follow=flow.Steps.Where(s=>s.Parent>0 && same.Contains(flow.Steps[s.Parent-1]) &&
+                !previewOnly && (allowPreview==null || allowPreview(flow,s,true))).ToArray();
             string group=rule(step.Key).Category;
             bool ice=group==IwdStory.Main || group==IwdStory.Winter || group==IwdStory.Trials;
             if(follow.Length>0)
@@ -209,7 +220,7 @@ namespace ThreeRealms
                 string actions=String.Join("\r\n",follow.Select(s=>ui.Text(s.Title)+"　"+s.Source+"\r\n"+ui.Text(s.Note)));
                 advice+="\r\n\r\n"+ui.Text("可再查的分支（圖上連線不代表已解鎖）")+"\r\n"+actions;
             }
-            if(ice && same.Length>0)
+            if(!previewOnly && ice && same.Length>0)
             {
                 string lead=ui.English ? "Next check · draft "+field.Value+" (availability unconfirmed)" :
                     "下一步核對　·　草稿 "+field.Value+"（尚未確認能否觸發）";

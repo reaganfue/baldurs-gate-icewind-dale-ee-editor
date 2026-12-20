@@ -169,7 +169,7 @@ namespace ThreeRealms
                     "拜萊菲特的對話記入凱拉留在他一方的結果。"),
                 new QuestStep(0, "分支", "凱拉同意並肩作戰", "BD_CAELAR_FATE", 2, "BDCAELAR.DLG",
                     "凱拉應允幫助主角。這筆值可供凱拉與終戰區域腳本讀取，實際隊伍成員另看當局。"),
-                new QuestStep(0, "分支", "凱拉反抗並遇害", "BD_CAELAR_FATE", 3, "BDCAELAR.DLG",
+                new QuestStep(0, "分支", "進入凱拉反抗的過場", "BD_CAELAR_FATE", 3, "BDCAELAR.DLG",
                     "凱拉對話選中反抗遇害的過場，敵人死亡及終戰結算還有獨立條件。")),
 
             new QuestFlow(QuestBook.Expansion, "龍矛｜明斯克和戴娜黑的再會",
