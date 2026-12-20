@@ -1,20 +1,24 @@
 # 柏德之門與冰風之谷修改器
 
-**[下載 v1.0.0-rc.1 預發行版](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0-rc.1)**　選擇 `ThreeRealms-v1.0.0-rc.1.zip`。[封版規格](ReleaseSpecV1.md) · [第 65～66 輪驗收與 SHA-256](DevelopmentPlan.md#第六十五至六十六輪封版驗收)。目前只建議使用隔離副本。三作在遊戲內讀槽、另存再讀和還原仍待實測。下方的 `main.zip` 隨主分支更新。
+**[下載 v1.0.0 正式版 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/download/v1.0.0/ThreeRealms-v1.0.0.zip)** · [發行說明與 SHA-256](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0) · [三作實機驗收](DevelopmentPlan.md#第六十六輪實機補驗)
+
+Windows 使用者請完整解壓 `ThreeRealms-v1.0.0.zip` 到全新資料夾，雙擊 **`啟動修改器.cmd`**。首次啟動會在本機建置程式。更新時請保留舊資料夾的設定、備份和物品設計，避免舊版 EXE 優先啟動。
 
 **編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查《柏德之門》的主線與同伴任務。《冰風之谷》本篇與兩部資料片可查 [53 張雙語任務圖、84 筆人物履歷與 41 段人物關係](#冰風之谷三篇攻略)。
 
 玩《柏德之門》時，如果只記得一句台詞、想找某位隊友的下一段劇情，或想知道一代的選擇怎麼影響二代，可以從中文名稱或對話開始查。修改器會把存檔裡的數值、任務分支和本機遊戲的腳本放在一起，讓你先看依據，再決定要不要改。
 
-**[下載最新版原始碼 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip)** · [English quick start](#english-quick-start) · [第一次使用](#下載與開啟) · [近期更新](#近期更新) · [查任務與人物](#查任務與人物) · [崔斯特與跨代繼承](#崔斯特與跨代繼承) · [自製物品](#自製物品) · [備份與還原](#備份與還原)
+**[開發中原始碼（main）](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip)** · [English quick start](#english-quick-start) · [第一次使用](#下載與開啟) · [近期更新](#近期更新) · [查任務與人物](#查任務與人物) · [崔斯特與跨代繼承](#崔斯特與跨代繼承) · [自製物品](#自製物品) · [備份與還原](#備份與還原)
 
 > 任務圖和人物履歷會顯示未走過的分支，可能包含劇透。只想查攻略時，直接查看即可，無須儲存存檔。
 
 ## English quick start
 
-**[Download the v1.0.0-rc.1 release candidate](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0-rc.1)** and select `ThreeRealms-v1.0.0-rc.1.zip`. Use isolated copies only. In-game loading, re-saving and recovery still need verification in all three games. The source link below follows the main branch. Extract the named candidate ZIP into a fresh folder. Keep your previous editor folder, backups, designs and settings separate.
+**[Download v1.0.0 for Windows](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/download/v1.0.0/ThreeRealms-v1.0.0.zip)** · [Release notes and SHA-256](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0) · [In-game checks](DevelopmentPlan.md#第六十六輪實機補驗)
 
-1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and verify the source. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
+The release ZIP contains the source and launcher. The first launch builds the editor locally. Keep your previous editor folder, backups, designs and settings separate. Tests covered loading, equipping a custom weapon, saving, reloading and restoring one isolated sample per game on Steam version 2.7.3.0.
+
+1. Verify `ThreeRealms-v1.0.0.zip` against the SHA-256 in the release notes. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
 3. To edit a test slot, select a member under **Party**. Use **Inventory** to add an item or **Items → Use template** to start a custom design. Check the selected slot and member before saving. **Save** writes a local slot after backup. **Save copy…** creates a new local slot for a complete Steam cloud copy.
 4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress. You can also choose **Main quests**, **Side quests**, **People**, **Companion quests** or **Variables**. From **World & variables → Variables**, select a code and click **Quest lookup…** to open the same map. Filter by trigger, outcome and next-step conditions. The map follows the selected save while open. Use **Refresh now** to recheck it. Unknown means that the available evidence cannot establish what happened. In BG2EE, **Cross-game imports** lists 13 import conditions. Look for **Excluded**, **Blocked** or **Check next**. A completed conversation can be one step in a longer quest. If the save becomes unreadable, the last snapshot is marked **Stale** and recommendations stop.
@@ -49,7 +53,7 @@ English is available for all 546 curated profile titles and summaries across the
 
 ## 下載與開啟
 
-1. 從上方連結或 GitHub 的 **Code → Download ZIP** 下載。確認來源可信後，完整解壓到僅供修改器使用、可寫入的新資料夾，保留 `src` 和 `tools`。
+1. 從[正式版頁面](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0)下載 `ThreeRealms-v1.0.0.zip`，核對頁面列出的 SHA-256。完整解壓到僅供修改器使用、可寫入的新資料夾，保留 `src` 和 `tools`。GitHub 的 **Code → Download ZIP** 會隨分支更新。
 2. 雙擊 **`啟動修改器.cmd`**。啟動器會先用 Windows PowerShell 解除同資料夾和子資料夾內一般檔案的下載標記，跳過連結與 `.git`。首次啟動會使用 Windows 的 .NET Framework 4.x C# 編譯器，在同一資料夾建立並開啟 `柏德之門與冰風之谷修改器.exe`。
 3. 用右上方「切換遊戲」選作品，從「存檔槽」核對隊伍人數與儲存時間。找不到進度時，按「自動尋找」、「選擇資料夾…」或「開啟 GAM…」。手動開啟 `BALDUR.GAM` 或 `.cloud` 時，先核對這份進度屬於哪款遊戲。
 4. 要查物品、職業專精或劇情來源，請核對「遊戲資料夾」與語系，再按「載入圖鑑」。若路徑不對，按「選擇遊戲…」指定含 `chitin.key` 的遊戲安裝資料夾。
@@ -302,7 +306,7 @@ English is available for all 546 curated profile titles and summaries across the
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 
-第 65～66 輪修正了不完整備份的辨識、雲端另存重試、空背包與效果表還原、首次套用自製物品中斷後的復原。詳見[候選版紀錄](DevelopmentPlan.md#第六十五至六十六輪封版驗收)。
+v1.0.0 修正了不完整備份的辨識、雲端另存重試、空背包與效果表還原、首次套用自製物品中斷後的復原。三作各一組 Steam 2.7.3.0 隔離樣本通過遊戲內讀槽、換裝、另存再讀和還原。繁中及英文介面合計六組通過選檔、另存和開啟備份。詳見[封版規格](ReleaseSpecV1.md)與[驗收紀錄](DevelopmentPlan.md#第六十五至六十六輪封版驗收)。
 
 ## 手動建置
 
