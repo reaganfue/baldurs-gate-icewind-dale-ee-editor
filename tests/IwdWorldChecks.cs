@@ -95,7 +95,8 @@ namespace ThreeRealms
                         }
                     }
                     RoundTrip(world,settings.Ui);
-                    RelationRoundTrip(world,settings.Ui);
+                    RelationRoundTrip(world,settings.Ui,false);
+                    RelationRoundTrip(world,settings.Ui,true);
                     var histories=NpcHistory.For(roster,rules,bios,local,null);
                     using(var shared=new NpcRelationDialog(host.Font,game.Id,"LARREL",histories,rules,local,null,
                         "fixture",null,()=>true,"HearstoneGiven",new UiLanguage()))
@@ -231,9 +232,12 @@ namespace ThreeRealms
             list.SelectedItem=choice;
         }
 
-        static void RelationRoundTrip(WorldStateView world,UiLanguage ui)
+        static void RelationRoundTrip(WorldStateView world,UiLanguage ui,bool fish)
         {
-            const string key="Know_Luremaster";
+            string key=fish ? "DAMIEN_QUEST" : "Know_Luremaster";
+            string first=fish ? "DAMIEN" : "HOBART", other=fish ? "GASPAR" : "GBARD";
+            string picked=fish ? "Give Damien his fish back" : "Hear the ghost's challenge at the north gate";
+            string expectedSource=fish ? "DDAMIEN.DLG" : "DHOBART.DLG";
             Exception failure=null;
             int stage=0;
             var deadline=DateTime.UtcNow.AddSeconds(25);
@@ -249,50 +253,50 @@ namespace ThreeRealms
                         {
                             case 0:
                                 Get<ComboBox>(form,"UiLanguage").SelectedIndex=0;
-                                Get<TextBox>(form,"ProfileSearch").Text="HOBART";
+                                Get<TextBox>(form,"ProfileSearch").Text=first;
                                 var records=Get<DataGridView>(form,"ProfileRecords");
                                 records.CurrentCell=records.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Tag==key).Cells[0];
                                 Get<Button>(form,"ProfileRelations").PerformClick();
                                 break;
                             case 1:
-                                Need(form is NpcRelationDialog && Get<ComboBox>(form,"RelationTarget").Text.Contains("GBARD") &&
+                                Need(form is NpcRelationDialog && Get<ComboBox>(form,"RelationTarget").Text.Contains(other) &&
                                     Get<ComboBox>(form,"RelationRecord").Text.Contains(key),"Profile did not select the relevant pairing");
-                                Choose(form,"RelationNode","聽北門幽魂出題");
+                                Choose(form,"RelationNode",fish ? "把找回的魚交給達米恩" : "聽北門幽魂出題");
                                 var source=Get<ComboBox>(form,"RelationNode");
                                 int node=source.SelectedIndex;
-                                Need(Get<Label>(form,"RelationHint").Text.Contains("四座塔"),"Missing actionable Chinese hint");
+                                Need(Get<Label>(form,"RelationHint").Text.Contains(fish ? "加斯帕" : "四座塔"),"Missing actionable Chinese hint");
                                 Get<ComboBox>(form,"UiLanguage").SelectedIndex=1;
-                                Need(ui.English && source.SelectedIndex==node && source.Text.Contains("Trials of the Luremaster") &&
-                                    Get<ComboBox>(form,"RelationCenter").Text.Contains("HOBART") &&
+                                Need(ui.English && source.SelectedIndex==node && source.Text.Contains(fish ? "Icewind Dale" : "Trials of the Luremaster") &&
+                                    Get<ComboBox>(form,"RelationCenter").Text.Contains(first) &&
                                     Get<ComboBox>(form,"RelationRecord").Text.Contains(key),"Language switch reset a relationship selection");
                                 English(Get<TextBox>(form,"RelationDetail").Text);
                                 English(Get<Label>(form,"RelationHint").Text);
                                 Get<Button>(form,"RelationPivot").PerformClick();
-                                Need(Get<ComboBox>(form,"RelationCenter").Text.Contains("GBARD") && source.SelectedIndex==node &&
-                                    Get<ComboBox>(form,"RelationTarget").Text.Contains("HOBART"),"Pivot dropped the relationship or source");
+                                Need(Get<ComboBox>(form,"RelationCenter").Text.Contains(other) && source.SelectedIndex==node &&
+                                    Get<ComboBox>(form,"RelationTarget").Text.Contains(first),"Pivot dropped the relationship or source");
                                 Get<Button>(form,"RelationPivot").PerformClick();
                                 Get<Button>(form,"RelationBiography").PerformClick();
                                 break;
                             case 2:
-                                Need(Get<TextBox>(form,"ProfileId").Text==StoryCatalog.Death+"GBARD" &&
+                                Need(Get<TextBox>(form,"ProfileId").Text==StoryCatalog.Death+other &&
                                     Get<TextBox>(form,"ProfileKey").Text==key,"Other profile lost the related record");
                                 Get<Button>(form,"ProfileRelations").PerformClick();
                                 break;
                             case 3:
-                                Need(Get<ComboBox>(form,"RelationTarget").Text.Contains("HOBART") &&
-                                    Get<ComboBox>(form,"RelationNode").Text.Contains("Hear the ghost's challenge at the north gate"),
+                                Need(Get<ComboBox>(form,"RelationTarget").Text.Contains(first) &&
+                                    Get<ComboBox>(form,"RelationNode").Text.Contains(picked),
                                     "Reverse profile lost the person or exact source");
-                                Choose(form,"RelationNode","DHOBART.DLG");
+                                Choose(form,"RelationNode",fish ? picked : "DHOBART.DLG");
                                 Get<Button>(form,"RelationFlow").PerformClick();
                                 break;
                             case 4:
                                 var flow=(QuestFlowDialog)form;
-                                Need(flow.Selection!=null && flow.Selection.Key==key && flow.Selection.Source=="DHOBART.DLG" &&
+                                Need(flow.Selection!=null && flow.Selection.Key==key && flow.Selection.Source==expectedSource &&
                                     flow.Selection.Value==2,"Relation opened the wrong event branch");
                                 Get<Button>(form,"FlowPeople").PerformClick();
                                 break;
                             default:
-                                Need(Get<TextBox>(form,"ProfileId").Text==StoryCatalog.Death+"GBARD" &&
+                                Need(Get<TextBox>(form,"ProfileId").Text==StoryCatalog.Death+other &&
                                     Get<TextBox>(form,"ProfileKey").Text==key,"Event did not return to the selected person and record");
                                 timer.Stop();
                                 Get<Button>(form,"CloseProfile").PerformClick();
@@ -311,7 +315,7 @@ namespace ThreeRealms
             }
             if(failure!=null) throw failure;
             Need(stage==6,"Incomplete relationship navigation at "+stage);
-            Console.WriteLine("PASS HOBART -> GBARD -> exact Trials event -> GBARD, including language and graph pivot");
+            Console.WriteLine("PASS "+first+" -> "+other+" -> "+expectedSource+" -> "+other+", including language and graph pivot");
         }
 
         static void CheckAction(Form host,SaveSession slot,QuestFlow[] flows,StoryRule[] rules,WorldReferences index,

@@ -152,19 +152,19 @@ namespace ThreeRealms
             Person("ERRIS", "伊里斯爵士陰魂", "Shade of Sir Erris",
                 "瑪路拉德城堡的四位守望騎士之一。西北塔力量試煉保留他的事蹟，墓穴西北方的石棺是他的歸宿。",
                 "One of Castle Maluradek's four Watchknights. His tale is the prize for the northwest tower's test of strength. His sarcophagus is in the northwest of the crypt chamber.",
-                "AR9704_HIDDEN_DOOR_STATE SPIRITS_FREED", "ERRIS.CRE、CPERRIST.BCS、DWKNGHT.DLG");
+                "AR9704_HIDDEN_DOOR_STATE SPAWN_ERRIS SPIRITS_FREED", "ERRIS.CRE、CPERRIST.BCS、DWKNGHT.DLG");
             Person("GEDDIAN", "蓋迪恩爵士陰魂", "Shade of Sir Geddian",
                 "瑪路拉德城堡的守望騎士。他的事蹟藏在東北塔勇氣試煉的箱子之一，需送到墓穴東北方的石棺。",
                 "A Watchknight of Castle Maluradek. His tale lies in one of the test-of-courage chests in the northeast tower and belongs in the northeast sarcophagus.",
-                "AR9706_HIDDEN_DOOR_STATE SPIRITS_FREED CHALLENGE_COURAGE", "GEDDIAN.CRE、CPGEDDIT.BCS、DWKNGHT.DLG");
+                "AR9706_HIDDEN_DOOR_STATE SPAWN_GEDDIAN SPIRITS_FREED CHALLENGE_COURAGE", "GEDDIAN.CRE、CPGEDDIT.BCS、DWKNGHT.DLG");
             Person("GILES", "蓋爾爵士陰魂", "Shade of Sir Giles",
                 "瑪路拉德城堡的守望騎士。答對西南塔的謎語可取回他的事蹟，將其放回墓室西南方的石棺。",
                 "A Watchknight of Castle Maluradek. Solve the southwest tower riddle for his tale, then return it to the southwest sarcophagus.",
-                "AR9702_HIDDEN_DOOR_STATE SPIRITS_FREED", "GILES.CRE、CPGILEST.BCS、DWKNGHT.DLG");
+                "AR9702_HIDDEN_DOOR_STATE SPAWN_GILES SPIRITS_FREED", "GILES.CRE、CPGILEST.BCS、DWKNGHT.DLG");
             Person("ZIERKKI", "基爾其爵士陰魂", "Shade of Sir Zierkki",
                 "瑪路拉德城堡的守望騎士。東南塔的毅力試煉完成後可取回他的事蹟，他的石棺在墓室東南方。",
                 "A Watchknight of Castle Maluradek. Complete the southeast tower's test of perseverance to recover his tale and return it to the southeast sarcophagus.",
-                "AR9708_HIDDEN_DOOR_STATE SPIRITS_FREED", "ZIERKKI.CRE、CPZIERKT.BCS、DWKNGHT.DLG");
+                "AR9708_HIDDEN_DOOR_STATE SPAWN_ZIERKKI SPIRITS_FREED", "ZIERKKI.CRE、CPZIERKT.BCS、DWKNGHT.DLG");
             Person("HARALD", "哈洛", "Harald",
                 "在西北塔徘徊的提爾前聖武士。他昔日到城堡尋寶，卻失去了同伴和信仰，如今向訪客求死。海姆聖徽在他的前同伴身旁。",
                 "A former paladin of Tyr wandering the northwest tower. He came for treasure, lost his companions and his faith, and asks visitors to end his life. Helm's holy symbol lies near a former companion.",

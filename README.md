@@ -1,6 +1,6 @@
 # 柏德之門與冰風之谷修改器
 
-**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查《柏德之門》的主線與同伴任務。《冰風之谷》本篇與兩部資料片可查 [41 張雙語任務圖、79 筆人物履歷與 28 段人物關係](#冰風之谷三篇攻略)。
+**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查《柏德之門》的主線與同伴任務。《冰風之谷》本篇與兩部資料片可查 [47 張雙語任務圖、82 筆人物履歷與 36 段人物關係](#冰風之谷三篇攻略)。
 
 玩《柏德之門》時，如果只記得一句台詞、想找某位隊友的下一段劇情，或想知道一代的選擇怎麼影響二代，可以從中文名稱或對話開始查。修改器會把存檔裡的數值、任務分支和本機遊戲的腳本放在一起，讓你先看依據，再決定要不要改。
 
@@ -19,10 +19,12 @@
 6. For a complete route example, search **Quest map…** for `The Rise of Sarevok` in BGEE or `Finding Irenicus in Hell` in BG2EE. In **Story & NPCs**, search `Jaheira · Romance eligibility` to distinguish eligibility from the current relationship.
 7. Under **Item design → Edit effects…**, open **Edit effect…** or **New effect…**. Search for `Armor Class modifier` or `#206`. **Advanced fields** shows the stored codes alongside the English preview. Spell names and descriptions follow the selected game data language.
 8. In **Icewind Dale EE**, select a save and click **Load data**. Open **World & variables → Story & NPCs → Quest map…**. Select **Icewind Dale**, **Heart of Winter** or **Trials of the Luremaster**. Search for `BEORN_QUEST`, `HJOLLDER_QUEST` or `AR9717_visited`. Use **Conditions…** to check prerequisites and **Guide…** for possible next steps.
-9. Open **NPC deaths → Profile…**, search for `Hobart Stubbletoes` and choose **Relations…**. Select the Luremaster, a related record and a source node. You can switch focus, view the other profile or open that exact quest step. All 122 IWDEE story records and 79 profiles are read only.
-10. At the barbarian camp, search for `HJOLLDER_QUEST` and inspect stage 10. Angaar checks the Seer flag and either mirror. At the next prompt, a passed test and surrendering the insignia are separate ways to request an audience. At `AR9717_visited`, check for both `SKULL1` and `SKULL2`. A visit alone never proves a hand-in.
+9. Open **NPC deaths → Profile…**, search for `Hobart Stubbletoes` and choose **Relations…**. Select the Luremaster, a related record and a source node. You can switch focus, view the other profile or open that exact quest step. All 134 IWDEE story records and 82 profiles are read only.
+10. At the barbarian camp, search for `HJOLLDER_QUEST` and inspect stage 10. Angaar checks the Seer flag and either mirror. At the next prompt, a passed test and surrendering the insignia are separate ways to request an audience. At `AR9717_visited`, check for both `SKULL1` and `SKULL2`. A visit alone never proves a hand-in. The saved area flag can show that the mouth script has already run.
+11. Look up `Llew_Shield` or `Nym_Shield` to compare the saved clock with the commission timer. Move quest items out of bags before talking. Bag contents are shown as clues only. For `HAILEE_JOKE`, check who starts the conversation or ask either parent.
+12. Try `DAMIEN_QUEST` for the missing fish, `THURLOW_MURDER` for the upstairs encounter and downstairs ambush, or `SPAWN_GEDDIAN` to find which tale goes inside the sarcophagus.
 
-English is available for all 541 curated profile titles and summaries across the three games, 41 Icewind Dale maps and 46 Baldur’s Gate maps. Game dialogue follows the selected data language. Some older tools, including detailed dialogue and script section windows, still show Chinese. Tests used installed IWDEE resources, 12 isolated cloud save copies and controlled changes in memory. In-game outcomes remain unverified.
+English is available for all 544 curated profile titles and summaries across the three games, 47 Icewind Dale maps and 46 Baldur’s Gate maps. Game dialogue follows the selected data language. Some older tools, including detailed dialogue and script section windows, still show Chinese. Tests used installed IWDEE resources, 12 isolated cloud save copies and controlled changes in memory. In-game outcomes remain unverified.
 
 ## 支援哪些遊戲
 
@@ -90,16 +92,21 @@ English is available for all 541 curated profile titles and summaries across the
 
 | 篇章 | 可試的查詢 | 如何判讀 |
 | --- | --- | --- |
-| 冰風之谷本篇 | `Caravan_Quest` | 階段 2 可回報或先查獸人洞穴。初談和重談的門檻不同。階段 2、3 都可能走到 4，不能從 4 反推探過洞穴。 |
+| 冰風之谷本篇 | `Caravan_Quest` | 階段 2 可回報或先查獸人洞穴。初談和重談的門檻不同。階段 2、3 都可能走到 4，再看已存日誌。例如 #349 對應重談時回報補給。 |
 | 冰風之谷本篇 | `BEORN_QUEST` | 草稿為 4 時，查看守村節點的 `AR8004.BCS`。還要核對 `8004_HULKS_DEAD` 是否為 15。缺值會顯示無法判定。 |
-| 寒冬之心 | `HJOLLDER_QUEST` | 選階段 10。營門先查 `FOUND_SEER > 0` 和兩種冰鏡中的任一種。再看能否以通過考驗或交出勳章求見，後者會收走勳章。 |
-| 誘惑大師的試煉 | `AR9717_visited` | 地牢第二層要同時帶著 `SKULL1`、`SKULL2` 與魔嘴交談。兩顆同樣的頭骨不夠，單有造訪紀錄也不能證明交付。 |
+| 寒冬之心 | `HJOLLDER_QUEST` | 選階段 10。營門先查 `FOUND_SEER > 0` 和兩種冰鏡中的任一種。再看能否以通過考驗或交出勳章求見，後者會收走勳章。照鏡、對質、追擊及出航分開判讀。 |
+| 誘惑大師的試煉 | `AR9717_visited` | 地牢第二層要同時帶著 `SKULL1`、`SKULL2` 與魔嘴交談。兩顆同樣的頭骨不夠，也可查地區旗標 `MAGICMOUTH_DONE`。單有造訪紀錄不能證明交付。 |
+| 冰風之谷本篇 | `Llew_Shield`、`Nym_Shield` | 比較委託計時和存檔時間。剛好到期可稍候再談，超過期限也要另查是否領取。 |
+| 寒冬之心 | `HAILEE_JOKE` | 首談時檢查實際開口者的陣營。也可向父親或母親求證，再回井邊。單看結果 4 無法知道誰揭穿了海莉。 |
+| 誘惑大師的試煉 | `SPAWN_GEDDIAN` | 將 `TALE1` 放進蓋迪恩的石棺，僅帶在身上不會觸發。騎士道別另查。 |
 
-「卡關分析…」上方與「下一步攻略…」會列出商隊、營門及魔嘴的對話條件。以 `S31/R59` 為例，S 是對話狀態，R 是回應編號。草稿、裝備和隨身物品可直接核對，隊員位置取自存檔。容器內物品、當前場景與對話是否仍可選，要在遊戲內確認。「查看引用」也能開啟相同的卡關分析。若本機對話和原版條件、結果不符，請以遊戲現況為準。缺值不當成零。
+「卡關分析…」和「下一步攻略…」會列出支援的對話條件。`S31/R59` 指對話狀態 31、回應 59。「查看引用」也能開啟卡關分析。草稿顯示預覽，已存日誌、隊員位置及計時取自存檔。缺值或本機來源不符時，依提示回遊戲核對。
 
-從「NPC 死亡紀錄 → 個人履歷…」搜尋 `Hobart Stubbletoes` 或 `霍巴·斷趾`。按「關係圖…」，選誘惑大師及 `Know_Luremaster`，再從相關任務節點指定 `DHOBART.DLG`。關係出處另列，任務節點可能包含同事件的其他分支。可切換中心、看對方履歷，或按「開啟任務節點」回查霍巴的答覆。關係圖收錄 36 位人物的 28 段關係。沒有連線、同名或共用代號都不能證明生死或實際經過。
+**找不到任務物品時**，先查隊員裝備和隨身欄，再看同一存檔內可辨識的隨身容器。袋內物品只列為線索，請在遊戲中取出再談。沒有袋內線索時，仍需檢查未能辨識或巢狀的容器。
 
-想查支線，可搜尋 `Llew_Shield` 查製盾與附魔，`HAILEE_JOKE` 查井邊惡作劇，或 `CHALLENGE_COURAGE` 查勇氣試煉。只有邪惡陣營的說話者能當場揭穿海莉，任何陣營都可向泰柏或安貝里求證。勇氣試煉的事蹟可能出現在六個箱子中的任一個。
+從「NPC 死亡紀錄 → 個人履歷…」搜尋 `Hobart Stubbletoes` 或 `霍巴·斷趾`。按「關係圖…」，選誘惑大師及 `Know_Luremaster`，再從相關任務節點指定 `DHOBART.DLG`。關係出處另列，任務節點可能包含同事件的其他分支。可切換中心、看對方履歷，或按「開啟任務節點」回查霍巴的答覆。關係圖收錄 46 位人物的 36 段關係。也可從達米恩切到加斯帕，追查漁獲交還後的反應。沒有連線、同名或共用代號都不能證明生死或實際經過。
+
+想查新支線，可搜尋 `DAMIEN_QUEST` 找回漁獲，或查 `Drunk_Quest` 分辨交酒與勸說。搜尋 `THURLOW_MURDER` 可追查瑟羅家樓上的對質與樓下的伏擊。查 `AR9700_HANGING_MAN` 可區分城堡庭院的造訪與吊屍過場。
 
 三篇的劇情和人物只供查閱，無法套用分支、帶入差異或觸發事件。「變數與事件」仍有原本的手動編輯功能。一般「檢查進度」、深入「同段條件」與「對話分支」等視窗仍有繁中介面，遊戲台詞沿用圖鑑語系。
 
@@ -155,18 +162,18 @@ English is available for all 541 curated profile titles and summaries across the
 
 ### 目前收錄範圍
 
-| 第 49 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
+| 第 52 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 一代與《龍矛圍城》 | 546 | 1,625 | 213 | 1,165 | 228 |
 | 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,045 | 234 |
-| 冰風之谷本篇 | 65 | 0 | 23 | 113 | 37 |
-| 寒冬之心 | 32 | 0 | 11 | 70 | 28 |
-| 誘惑大師的試煉 | 25 | 0 | 7 | 39 | 14 |
-| **合計** | **1,125** | **3,074** | **433** | **2,432** | **541** |
+| 冰風之谷本篇 | 67 | 0 | 25 | 121 | 40 |
+| 寒冬之心 | 36 | 0 | 13 | 76 | 28 |
+| 誘惑大師的試煉 | 31 | 0 | 9 | 45 | 14 |
+| **合計** | **1,137** | **3,074** | **439** | **2,452** | **544** |
 
-劇情條件含《柏德之門》6 項和《冰風之谷》122 項唯讀攻略。表中只計已整理的內容，遊戲和模組仍有未收錄的支線與人物。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
+劇情條件含《柏德之門》6 項和《冰風之谷》134 項唯讀攻略。表中只計已整理的內容，遊戲和模組仍有未收錄的支線與人物。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
 
-第 47～49 輪以《冰風之谷》2.7.3.0 的安裝資源和 12 份 Steam 雲端存檔副本核對。存檔涵蓋本篇及兩部資料片，部分曾經編輯。另在記憶體中改變單一條件，檢查兩種頭骨、兩種冰鏡和回應分支。缺少緊鄰三個事件前後的成對進度，遊戲內觸發與另存重讀仍待驗證。
+第 50～52 輪比對《冰風之谷》2.7.3.0 安裝資源及 12 份 Steam 雲端存檔副本，另用隔離副本模擬計時邊界、不同說話者、容器和改版來源。部分存檔曾經編輯。尼姆的委託缺少自然進度樣本，事件前後成對進度、遊戲內實際觸發與另存重讀仍待驗證。
 
 第 43 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
@@ -243,6 +250,7 @@ English is available for all 541 curated profile titles and summaries across the
 | 兩代人物簡介、46 張流程、進階效果指南及動態提示 | [第 41～43 輪 · 英文劇情與效果](DevelopmentPlan.md#第四十一至四十三輪開發規格) · [PR #43](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/43) |
 | 查《冰風之谷》三篇任務、人物、前置及下一步 | [第 44～46 輪 · 冰風之谷雙語攻略](DevelopmentPlan.md#第四十四至四十六輪開發規格) · [PR #44](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/44) |
 | 查營門替代回應、魔嘴、支線與人物關係 | [第 47～49 輪 · 冰風之谷進度與關係圖](DevelopmentPlan.md#第四十七至四十九輪開發規格) · [PR #45](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/45) |
+| 查回報結果、袋內線索、製盾時間與三篇支線 | [第 50～52 輪 · 冰風之谷完成判讀與雙語攻略](DevelopmentPlan.md#第五十至五十二輪開發規格) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 

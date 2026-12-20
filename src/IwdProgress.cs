@@ -6,12 +6,28 @@ using System.Text.RegularExpressions;
 namespace ThreeRealms
 {
     // A checkpoint supplements the selected node. Its rows are alternatives, not a reconstructed play history.
-    internal sealed class IwdProgress
+    internal sealed partial class IwdProgress
     {
         readonly SaveData save;
         readonly WorldReferences index;
         readonly HashSet<string> items;
         readonly bool unreadable;
+        readonly SaveSession session;
+        readonly Lazy<IwdContainers> archive;
+
+        internal IwdProgress(SaveSession session,WorldReferences index,ResourceCatalog catalog)
+            : this(session.Game,index)
+        {
+            this.session=session;
+            archive=new Lazy<IwdContainers>(()=>IwdContainers.Read(session,items,catalog));
+        }
+
+        IwdContainers Contents
+        {
+            // A replaced SAV can keep both its old size and timestamp. The initial
+            // read already holds and checks the slot. Validate the bytes on reuse.
+            get { return archive==null || (archive.IsValueCreated && session.ContentChanged()) ? null : archive.Value; }
+        }
 
         internal IwdProgress(SaveData save,WorldReferences index)
         {
@@ -29,6 +45,23 @@ namespace ThreeRealms
         bool? Has(string code)
         {
             return items.Contains(code) ? true : unreadable ? (bool?)null : false;
+        }
+
+        string BagClues(bool en,params string[] codes)
+        {
+            var contents=Contents;
+            var notes=new List<string>();
+            if(contents!=null)
+                foreach(string code in codes)
+                {
+                    string bag=contents.Find(code);
+                    if(bag.Length>0) notes.Add(code+(en ? " in " : " 在 ")+bag);
+                }
+            string message=notes.Count==0 ? "" : "\r\n"+String.Join(", ",notes)+
+                (en ? " · If needed, take it out before speaking." : "　若要交付，建議先取出再交談。");
+            if(unreadable || contents==null || contents.Unknown)
+                message+=en ? "\r\nContainer check incomplete. Check bags in game." : "\r\n容器資料不完整，請在遊戲確認。";
+            return message;
         }
 
         // A modified, missing or ambiguous dialogue invalidates the claimed route, even if the ID still exists.
@@ -76,29 +109,66 @@ namespace ThreeRealms
             string text;
             string destination=null;
             key=key.ToUpperInvariant();
-            if(key=="CARAVAN_QUEST") text=Caravan(en);
-            else if((key=="HJOLLDER_QUEST" && (selected==10 || Value(key)==10)) || key=="FOUND_SEER")
+            string timer=IwdTimers.Review(save,index,key,en);
+            if(timer.Length>0)
+            {
+                bool nym=key.StartsWith("NYM_",StringComparison.Ordinal);
+                text=Changes(nym ? "NYM_SHIELD" : "LLEW_SHIELD",en)+Changes(nym ? "NYM_TIMER" : "LLEW_TIMER",en)+
+                    timer+(nym ? BagClues(en,"BEETSHLD","NYMSHLD") : BagClues(en,"HIDEBEE","BEETSHLD"));
+            }
+            else if(key=="HAILEE_JOKE") text=Prank(en);
+            else if(key=="CARAVAN_QUEST")
+            {
+                text=Caravan(en);
+                if(text!=null) text=ReportEvidence(en)+text;
+            }
+            else if((key=="HJOLLDER_QUEST" && (selected>=10 || Value(key)>=10)) ||
+                key=="FOUND_SEER" || key=="LOOKED_MIRROR")
             {
                 int? stage=Value("HJOLLDER_QUEST");
-                if(stage>=11 && stage<=13)
-                    text=Field("HJOLLDER_QUEST",en)+(en ? " · Past the audience. Check the pursuit or departure dialogue. Earlier conditions below are for reference."
-                        : "　已記錄晉見後的階段。請查追擊或出航對話，以下入營條件供回顧。");
-                else { text=Camp(en); destination="AR9200"; }
+                if(stage>=11 || Value("Looked_Mirror")==1 || key=="LOOKED_MIRROR")
+                    text=Audience(en,stage);
+                else
+                {
+                    text=Camp(en);
+                    if(text!=null) text=Changes("HJOLLDER_QUEST",en)+Changes("FOUND_SEER",en)+
+                        Changes("Passed_Test",en)+text+BagClues(en,"MIRROR","MIRROR2","WYLFINS");
+                    destination="AR9200";
+                }
             }
             else if(key=="AR9717_VISITED")
             {
                 int? stage=Value("MASTER_QUEST");
-                if(stage>=5 && stage<=7)
+                var contents=Contents;
+                int? flag=MouthFlag(contents==null ? null : contents.DungeonArea);
+                if(flag==1)
+                    text=(en ? "Saved Magic Mouth completion flag" : "存檔魔嘴完成旗標")+
+                        "　AR9717.ARE　MAGICMOUTH_DONE=1\r\n"+Field("MASTER_QUEST",en)+
+                        (en ? " · Check the passage below. This area record does not identify how it was opened."
+                            : "　可查通往下層的通道。這筆區域紀錄無法證明開通的方式。");
+                else if(stage>=5 && stage<=7)
                     text=Field("MASTER_QUEST",en)+(en ? " · A later stage is recorded. Check the lower dungeon, throne room or return. The visit cannot prove the hand-in. Earlier conditions below are for reference."
                         : "　已有後續進度，請查深層地牢、王座廳或返程。造訪不能證明曾交付頭骨，以下條件供回顧。");
-                else { text=Mouth(en); destination="AR9717"; }
+                else
+                {
+                    text=Mouth(en);
+                    if(text!=null) text+=BagClues(en,"SKULL1","SKULL2");
+                    destination="AR9717";
+                }
+                if(flag!=1 && text!=null)
+                    text+="\r\nAR9717.ARE　MAGICMOUTH_DONE="+(flag==0 ? "0" : Result(null,en));
+                if(text!=null) text=Changes("MASTER_QUEST",en)+text;
             }
-            else return "";
+            else
+            {
+                text=SideQuest(key,en);
+                if(text=="") return "";
+            }
             if(text==null)
                 return Unverified(en)+"\r\n"+Areas(en,null);
             return text+"\r\n"+Areas(en,destination)+"\r\n"+(en
-                ? "Draft and equipped or carried items only. Check containers, area and dialogue in game. A match does not prove completion."
-                : "依草稿、裝備及隨身欄位核對。容器、地點與對話仍須在遊戲確認，符合不代表已完成。");
+                ? "Draft conditions do not prove completion. Check the current area and replies in game."
+                : "草稿條件符合不代表已完成。請在遊戲確認所在地及可用回應。");
         }
 
         static string Unverified(bool en)
@@ -127,8 +197,8 @@ namespace ThreeRealms
             string title=(en ? "Hrothgar · report in Easthaven" : "東避風港　向赫洛瑟加回報")+"　DHROTH.DLG\r\n"+
                 Field("Caravan_Quest",en)+"　"+Field("Join_Posse",en)+"\r\n";
             if(stage==4) return !ReportPath(true) || !ReportPath(false) ? null :
-                title+(en ? "The report is recorded. Stages 2 and 3 both lead to 4. The cave visit cannot be inferred."
-                : "已記錄回報。2 和 3 都能進入 4，無法反推是否到過洞穴。");
+                title+(en ? "Report stage 4. Both 2 and 3 lead here. This value alone cannot establish a cave visit."
+                : "回報階段 4。2 和 3 都能進入 4，只憑數值無法反推是否到過洞穴。");
             if(stage!=2 && stage!=3)
                 return title+(stage!=0 && stage!=1 ? (en ? "Unknown. Check the caravan record." : "無法判定。請核對商隊紀錄。") :
                     en ? "Check the wreck in AR1200 and the supplies in AR1201 before reporting." : "回報前可查 AR1200 的車隊殘骸與 AR1201 的物資。");
@@ -145,7 +215,7 @@ namespace ThreeRealms
 
         string Camp(bool en)
         {
-            string title=(en ? "Angaar · audience at the camp" : "因加　入營求見")+"　AR9200　DANGAAR.DLG\r\n";
+            string title=(en ? "Angaar · audience at the camp · direct inventory" : "因加　入營求見　裝備及直接攜帶")+"　AR9200　DANGAAR.DLG\r\n";
             if(!Route("DANGAAR",30,58,31,"PartyHasItem(\"Mirror\")\nGlobalGT(\"Found_Seer\",\"GLOBAL\",0)","") ||
                !Route("DANGAAR",38,69,31,"PartyHasItem(\"Mirror2\")\nGlobalGT(\"Found_Seer\",\"GLOBAL\",0)","") ||
                !Route("DANGAAR",31,59,33,"","Global(\"Passed_Test\",\"GLOBAL\",1)") ||
@@ -167,7 +237,7 @@ namespace ThreeRealms
 
         string Mouth(bool en)
         {
-            string title=(en ? "Magic Mouth · dungeon level two" : "魔嘴　地牢第二層")+"　AR9717　DMOUTH.DLG\r\n";
+            string title=(en ? "Magic Mouth · dungeon level two · direct inventory" : "魔嘴　地牢第二層　裝備及直接攜帶")+"　AR9717　DMOUTH.DLG\r\n";
             if(!Route("DMOUTH",4,9,-1,"PartyHasItem(\"Skull1\")\nPartyHasItem(\"Skull2\")","",
                 "TakePartyItem(\"skull1\")\nTakePartyItem(\"skull2\")\nAddXP2DA(\"Level_12_Hard\")\nStartCutSceneMode()\nStartCutScene(\"duMMBye\")"))
                 return null;

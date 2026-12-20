@@ -269,7 +269,7 @@ namespace ThreeRealms
                             }
                             Func<string,WorldEntry> lookup=name=>new WorldEntry(name,before.Game.Globals.Find(name),
                                 other==null ? null : other.Find(name),game.Id!="IWDEE",resources);
-                            var progress=game.Id=="IWDEE" ? new IwdProgress(before.Game,snapshot) : null;
+                            var progress=game.Id=="IWDEE" ? new IwdProgress(before,snapshot,resources) : null;
                             if(mode==QuestFlowDialog.Inspection.Guide)
                             {
                                 using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
@@ -957,7 +957,7 @@ namespace ThreeRealms
                 }
             }
             using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog,before.Game.Globals,Ui,
-                game.Id=="IWDEE" ? new IwdProgress(before.Game,currentIndex) : null))
+                game.Id=="IWDEE" ? new IwdProgress(before,currentIndex,catalog) : null))
             {
                 dialog.StillCurrent=current;
                 return Inspect(dialog,owner)==DialogResult.OK && current() ? dialog.SelectedName : null;
