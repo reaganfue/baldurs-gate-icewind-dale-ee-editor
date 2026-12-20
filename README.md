@@ -1,6 +1,6 @@
 # 柏德之門與冰風之谷修改器
 
-**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，可查兩代 462 筆 NPC 英文簡介、主線與同伴任務，也能讀進階效果預覽及警告。
+**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查《柏德之門》的主線與同伴任務。《冰風之谷》本篇與兩部資料片新增 [33 張雙語任務圖和 73 筆人物履歷](#冰風之谷三篇攻略)。
 
 玩《柏德之門》時，如果只記得一句台詞、想找某位隊友的下一段劇情，或想知道一代的選擇怎麼影響二代，可以從中文名稱或對話開始查。修改器會把存檔裡的數值、任務分支和本機遊戲的腳本放在一起，讓你先看依據，再決定要不要改。
 
@@ -18,8 +18,10 @@
 
 6. For a complete route example, search **Quest map…** for `The Rise of Sarevok` in BGEE or `Finding Irenicus in Hell` in BG2EE. In **Story & NPCs**, search `Jaheira · Romance eligibility` to distinguish eligibility from the current relationship.
 7. Under **Item design → Edit effects…**, open **Edit effect…** or **New effect…**. Search for `Armor Class modifier` or `#206`. **Advanced fields** shows the stored codes alongside the English preview. Spell names and descriptions follow the selected game data language.
+8. In **Icewind Dale EE**, select a save and click **Load data**. Open **World & variables → Story & NPCs → Quest map…**. Select **Icewind Dale**, **Heart of Winter** or **Trials of the Luremaster**. Search for `BEORN_QUEST`, `HJOLLDER_QUEST` or `AR9717_visited`. Use **Conditions…** to check prerequisites and **Guide…** for possible next steps.
+9. Under **NPC deaths → Profile…**, search for `Hobart Stubbletoes` and choose **All quests…**. Open a linked NPC and return to the same step. All 105 IWDEE story records and 73 profiles are read only. Visiting a map does not establish that you solved its puzzles.
 
-All 462 NPC profile titles and summaries are available in English. This update covers 46 quest routes, including linked conditions and choices. Other routes and some diagnostics still show Chinese. Changing **Interface** preserves your draft and game data language. The editor remembers the setting when you close it normally.
+English is available for all 535 curated profile titles and summaries across the three games, 33 Icewind Dale maps and 46 Baldur’s Gate maps. Game dialogue follows the selected data language. Some older tools, including detailed dialogue and script section windows, still show Chinese. The Icewind Dale checks used installed resources and a simulated save. In-game outcomes remain unverified.
 
 ## 支援哪些遊戲
 
@@ -27,7 +29,7 @@ All 462 NPC profile titles and summaries are available in English. This update c
 | --- | --- | --- | --- | --- |
 | 《柏德之門 1》BGEE，含《龍矛圍城》 | 支援 | 支援 | 支援 | 可作為一代來源 |
 | 《柏德之門 2》BG2EE，含《巴爾王座》 | 支援 | 支援 | 支援 | 可預覽與帶入二代 |
-| 《冰風之谷》IWDEE | 支援 | 支援 | 尚未收錄專屬劇情 | 不適用 |
+| 《冰風之谷》IWDEE | 支援 | 支援 | [三篇雙語攻略，唯讀](#冰風之谷三篇攻略) | 不適用 |
 
 《冰風之谷》也能在「變數與事件」搜尋、收藏、比較和修改全域整數，載入圖鑑後可查腳本引用。各款遊戲的存檔位置、圖鑑語系和物品設計分開管理。
 
@@ -49,7 +51,7 @@ All 462 NPC profile titles and summaries are available in English. This update c
 - **編輯時換語**　英文版的 **Party、Inventory、Items、Item design、Bonuses** 對應角色與隊伍、角色背包、物品圖鑑、物品設計和屬性加成。物品類別會換語，原名和台詞跟隨圖鑑。自訂名稱、故事與要寫進遊戲的自動說明會保留原文。
 - **用英文找人或事件**　一代個人履歷搜尋 `Armored Figure` 可找到沙洛佛克。二代搜尋 `Drizzt (return journey)` 可和墓園的崔斯特分開看。劇情搜尋 `Joining the fight against Bodhi` 會定位到 `DRIZZTFIGHTBODHI`，代表協助承諾，實際到場還要看其他條件。
 
-兩代 **462 筆 NPC 履歷的標題及簡介**均有英文。本次補齊 46 張主線、同伴和戀愛流程的英文標題、摘要、步驟、說明與關聯條件。一代任務圖可查 `The Rise of Sarevok`，二代可查 `Finding Irenicus in Hell` 或 `Romance Eligibility and Harper Events`。戀愛資格、交談進度和確認關係分開記錄。
+兩代 **462 筆 NPC 履歷的標題及簡介**均有英文。第 41～43 輪補齊 46 張主線、同伴和戀愛流程的英文標題、摘要、步驟、說明與關聯條件。一代任務圖可查 `The Rise of Sarevok`，二代可查 `Finding Irenicus in Hell` 或 `Romance Eligibility and Harper Events`。戀愛資格、交談進度和確認關係分開記錄。
 
 在 **Item design → Edit effects… → Edit effect…** 勾選 **Advanced fields**，可查參數、選值、引用資源和預覽。例子可用 `#206` 查法術免疫，或用 `#344` 查對指定生物的武器附魔。建議先看預覽的限制與警告，未知數值可保留。其他劇情、部分診斷及未辨識的模組文字仍可能顯示中文。[查看翻譯範圍與限制](DevelopmentPlan.md#第四十三輪翻譯覆蓋率)
 
@@ -80,6 +82,24 @@ All 462 NPC profile titles and summaries are available in English. This update c
 ## 查任務與人物
 
 從「世界狀態與遊戲變數」進入。要對照本機的腳本或對話，先載入圖鑑。首次查詢時可按「載入腳本索引」，部分入口也會自動掃描。
+
+### 冰風之谷三篇攻略
+
+選擇《冰風之谷：加強版》及一份存檔，按「載入圖鑑」。在「劇情與人物 → 任務流程…」切換篇章，搜尋下列代碼。第一次查看「卡關分析…」或「下一步攻略…」時，請等本機索引讀取完成。
+
+| 篇章 | 可試的查詢 | 如何判讀 |
+| --- | --- | --- |
+| 冰風之谷本篇 | `BEORN_QUEST` | 草稿為 4 時，查看守村節點的 `AR8004.BCS`。還要核對 `8004_HULKS_DEAD` 是否為 15。缺值會顯示無法判定。 |
+| 寒冬之心 | `HJOLLDER_QUEST` | 進度為 10 時先核對部落勳章與入營，之後再確認照鏡的對話。 |
+| 誘惑大師的試煉 | `AR9717_visited` | 造訪地牢第二層只證明到過。按「下一步攻略…」查兩側囚室的頭骨和魔嘴。 |
+
+從「NPC 死亡紀錄 → 個人履歷…」搜尋 `Hobart Stubbletoes` 或 `霍巴·斷趾`，按「此人任務…」。也可在任務圖搜尋 `@HOBART`，由「相關人物」回查。共用名稱或代號無法證明是同一個人，也無法證明生死。《冰風之谷》尚未收錄人物關係圖，該按鈕維持停用。
+
+三篇的劇情和人物只供查閱，無法套用分支、帶入差異或觸發事件。「變數與事件」仍有原本的手動編輯功能。一般「檢查進度」、深入「同段條件」與「對話分支」等視窗仍有繁中介面，遊戲台詞沿用圖鑑語系。
+
+### 依線索選擇入口
+
+下表的分支預覽、關係圖、發掘線索及下方的跨篇捷徑適用於《柏德之門》兩代。
 
 | 手邊的線索 | 操作 | 可以看見什麼 |
 | --- | --- | --- |
@@ -129,13 +149,18 @@ All 462 NPC profile titles and summaries are available in English. This update c
 
 ### 目前收錄範圍
 
-| 第 43 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
+| 第 46 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 一代與《龍矛圍城》 | 546 | 1,625 | 213 | 1,165 | 228 |
 | 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,045 | 234 |
-| **合計** | **1,003** | **3,074** | **392** | **2,210** | **462** |
+| 冰風之谷本篇 | 54 | 0 | 19 | 96 | 31 |
+| 寒冬之心 | 29 | 0 | 9 | 60 | 28 |
+| 誘惑大師的試煉 | 22 | 0 | 5 | 35 | 14 |
+| **合計** | **1,108** | **3,074** | **425** | **2,401** | **535** |
 
-劇情條件含 6 項唯讀攻略。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
+劇情條件含《柏德之門》6 項和《冰風之谷》105 項唯讀攻略。表中只計已整理的內容，遊戲和模組仍有未收錄的支線與人物。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
+
+第 46 輪以《冰風之谷》2.7.3.0 安裝檔核對腳本、對話和人物。未取得該作實際進度，操作驗收使用《柏德之門》一代的隔離存檔模擬。遊戲內觸發與另存重讀仍待驗證。
 
 第 43 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
@@ -210,6 +235,7 @@ All 462 NPC profile titles and summaries are available in English. This update c
 | 切換繁中與英文，保留草稿、人物、任務節點和攻略來源 | [第 35～37 輪 · 雙語介面](DevelopmentPlan.md#第三十五至三十七輪開發規格) · [PR #41](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/41) |
 | 英文存檔對照、角色及物品編輯、NPC 標題與英文搜尋、漏譯檢查 | [第 38～40 輪 · 編輯與英文資料](DevelopmentPlan.md#第三十八至四十輪開發規格) · [PR #42](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/42) |
 | 兩代人物簡介、46 張流程、進階效果指南及動態提示 | [第 41～43 輪 · 英文劇情與效果](DevelopmentPlan.md#第四十一至四十三輪開發規格) · [PR #43](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/43) |
+| 查《冰風之谷》三篇任務、人物、前置及下一步 | [第 44～46 輪 · 冰風之谷雙語攻略](DevelopmentPlan.md#第四十四至四十六輪開發規格) · [PR #44](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/44) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 

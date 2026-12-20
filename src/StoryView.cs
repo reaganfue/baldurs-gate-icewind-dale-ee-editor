@@ -198,8 +198,8 @@ namespace ThreeRealms
 
         internal void BatchStatus(bool canBring,bool canUndo,string undoText)
         {
-            bring.Enabled=canBring;
-            revertBatch.Enabled=canUndo;
+            bring.Enabled=canBring && game!="IWDEE";
+            revertBatch.Enabled=canUndo && game!="IWDEE";
             revertBatch.AccessibleName=revertBatch.Text=undoText;
         }
 

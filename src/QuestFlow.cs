@@ -23,7 +23,7 @@ namespace ThreeRealms
         }
     }
 
-    internal enum QuestBook { Main, Expansion, Both }
+    internal enum QuestBook { Main, Expansion, Both, Trials }
 
     internal sealed class QuestFlow
     {
@@ -41,6 +41,7 @@ namespace ThreeRealms
         }
         internal static QuestFlow[] For(string game)
         {
+            if(game=="IWDEE") return IwdStory.Maps;
             if(game=="BGEE") return BgeeQuestFlows.All.Concat(BgeeAdventureFlows.All)
                 .Concat(CampaignAdventureFlows.Siege).Concat(SwordCoastStory.All).Concat(SwordCoastJourneys.All)
                 .Concat(SiegeStories.All).Concat(SiegeFronts.All).OrderBy(f=>f.Book==QuestBook.Expansion).ToArray();

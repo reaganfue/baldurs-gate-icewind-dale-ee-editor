@@ -1573,7 +1573,10 @@ namespace ThreeRealms
                     };
                     Application.Run(host);
                     if(failure!=null) throw failure;
-                    Need(QuestFlow.For("IWDEE").Length==0,"Unsupported campaign");
+                    var ice=QuestFlow.For("IWDEE");
+                    Need(ice.Any(f=>f.Book==QuestBook.Trials) &&
+                        !ice.Intersect(QuestFlow.For("BGEE").Concat(QuestFlow.For("BG2EE"))).Any() &&
+                        QuestFlow.For("unknown").Length==0,"Unsupported or mixed campaign");
                     VerifyRoutes("BGEE",args[3]);
                     VerifyRoutes("BG2EE",args[4]);
                 }

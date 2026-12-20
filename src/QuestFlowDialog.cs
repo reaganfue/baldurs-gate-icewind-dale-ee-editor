@@ -12,6 +12,7 @@ namespace ThreeRealms
         readonly ComboBox scope=BagLayout.Choices("流程範圍");
         readonly ComboBox book=BagLayout.Choices("遊戲篇章");
         readonly string expansionTitle;
+        readonly bool ice;
         readonly Button otherBook=ReferenceUi.Button("跨篇查看","FlowOtherBook");
         QuestFlow firstMain,firstExpansion;
         Bookmark origin;
@@ -90,7 +91,8 @@ namespace ThreeRealms
             Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script,UiLanguage ui,bool pendingScan=false)
         {
             this.ui=ui;
-            expansionTitle=game=="BGEE" ? "Dragonspear" : "Throne of Bhaal";
+            ice=game=="IWDEE";
+            expansionTitle=ice ? "Heart of Winter" : game=="BGEE" ? "Dragonspear" : "Throne of Bhaal";
             this.peopleByKey=peopleByKey;
             this.flows=flows;
             this.rules=rules.ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
@@ -136,7 +138,8 @@ namespace ThreeRealms
             library.Controls.Add(ReferenceUi.Caption("搜尋任務、來源或 @人物代號"),0,0);
             library.Controls.Add(query,0,1);
             book.Name="FlowBook";
-            book.Items.AddRange(game=="BGEE" ? new[]{"全部篇章","一代本篇","龍矛圍城"} :
+            book.Items.AddRange(ice ? new[]{"全部篇章",IwdStory.Main,IwdStory.Winter,IwdStory.Trials} :
+                game=="BGEE" ? new[]{"全部篇章","一代本篇","龍矛圍城"} :
                 new[]{"全部篇章","二代本篇","巴爾王座"});
             book.SelectedIndex=0;
             library.Controls.Add(book,0,2);
@@ -246,7 +249,8 @@ namespace ThreeRealms
                     if(!IsDisposed && Visible && !cancelled)
                     {
                         button.Text=ui.Text(caption);
-                        diagnose.Enabled=plan.Enabled=guide.Enabled=Selection!=null && canDiagnose;
+                        diagnose.Enabled=guide.Enabled=Selection!=null && canDiagnose;
+                        plan.Enabled=!ice && diagnose.Enabled;
                     }
                 }
             };
@@ -403,8 +407,8 @@ namespace ThreeRealms
                 firstMain=firstExpansion=null;
                 foreach(var flow in flows)
                 {
-                    bool hidden=book.SelectedIndex==1 && flow.Book==QuestBook.Expansion ||
-                        book.SelectedIndex==2 && flow.Book==QuestBook.Main;
+                    bool hidden=book.SelectedIndex!=0 && flow.Book!=QuestBook.Both &&
+                        book.SelectedIndex!=(flow.Book==QuestBook.Main ? 1 : flow.Book==QuestBook.Expansion ? 2 : 3);
                     if(hidden && (actor==null || (flow.Book==QuestBook.Main ? firstMain : firstExpansion)!=null)) continue;
                     bool whole=text.Length==0 || UiLanguage.Matches(flow.Title,text) || UiLanguage.Matches(flow.Summary,text);
                     int before=hits.Count;
@@ -520,7 +524,8 @@ namespace ThreeRealms
             people.AccessibleName=people.Text=ui.English ? (count>0 ? "NPCs ("+count+")…" : "No links") :
                 count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
-            diagnose.Enabled=plan.Enabled=guide.Enabled=step!=null && canDiagnose && !diagnosing;
+            diagnose.Enabled=guide.Enabled=step!=null && canDiagnose && !diagnosing;
+            plan.Enabled=!ice && diagnose.Enabled;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
             status.Text=ui.English ? "Choice and reward unconfirmed." : "數值相符不代表已選過該分支或領過獎勵。";

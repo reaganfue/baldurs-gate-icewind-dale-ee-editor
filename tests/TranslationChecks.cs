@@ -210,7 +210,10 @@ namespace ThreeRealms
                 }
             }
             if(args.Contains("--strict") && Missing.Count!=0) return 1;
-            if(total!=13434 || fingerprint!="068D80B8FD5941A7EBC11C1D26A18BD428CD08F3D840ECC9690AB47DC33ECA98")
+            // IWDEE checks its own catalog in IwdStoryChecks. The shared zero-count label
+            // removes exactly BGEE/choice XVARTSDEAD=0 from the previous gap list.
+            if(total!=13434 || Missing.Count!=8655 || English.Text("死亡計數為零")!="Death count is zero" ||
+                fingerprint!="4DBA61E78FFB80C6CA02863112CE0D582BB1DCEBFFFCD660B9E57CFF7EB04E04")
             {
                 Console.WriteLine("FAIL source field count or translation gaps changed. Review --list against the previous revision.");
                 return 1;

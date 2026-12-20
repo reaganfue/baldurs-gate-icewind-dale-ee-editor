@@ -15,15 +15,17 @@ namespace ThreeRealms
         readonly Func<string,WorldEntry> lookup;
         readonly Func<string,StoryRule> findRule;
         readonly string source, warning;
+        readonly UiLanguage ui;
         bool binding;
         BranchEvidence Current { get { return places.SelectedItem as BranchEvidence; } }
 
         internal BranchDiagnosis(Font font, WorldReferences index, string key, string source, int? value,
             WorldReference focus, string title, string slot, string comparison, Func<string,WorldEntry> lookup,
-            Func<string,StoryRule> findRule)
+            Func<string,StoryRule> findRule,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             Name="BranchDiagnosis";
-            Text="卡關分析　｜　"+source+"　·　"+key;
+            Text=(ui.English ? "Conditions" : "卡關分析")+"　｜　"+source+"　·　"+key;
             Font=font;
             ForeColor=ReferenceUi.Ink;
             BackColor=Color.White;
@@ -34,7 +36,7 @@ namespace ThreeRealms
             this.lookup=lookup;
             this.findRule=findRule;
             this.source=source;
-            warning=index.Incomplete ? "　本機索引不完整，可能另有位置。" : "";
+            warning=!index.Incomplete ? "" : ui.English ? " Partial index. Other locations may exist." : "　本機索引不完整，可能另有位置。";
             var body=ReferenceUi.Table();
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach(int h in new[]{36,28,37,40,0,95,65,38})
@@ -44,7 +46,8 @@ namespace ThreeRealms
             heading.BackColor=ReferenceUi.Plum;
             heading.ForeColor=Color.White;
             body.Controls.Add(heading,0,0);
-            var slots=ReferenceUi.Caption("目前進度　"+slot+(comparison==null ? "" : "　　同代對照　"+comparison));
+            var slots=ReferenceUi.Caption((ui.English ? "Slot  " : "目前進度　")+slot+
+                (comparison==null ? "" : "　　"+ui.Text("同代對照")+"　"+comparison));
             slots.AutoEllipsis=true;
             body.Controls.Add(slots,0,1);
             var line=ReferenceUi.Table(3);
@@ -54,10 +57,16 @@ namespace ThreeRealms
             places.Name="DiagnosisLocations";
             filter.Name="DiagnosisFilter";
             filter.Items.AddRange(new[]{"全部條件","不符合","無法判定","符合","草稿判斷改變"});
+            ui.Format(filter);
+            places.FormattingEnabled=true;
+            places.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                var p=e.ListItem as BranchEvidence;
+                if(p!=null) e.Value=p.Describe(ui.Evidence);
+            };
             filter.SelectedIndex=0;
             var options=BranchEvidence.Locate(index,key,source,value,focus);
             foreach(var place in options) places.Items.Add(place);
-            line.Controls.Add(ReferenceUi.Caption("候選位置（"+options.Length+"）"),0,0);
+            line.Controls.Add(ReferenceUi.Caption((ui.English ? "Locations (" : "候選位置（")+options.Length+(ui.English ? ")" : "）")),0,0);
             line.Controls.Add(places,1,0);
             line.Controls.Add(filter,2,0);
             body.Controls.Add(line,0,2);
@@ -82,6 +91,7 @@ namespace ThreeRealms
             footer.Controls.Add(close,1,0);
             body.Controls.Add(footer,0,7);
             Controls.Add(body);
+            ui.BindCaptions(this);
             places.Enabled=filter.Enabled=options.Length!=0;
             places.SelectedIndexChanged+=delegate { Populate(); };
             filter.SelectedIndexChanged+=delegate { Populate(); };
@@ -89,9 +99,10 @@ namespace ThreeRealms
             if(options.Length>0) places.SelectedIndex=0;
             else
             {
-                summary.Text="  無法判定　沒有可定位的條件段落。";
-                detail.Text=source+"　"+key+"　請返回查看引用，確認目前安裝版本是否有此判斷或動作。"+warning;
-                actions.Text="沒有可核對的同段動作。";
+                summary.Text=ui.English ? "  Unknown. No matching section found." : "  無法判定　沒有可定位的條件段落。";
+                detail.Text=source+"　"+key+(ui.English ? "  Check the installed version for this reference." :
+                    "　請返回查看引用，確認目前安裝版本是否有此判斷或動作。")+warning;
+                actions.Text=ui.English ? "No actions to compare." : "沒有可核對的同段動作。";
             }
         }
 
@@ -101,9 +112,14 @@ namespace ThreeRealms
                 ScrollBars=ScrollBars.Vertical, BackColor=ReferenceUi.Paper, ForeColor=ReferenceUi.Ink };
         }
 
-        static string Cell(bool? match,string text)
+        string Cell(bool? match,string text)
         {
-            return (match.HasValue ? (match.Value ? "符合" : "不符合") : "無法判定")+"\r\n"+text;
+            return ui.Text(match.HasValue ? (match.Value ? "符合" : "不符合") : "無法判定")+"\r\n"+text;
+        }
+
+        string Values(string left,string right)
+        {
+            return ui.Text(left)+(right==null ? "" : " ／ "+ui.Text(right));
         }
 
         bool Includes(ReferenceResult check)
@@ -138,15 +154,15 @@ namespace ThreeRealms
                     else unknown++;
                     if(!Includes(check)) continue;
                     var rule=findRule(gate.Name);
-                    string label=rule==null ? field.Caption : rule.Title;
+                    string label=rule==null ? (ui.English ? gate.Name : field.Caption) : ui.Text(rule.Title);
                     var right=how.IsPair ? lookup(how.RightKey) : null;
                     var left=how.IsPair ? lookup(how.LeftKey) : field;
-                    string prefix=place.Dialogue ? place.Origin(i)+"　" : "";
+                    string prefix=place.Dialogue ? ui.Text(place.Origin(i))+"　" : "";
                     var row=rows.Rows[rows.Rows.Add(gate.Name+(label==gate.Name ? "" : "\r\n"+label),
-                        prefix+how.Expression,
-                        Cell(check.Saved,left.OriginalText+(right==null ? "" : " ／ "+right.OriginalText)),
-                        Cell(check.Draft,left.ValueText+(right==null ? "" : " ／ "+right.ValueText)),
-                        Cell(check.Other,left.ComparisonText+(right==null ? "" : " ／ "+right.ComparisonText)))];
+                        prefix+ui.Evidence(how.Expression),
+                        Cell(check.Saved,Values(left.OriginalText,right==null ? null : right.OriginalText)),
+                        Cell(check.Draft,Values(left.ValueText,right==null ? null : right.ValueText)),
+                        Cell(check.Other,Values(left.ComparisonText,right==null ? null : right.ComparisonText)))];
                     row.Tag=gate.Name;
                     row.Cells[1].Tag=check;
                     if(check.Draft==false && firstMismatch<0) firstMismatch=row.Index;
@@ -162,11 +178,12 @@ namespace ThreeRealms
                 !place.Exact ? "參照值未命中，僅列同變數候選" :
                 !place.Simple ? "只核對單項，整段仍待確認" :
                 no!=0 ? "尚有未滿足條件" : unknown!=0 ? "資料不足" : "此段整數判斷皆符合";
-            summary.Text="  草稿　符合 "+yes+"　不符合 "+no+"　無法判定 "+unknown+"　｜　"+result;
-            actions.Text="後續動作（不列入前置條件）　"+
-                (place.Actions.Length==0 ? "沒有解析到同段變數動作。" :
-                String.Join("\r\n",place.Actions.Select(a=>(place.Dialogue ? "" : "回應組 "+a.Response+"　")+
-                    a.Name+"　"+a.Instruction.Expression)));
+            summary.Text=ui.English ? "  Draft   Met "+yes+"   Not met "+no+"   Unknown "+unknown+"   |   "+ui.Text(result) :
+                "  草稿　符合 "+yes+"　不符合 "+no+"　無法判定 "+unknown+"　｜　"+result;
+            actions.Text=(ui.English ? "Actions (not prerequisites)  " : "後續動作（不列入前置條件）　")+
+                (place.Actions.Length==0 ? (ui.English ? "No variable actions found." : "沒有解析到同段變數動作。") :
+                String.Join("\r\n",place.Actions.Select(a=>(place.Dialogue ? "" : (ui.English ? "Response " : "回應組 ")+a.Response+"　")+
+                    a.Name+"　"+ui.Evidence(a.Instruction.Expression))));
             Describe();
         }
 
@@ -176,6 +193,29 @@ namespace ThreeRealms
             if(place==null) return;
             string message;
             var row=rows.CurrentRow;
+            if(ui.English)
+            {
+                message=place.Conditions.Length==0 ? "No readable variables. Other requirements may still apply." :
+                    "No conditions match the filter. Select All conditions.";
+                if(row!=null)
+                {
+                    var check=(ReferenceResult)row.Cells[1].Tag;
+                    var instruction=check.Instruction;
+                    string key=(string)row.Tag;
+                    message=key+"  "+ui.Evidence(instruction.Expression)+". ";
+                    if(!check.Draft.HasValue) message+=instruction.CanEvaluate || instruction.IsPair ?
+                        "A value is missing or unreadable. Absent or pending deletion does not count as zero." :
+                        "Check this requirement in game. Saved values alone cannot establish it.";
+                    else message+=check.Draft.Value ? "This check matches the draft." : "This check does not match the draft.";
+                    if(instruction.IsPair) message+=" Values appear in left-to-right order.";
+                    else if(findRule(key)!=null) message+=" Draft  "+ui.Describe(findRule(key),lookup(key).Value);
+                    if(check.Changed) message+=" The draft changed this result.";
+                }
+                detail.Text=source+"  "+ui.Evidence(place.Label)+(places.Items.Count>1 ? "  Compare each location separately." : "")+
+                    warning+"\r\n"+message+"\r\n"+ui.Evidence(place.Hint)+(place.Simple ? "" :
+                    " Check alternatives, items, area and dialogue. A single check may be optional.");
+                return;
+            }
             if(row==null) message=place.Conditions.Length==0 ? "未解析到可查的變數條件，不能據此推定無前置。" :
                 "此位置沒有符合篩選的項目。請切換至「全部條件」。";
             else

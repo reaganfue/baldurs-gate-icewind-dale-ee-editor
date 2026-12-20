@@ -123,6 +123,8 @@ namespace ThreeRealms
             status.AutoEllipsis=true;
             footer.Controls.Add(status,0,0);
             var relations=ReferenceUi.Button("關係圖…","ProfileRelations");
+            bool hasRelations=NpcRelation.For(game).Length!=0;
+            relations.Enabled=false;
             footer.Controls.Add(relations,1,0);
             footer.Controls.Add(allFlows,2,0);
             footer.Controls.Add(flow,3,0);
@@ -159,7 +161,7 @@ namespace ThreeRealms
                     DialogResult=DialogResult.OK;
                 }
             };
-            people.SelectedIndexChanged+=delegate {relations.Enabled=Current!=null;};
+            people.SelectedIndexChanged+=delegate {relations.Enabled=hasRelations && Current!=null;};
             ui.Format(scope);
             ui.BindCaptions(this);
             ui.Observe(this,delegate {

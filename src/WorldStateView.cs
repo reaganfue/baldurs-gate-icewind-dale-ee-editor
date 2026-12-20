@@ -114,7 +114,7 @@ namespace ThreeRealms
             guided.Click += delegate {
                 if (Current == null || target == null) return;
                 string name = Current.Name;
-                if (name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase))
+                if (npcs.HasRule(name) && !stories.HasRule(name))
                 {
                     pages.SelectedTab = npcPage;
                     npcs.OpenRule(name);
@@ -251,6 +251,7 @@ namespace ThreeRealms
                             var snapshot=index;
                             if(mode==QuestFlowDialog.Inspection.Plan)
                             {
+                                if(game.Id=="IWDEE") return snapshot;
                                 using(var plan=new BranchPlanDialog(Font,flow,step,snapshot,before,slot,FindRule,
                                     ()=>active() && snapshot==index))
                                 {
@@ -267,7 +268,7 @@ namespace ThreeRealms
                                 return active() ? snapshot : null;
                             }
                             Func<string,WorldEntry> lookup=name=>new WorldEntry(name,before.Game.Globals.Find(name),
-                                other==null ? null : other.Find(name),true,resources);
+                                other==null ? null : other.Find(name),game.Id!="IWDEE",resources);
                             if(mode==QuestFlowDialog.Inspection.Guide)
                             {
                                 using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
@@ -277,7 +278,7 @@ namespace ThreeRealms
                                 return active() ? snapshot : null;
                             }
                             using(var report=new BranchDiagnosis(Font,snapshot,step.Key,step.Source,step.Value,null,
-                                step.Title+(step.Value.HasValue ? "　參照 "+step.Value : ""),slot,otherSlot,lookup,FindRule))
+                                Ui.Text(step.Title)+(step.Value.HasValue ? "　"+Ui.Text("參照")+" "+step.Value : ""),slot,otherSlot,lookup,FindRule,Ui))
                                 Inspect(report,dialog);
                             return active() ? snapshot : null;
                         };
@@ -477,8 +478,13 @@ namespace ThreeRealms
             bool bg = game != null && (game.Id == "BGEE" || game.Id == "BG2EE");
             foreach (var page in new[] { legacyPage,storyPage,npcPage })
             {
-                if (game != null && !bg) pages.TabPages.Remove(page);
-                else if (!pages.TabPages.Contains(page)) pages.TabPages.Add(page);
+                bool ice=game!=null && game.Id=="IWDEE" && session!=null && page!=legacyPage;
+                if (game != null && !bg && !ice) pages.TabPages.Remove(page);
+                else if (!pages.TabPages.Contains(page))
+                {
+                    if(page==legacyPage) pages.TabPages.Insert(1,page);
+                    else pages.TabPages.Add(page);
+                }
             }
             RefreshGuidedViews();
             RefreshLegacy();
@@ -602,8 +608,10 @@ namespace ThreeRealms
         {
             scan.Enabled = target != null && catalog != null && !scanning;
             refs.Enabled = Current!=null && scan.Enabled;
-            discover.Visible=rules.Length!=0;
-            discover.Enabled=rules.Length!=0 && scan.Enabled;
+            // The existing candidate browser is scoped to the two Baldur's Gate catalogs.
+            bool candidates=profile!=null && (profile.Id=="BGEE" || profile.Id=="BG2EE");
+            discover.Visible=candidates;
+            discover.Enabled=candidates && scan.Enabled;
             stories.SourceStatus(scan.Enabled,scanning,index);
             npcs.SourceStatus(scan.Enabled,scanning,index);
             scan.AccessibleName=scan.Text=Ui.Text(scanning ? "查詢中…" : index == null ? "載入腳本索引" : "重掃腳本索引");
@@ -915,7 +923,7 @@ namespace ThreeRealms
                 if (byName.TryGetValue(key,out entry)) return entry;
                 // An indirect Dead() check need not have a GLOBAL row or a direct reference.
                 return new WorldEntry(key,before.Game.Globals.Find(key),
-                    source==null ? null : source.Game.Globals.Find(key),rules.Length!=0,catalog);
+                    source==null ? null : source.Game.Globals.Find(key),rules.Length!=0 && profile.Id!="IWDEE",catalog);
             };
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
             var game=profile;
@@ -947,7 +955,7 @@ namespace ThreeRealms
                     return Inspect(searchDialog,owner)==DialogResult.OK && current() ? searchDialog.SelectedName : null;
                 }
             }
-            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog,before.Game.Globals))
+            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog,before.Game.Globals,Ui))
             {
                 dialog.StillCurrent=current;
                 return Inspect(dialog,owner)==DialogResult.OK && current() ? dialog.SelectedName : null;
