@@ -32,6 +32,7 @@ namespace ThreeRealms
             undo = ReferenceUi.Button("復原","UndoGlobal"), remove = ReferenceUi.Button("刪除","RemoveGlobal"),
             star = ReferenceUi.Button("收藏","StarGlobal"), refs = ReferenceUi.Button("查看引用","GlobalSources");
         readonly Label summary = ReferenceUi.Caption(""), title = ReferenceUi.Caption(""), values = ReferenceUi.Caption("");
+        readonly Button globalGuide=ReferenceUi.Button("攻略查詢…","GlobalGuide");
         readonly Button guided = ReferenceUi.Button("看選項","GuidedGlobal");
         readonly Button discover = ReferenceUi.Button("發掘線索…","DiscoverStories");
         int discoveryVersion;
@@ -57,6 +58,7 @@ namespace ThreeRealms
         int scanTicket;
         event Action InspectionInvalidated;
         internal event EventHandler Changed;
+        internal event Action<SaveSession> SlotChanged;
 
         internal WorldStateView(Preferences preferences)
         {
@@ -111,6 +113,7 @@ namespace ThreeRealms
             };
             search.TextChanged += delegate { if (!refreshing) Filter(search.Text.Trim()); };
             edit.Click += delegate { Edit(Current); };
+            globalGuide.Click+=delegate {if(Current!=null) BrowseStory(Current.Name,false,true);};
             guided.Click += delegate {
                 if (Current == null || target == null) return;
                 string name = Current.Name;
@@ -190,9 +193,10 @@ namespace ThreeRealms
         void ShowNpcProfile(string key) { BrowseStory(key,true); }
         void ShowQuestFlow(string key) { BrowseStory(key,false); }
 
-        void BrowseStory(string key,bool people)
+        void BrowseStory(string key,bool people,bool fromVariable=false)
         {
             if(target==null || rules.Length==0) return;
+            bool returnToVariables=fromVariable;
             var before=target;
             var source=comparisonSession;
             var game=profile;
@@ -240,18 +244,28 @@ namespace ThreeRealms
                 else
                 {
                     using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
-                        before.Game.Globals,other,available,index,actors,previous,filterScript,Ui,resources!=null && scanning))
+                        before.Game.Globals,other,available,index,actors,previous,filterScript,Ui,resources!=null && scanning,fromVariable ? key : null))
                     {
+                        dialog.SetEvidence(before.Game,index);
+                        dialog.SourceChanged+=delegate {if(current() && SlotChanged!=null) SlotChanged(before);};
+                        dialog.Watch(before,current);
+                        if(resources!=null && index==null)
+                            dialog.Shown+=async delegate {
+                                Func<bool> visible=()=>current() && !dialog.IsDisposed && dialog.Visible;
+                                if(visible() && await ScanIndex(dialog,visible) && visible())
+                                    dialog.SetEvidence(dialog.Snapshot.Game,index);
+                            };
                         dialog.Diagnose=async (flow,step,mode)=>{
+                            var observed=dialog.Snapshot;
                             int version=dialog.SelectionVersion;
-                            Func<bool> active=()=>current() && !dialog.IsDisposed && dialog.Visible &&
+                            Func<bool> active=()=>current() && !dialog.IsDisposed && dialog.Visible && observed==dialog.Snapshot && !dialog.Stale &&
                                 dialog.DialogResult==DialogResult.None && dialog.Selection==step &&
                                 (mode!=QuestFlowDialog.Inspection.Guide || dialog.SelectionVersion==version);
                             if(!active() || resources==null || (index==null && !await ScanIndex(dialog,active)) || !active()) return null;
                             var snapshot=index;
                             if(mode==QuestFlowDialog.Inspection.Plan)
                             {
-                                if(game.Id=="IWDEE") return snapshot;
+                                if(game.Id=="IWDEE" || observed!=before || before.ContentChanged()) return snapshot;
                                 using(var plan=new BranchPlanDialog(Font,flow,step,snapshot,before,slot,FindRule,
                                     ()=>active() && snapshot==index))
                                 {
@@ -267,25 +281,30 @@ namespace ThreeRealms
                                 }
                                 return active() ? snapshot : null;
                             }
-                            Func<string,WorldEntry> lookup=name=>new WorldEntry(name,before.Game.Globals.Find(name),
-                                other==null ? null : other.Find(name),game.Id!="IWDEE",resources);
-                            var progress=game.Id=="IWDEE" ? new IwdProgress(before,snapshot,resources) : null;
+                            var draft=before.Game.Globals;
+                            Func<string,WorldEntry> lookup=name=>new WorldEntry(name,draft.Find(name),
+                                other==null ? null : other.Find(name),game.Id!="IWDEE",resources,observed.Game.Globals);
+                            var progress=game.Id=="IWDEE" ? new IwdProgress(observed,snapshot,resources) : null;
                             if(mode==QuestFlowDialog.Inspection.Guide)
                             {
                                 using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
-                                    before.Game.Globals,other,lookup,FindRule,resources,Ui,()=>active() && snapshot==index,progress))
-                                    if(Inspect(guide,dialog)==DialogResult.OK && active() && guide.Position>=0)
+                                    observed.Game.Globals,other,lookup,FindRule,resources,Ui,()=>active() && snapshot==index,progress,dialog.SavedHeading,observed==before ? null : draft))
+                                    if(InspectVersion(guide,dialog)==DialogResult.OK && active() && guide.Position>=0)
                                         dialog.JumpFromGuide(guide.Position,snapshot);
                                 return active() ? snapshot : null;
                             }
                             using(var report=new BranchDiagnosis(Font,snapshot,step.Key,step.Source,step.Value,null,
                                 Ui.Text(step.Title)+(step.Value.HasValue ? "　"+Ui.Text("參照")+" "+step.Value : ""),slot,otherSlot,lookup,FindRule,Ui,progress,game.Id=="IWDEE" ? step.Reply : -1))
-                                Inspect(report,dialog);
+                                InspectVersion(report,dialog);
                             return active() ? snapshot : null;
                         };
-                        if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
+                        DialogResult result=Inspect(dialog,this);
+                        if(current() && SlotChanged!=null && before.ContentChanged()) SlotChanged(before);
+                        if(result!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
                         key=dialog.SelectedName;
+                        fromVariable=false;
                         previous=dialog.ProfileLocation;
+                        if(previous==null && dialog.ProfileAnchor!=null) {person=dialog.ProfileAnchor;people=true;continue;}
                         if(previous!=null)
                         {
                             person=dialog.ProfileAnchor ?? person;
@@ -295,10 +314,18 @@ namespace ThreeRealms
                         showSources=dialog.SourcesRequested;
                     }
                 }
-                GoToRecord(key);
+                if(!returnToVariables) GoToRecord(key);
+                else if(Current==null || !String.Equals(Current.Name,key,StringComparison.OrdinalIgnoreCase)) ShowRaw(key);
                 if(showSources && FocusedVariable()==key) LoadIndex(true);
                 return;
             }
+        }
+        DialogResult InspectVersion(Form child,QuestFlowDialog owner)
+        {
+            Action cancel=()=>child.DialogResult=DialogResult.Cancel;
+            owner.VersionChanged+=cancel;
+            try {return Inspect(child,owner);}
+            finally {owner.VersionChanged-=cancel;}
         }
         void ShowProgress()
         {
@@ -441,12 +468,13 @@ namespace ThreeRealms
             summary.AutoEllipsis = true;
             list.Controls.Add(bar,0,0);
             list.Controls.Add(area,0,1);
-            var footer = Columns(0,112,115,109,112);
+            var footer = Columns(0,112,115,109,112,113);
             footer.Controls.Add(summary,0,0);
             footer.Controls.Add(progress,1,0);
             footer.Controls.Add(bring,2,0);
             footer.Controls.Add(revertBatch,3,0);
             footer.Controls.Add(discover,4,0);
+            footer.Controls.Add(globalGuide,5,0);
             list.Controls.Add(footer,0,2);
             return list;
         }
@@ -703,6 +731,7 @@ namespace ThreeRealms
                 target.Game.Globals.InsertError ?? GlobalVariables.NameError(row.Name) ??
                 (row.Compared == null ? null : row.Compared.ReadOnlyReason);
             bool writable = row != null && String.IsNullOrEmpty(reason);
+            globalGuide.Enabled=row!=null && pages.TabPages.Contains(storyPage);
             guided.Enabled = row != null && pages.TabPages.Contains(storyPage) &&
                 (rules.Any(r=>String.Equals(r.Key,row.Name,StringComparison.OrdinalIgnoreCase)) || npcs.HasRule(row.Name));
             title.Text = Ui.Text(row == null ? "變數說明" : row.Caption);

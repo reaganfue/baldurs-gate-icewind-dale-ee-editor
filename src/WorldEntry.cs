@@ -61,11 +61,13 @@ namespace ThreeRealms
         internal static readonly string[] LegacyNames = { "NEERA_ROMANCE", "DORN_ROMANCE_2", "RASAAD_ROMANCE", "BD_HAVE_SOD" };
         internal readonly string Name;
         internal readonly GlobalVariable Local, Compared;
+        // A live guide can show a newer saved revision alongside the editor's original draft.
+        readonly GlobalVariable saved;
         internal string Caption, Detail, Category;
         internal bool CrossGame;
         internal bool Changed { get { return Local != null && Local.Changed; } }
         internal int? Value { get { return Local == null ? null : Local.Value; } }
-        internal int? Original { get { return Local == null ? null : Local.Original; } }
+        internal int? Original { get { return saved==null || (saved!=Local && saved.ReadOnlyReason!=null) ? null : saved.Original; } }
         internal int? OtherValue { get { return Compared == null ? null : Compared.Value; } }
         internal bool Comparable { get { return CanCompare(Local,Compared); } }
         internal static bool CanCompare(GlobalVariable left,GlobalVariable right)
@@ -78,7 +80,7 @@ namespace ThreeRealms
         {
             return !CanCompare(left,right) || (left == null ? null : left.Value) != (right == null ? null : right.Value);
         }
-        internal string OriginalText { get { return Local != null && Local.ReadOnlyReason != null ? "無法判讀" : Format(Original); } }
+        internal string OriginalText { get { return saved != null && saved.ReadOnlyReason != null ? "無法判讀" : Format(Original); } }
         internal string ValueText { get { return Local != null && Local.ReadOnlyReason != null ? "無法判讀" :
             Changed && !Value.HasValue ? "待刪除" : Format(Value); } }
         internal string ComparisonText { get { return Compared != null && Compared.ReadOnlyReason != null ? "無法判讀" : Format(OtherValue); } }
@@ -93,9 +95,14 @@ namespace ThreeRealms
         }
 
         internal WorldEntry(string name, GlobalVariable local, GlobalVariable compared, bool baldursGate, ResourceCatalog catalog)
+            : this(name,local,compared,baldursGate,catalog,null) {}
+
+        internal WorldEntry(string name, GlobalVariable local, GlobalVariable compared, bool baldursGate, ResourceCatalog catalog,
+            GlobalVariables latest)
         {
             Name = name;
             Local = local;
+            saved = latest==null ? local : latest.Find(name);
             Compared = compared;
             string key = name.ToUpperInvariant();
             if (key.StartsWith(Death,StringComparison.Ordinal) && key.Length > Death.Length)

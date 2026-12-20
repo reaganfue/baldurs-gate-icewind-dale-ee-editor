@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace ThreeRealms
 {
-    internal sealed class QuestFlowDialog : Form
+    internal sealed partial class QuestFlowDialog : Form
     {
         readonly TextBox query=new TextBox {Name="FlowSearch",AccessibleName="搜尋任務、變數或出處",Dock=DockStyle.Fill};
         readonly ComboBox scope=BagLayout.Choices("流程範圍");
@@ -44,7 +44,8 @@ namespace ThreeRealms
         readonly QuestFlow[] flows;
         readonly Dictionary<string,StoryRule> rules;
         readonly Dictionary<string,List<string>> peopleByKey;
-        readonly GlobalVariables variables,other;
+        GlobalVariables variables;
+        readonly GlobalVariables other;
         WorldReferences index;
         internal enum Inspection { Diagnosis, Plan, Guide }
         internal Func<QuestFlow,QuestStep,Inspection,System.Threading.Tasks.Task<WorldReferences>> Diagnose;
@@ -66,18 +67,19 @@ namespace ThreeRealms
         readonly bool canDiagnose;
         bool binding,cancelled;
         int at=-1;
-        QuestFlow Current { get { return list.SelectedItem as QuestFlow; } }
+        QuestFlow Current { get { return list.SelectedItem as QuestFlow ?? pinned; } }
         internal string SelectedName { get; private set; }
         internal bool SourcesRequested { get; private set; }
         internal sealed class Bookmark
         {
             internal QuestFlow Flow;
             internal int Position,Book,Scope,ScrollTop;
-            internal string Search;
+            internal string Search,Subject;
+            internal int Mode,Level,Trigger,Outcome,Gate;
             internal Bookmark Origin;
             internal bool MatchesPerson(string personKey,bool requireActor)
             {
-                var actor=ActorQuery(StoryCatalog.Query(Search ?? ""));
+                var actor=Mode==3 || Mode==4 ? Subject : ActorQuery(StoryCatalog.Query(Search ?? ""));
                 return actor==null ? !requireActor :
                     String.Equals(StoryCatalog.Death+actor,personKey,StringComparison.OrdinalIgnoreCase);
             }
@@ -88,8 +90,9 @@ namespace ThreeRealms
 
         internal QuestFlowDialog(Font font,string game,QuestFlow[] flows,StoryRule[] rules,string anchor,string slot,string comparison,
             GlobalVariables variables,GlobalVariables other,bool canRead,WorldReferences index,
-            Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script,UiLanguage ui,bool pendingScan=false)
+            Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script,UiLanguage ui,bool pendingScan=false,string variable=null)
         {
+            gameId=game;
             this.ui=ui;
             ice=game=="IWDEE";
             expansionTitle=ice ? "Heart of Winter" : game=="BGEE" ? "Dragonspear" : "Throne of Bhaal";
@@ -106,11 +109,11 @@ namespace ThreeRealms
             Font=font;
             ForeColor=ReferenceUi.Ink;
             BackColor=Color.White;
-            ClientSize=new Size(1100,678);
+            ClientSize=new Size(1140,738);
             MinimumSize=new Size(903,561);
             MinimizeBox=false;
             StartPosition=FormStartPosition.CenterParent;
-            var body=Stack(36,0,42);
+            var body=Stack(36,30,34,34,0,42);
             body.Padding=new Padding(12);
             var header=ReferenceUi.Caption("   任務流程　　　目前槽　"+slot+(comparison==null ? "" : "　　　同代對照　"+comparison));
             Header(header);
@@ -151,6 +154,7 @@ namespace ThreeRealms
             list.ItemHeight=Math.Max(45,Font.Height*2+8);
             list.DrawItem+=DrawFlow;
             library.Controls.Add(list,0,4);
+            total.Name="FlowTotals";
             total.ForeColor=ReferenceUi.Muted;
             library.Controls.Add(total,0,5);
             var browse=ReferenceUi.Table(2);
@@ -161,7 +165,10 @@ namespace ThreeRealms
             library.Controls.Add(browse,0,6);
             panes.Controls.Add(library,0,0);
 
-            var middle=Stack(35,61,0,38);
+            var middle=Stack(30,61,0,38);
+            SizeChanged+=delegate {
+                middle.RowStyles[1].Height=ClientSize.Height<600 ? 28 : 61;
+            };
             middle.Padding=new Padding(3,8,3,0);
             title.Name="FlowTitle";
             title.AutoEllipsis=true;
@@ -197,7 +204,10 @@ namespace ThreeRealms
             buttons.Controls.Add(open,1,0);
             read.Controls.Add(buttons,0,4);
             panes.Controls.Add(read,2,0);
-            body.Controls.Add(panes,0,1);
+            body.Controls.Add(MonitorBar(),0,1);
+            body.Controls.Add(Strip(mode,subject,branch,stepBox,reset),0,2);
+            body.Controls.Add(Strip(level,trigger,outcome,gate,locate),0,3);
+            body.Controls.Add(panes,0,4);
             var footer=ReferenceUi.Table(7);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,163));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -238,7 +248,7 @@ namespace ThreeRealms
                         button==guide ? Inspection.Guide : Inspection.Diagnosis);
                     if(loaded!=null && (loaded!=this.index || !this.canRead) && !cancelled && !IsDisposed && Selection==step)
                     {
-                        this.index=loaded;
+                        SetEvidence(savedData,loaded);
                         this.canRead=true;
                         SelectStep(at);
                     }
@@ -250,14 +260,15 @@ namespace ThreeRealms
                     {
                         button.Text=ui.Text(caption);
                         diagnose.Enabled=guide.Enabled=Selection!=null && canDiagnose;
-                        plan.Enabled=!ice && diagnose.Enabled;
+                        if(stale) diagnose.Enabled=guide.Enabled=false;
+                        plan.Enabled=!ice && diagnose.Enabled && !Moved;
                     }
                 }
             };
             diagnose.Click+=inspect;
             plan.Click+=inspect;
             guide.Click+=inspect;
-            body.Controls.Add(footer,0,2);
+            body.Controls.Add(footer,0,5);
             Controls.Add(body);
             chart.Pick+=SelectStep;
             parent.Click+=delegate {if(at>=0 && Current.Steps[at].Parent>0) SelectStep(Current.Steps[at].Parent-1);};
@@ -283,17 +294,26 @@ namespace ThreeRealms
                 resume=null;
                 if(script!=null) query.Text="@"+script;
             }
-            query.TextChanged+=delegate {origin=null; Filter(null);};
+            SetupBrowser(resume,variable);
+            if(resume!=null)
+            {
+                binding=true;
+                level.SelectedIndex=resume.Level;trigger.SelectedIndex=resume.Trigger;
+                outcome.SelectedIndex=resume.Outcome;gate.SelectedIndex=resume.Gate;
+                binding=false;
+            }
+            query.TextChanged+=delegate {if(!binding){origin=null; Filter(null);}};
             book.SelectedIndexChanged+=delegate {
                 if(binding) return;
                 origin=null;
+                if(mode.SelectedIndex==4) FillSubjects(Subject);
                 Filter(at<0 ? null : Current.Steps[at].Key);
             };
             otherBook.Click+=delegate {ChangeBook();};
             previousHit.Click+=delegate {MoveHit(-1);};
             nextHit.Click+=delegate {MoveHit(1);};
             scope.SelectedIndexChanged+=delegate {if(!binding) Filter(at<0 ? null : Current.Steps[at].Key);};
-            list.SelectedIndexChanged+=delegate { if(!binding) Display(null); };
+            list.SelectedIndexChanged+=delegate { if(!binding) {pinned=null;Display(null);} };
             open.Click+=delegate {Finish(open);};
             sources.Click+=delegate {Finish(sources);};
             people.Click+=delegate {Finish(people);};
@@ -306,8 +326,11 @@ namespace ThreeRealms
                 binding=true;
                 try {UiLanguage.RefreshLabels(book);UiLanguage.RefreshLabels(scope);}
                 finally {binding=false;}
+                SyncCaption();
+                FormatBrowser(mode.SelectedIndex,Subject);
+                Navigation();
                 list.Invalidate();
-                if(Current!=null) chart.Translate(ui);
+                if(Current!=null) {chart.Translate(ui);MarkChart();}
                 RenderHeading();
                 RenderSelection();
             });
@@ -339,7 +362,7 @@ namespace ThreeRealms
             using(var brush=new SolidBrush(selected ? ReferenceUi.Plum : e.Index%2==0 ? ReferenceUi.Paper : Color.White))
                 e.Graphics.FillRectangle(brush,e.Bounds);
             var rect=Rectangle.Inflate(e.Bounds,-7,-2);
-            TextRenderer.DrawText(e.Graphics,ui.Text(flow.Title),Font,rect,selected ? Color.White : ReferenceUi.Ink,
+            TextRenderer.DrawText(e.Graphics,(kinds[flow]==0 ? T("未分類 · ","Unclassified · ") : "")+ui.Text(flow.Title),Font,rect,selected ? Color.White : ReferenceUi.Ink,
                 TextFormatFlags.WordBreak|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
             e.DrawFocusRectangle();
         }
@@ -349,8 +372,8 @@ namespace ThreeRealms
             switch(scope.SelectedIndex)
             {
                 case 1: return row!=null && row.Value.HasValue;
-                case 2: return row!=null && row.Changed;
-                case 3: return row!=null && row.ReadOnlyReason==null && step.Value.HasValue && row.Value==step.Value;
+                case 2: var original=Draft.Find(step.Key); return original!=null && original.Changed;
+                case 3: var preview=Draft.Find(step.Key); return preview!=null && preview.ReadOnlyReason==null && step.Value.HasValue && preview.Value==step.Value;
                 case 4: return other!=null && WorldEntry.Different(row,other.Find(step.Key));
                 default: return true;
             }
@@ -367,7 +390,8 @@ namespace ThreeRealms
         Bookmark LocationInBook()
         {
             return new Bookmark {Flow=Current,Position=at,Search=query.Text,Book=book.SelectedIndex,
-                Scope=scope.SelectedIndex,Origin=origin,ScrollTop=-chart.AutoScrollPosition.Y};
+                Scope=scope.SelectedIndex,Mode=mode.SelectedIndex,Subject=Subject,
+                Level=level.SelectedIndex,Trigger=trigger.SelectedIndex,Outcome=outcome.SelectedIndex,Gate=gate.SelectedIndex,Origin=origin,ScrollTop=-chart.AutoScrollPosition.Y};
         }
         QuestFlow Destination()
         {
@@ -393,9 +417,10 @@ namespace ThreeRealms
             finally {binding=false;}
             Filter(back==null ? null : back.Key,back,destination);
         }
-        void Filter(string anchor,Bookmark resume=null,QuestFlow destination=null)
+        void Filter(string anchor,Bookmark resume=null,QuestFlow destination=null,bool preserve=false)
         {
             var previous=Current;
+            pinned=null;
             string text=StoryCatalog.Query(query.Text);
             string actor=ActorQuery(text);
             binding=true;
@@ -415,11 +440,11 @@ namespace ThreeRealms
                     for(int i=0;i<flow.Steps.Length;i++)
                     {
                         var step=flow.Steps[i];
-                        if(!Includes(step)) continue;
+                        if(!Includes(step) || !MatchesSubject(flow,step)) continue;
                         List<string> scripts;
                         bool matches=actor==null ? whole || Matches(step,text) :
                             peopleByKey.TryGetValue(step.Key,out scripts) && scripts.Contains(actor,StringComparer.OrdinalIgnoreCase);
-                        if(!matches) continue;
+                        if(!matches || !StatusMatches(flow,i)) continue;
                         if(actor!=null)
                         {
                             if(flow.Book==QuestBook.Main && firstMain==null) firstMain=flow;
@@ -430,8 +455,9 @@ namespace ThreeRealms
                     }
                     if(hits.Count>before) list.Items.Add(flow);
                 }
-                var exact=hits.FirstOrDefault(h=>h.Key==anchor || String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase));
+                var exact=hits.FirstOrDefault(h=>String.Equals(h.Key,anchor,StringComparison.OrdinalIgnoreCase) || String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase));
                 if(resume!=null && list.Items.Contains(resume.Flow)) list.SelectedItem=resume.Flow;
+                else if(preserve && resume!=null) pinned=resume.Flow;
                 else if(destination!=null && list.Items.Contains(destination)) list.SelectedItem=destination;
                 else if(list.Items.Count>0)
                     list.SelectedItem=previous!=null && list.Items.Contains(previous) &&
@@ -447,6 +473,13 @@ namespace ThreeRealms
         {
             var flow=Current;
             total.Text=ui.English ? list.Items.Count+" / "+flows.Length+" quests" : "顯示 "+list.Items.Count+" / "+flows.Length+" 條流程";
+            if(mode.SelectedIndex==5)
+            {
+                int n=hits.Select(h=>h.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                if(n==0 && VariableKey!=null && level.SelectedIndex==0 && trigger.SelectedIndex==0 &&
+                    outcome.SelectedIndex==0 && gate.SelectedIndex==0 && scope.SelectedIndex==0) n=1;
+                total.Text=list.Items.Count+T(" 條流程 · "," quests · ")+n+T(" 個代碼"," codes");
+            }
             title.Text=flow==null ? (ui.English ? "  No quests found" : "  找不到相符的任務") :
                 "  "+ui.Text(flow.Title)+"　·　"+flow.Steps.Length+(ui.English ? " steps" : " 個節點");
             summary.Text=flow==null ? (ui.English ? "Try a shorter search or a wider filter." :
@@ -455,20 +488,23 @@ namespace ThreeRealms
         void Display(string anchor,int preferred=-1,Bookmark resume=null)
         {
             var flow=Current;
-            chart.SetRoute(flow,variables);
+            at=-1;
+            Navigation();
+            chart.SetRoute(flow,NoSnapshot ? EmptyGlobals : Draft);
             chart.Translate(ui);
+            MarkChart();
             RenderHeading();
             string text=StoryCatalog.Query(query.Text);
             var matches=hits.Where(h=>h.Flow==flow);
             var found=matches.FirstOrDefault(h=>h.Position==preferred) ??
-                matches.FirstOrDefault(h=>h.Key==anchor) ??
+                matches.FirstOrDefault(h=>String.Equals(h.Key,anchor,StringComparison.OrdinalIgnoreCase)) ??
                 matches.FirstOrDefault(h=>String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase)) ??
                 matches.FirstOrDefault();
             SelectStep(resume!=null && resume.Flow==flow ? resume.Position : found==null ? -1 : found.Position);
             if(resume!=null && resume.Flow==flow && resume.ScrollTop>0)
                 chart.RestoreView(at,resume.ScrollTop);
-            if(anchor!=null && flow!=null && !flows.Any(f=>f.Steps.Any(s=>s.Key==anchor)))
-                status.Text="清單未收錄目前選擇的 "+anchor+"，可改查其他任務。連線僅供查閱。";
+            if(anchor!=null && flow!=null && !flows.Any(f=>f.Steps.Any(s=>String.Equals(s.Key,anchor,StringComparison.OrdinalIgnoreCase))))
+                status.Text=T("未收錄此代碼，可改查其他任務。","No linked quest for this code.")+" "+anchor;
         }
 
         void MoveHit(int direction)
@@ -487,6 +523,7 @@ namespace ThreeRealms
             var hit=hits[(n+hits.Count)%hits.Count];
             if(hit.Flow!=Current)
             {
+                pinned=null;
                 binding=true;
                 try {list.SelectedItem=hit.Flow;}
                 finally {binding=false;}
@@ -499,6 +536,7 @@ namespace ThreeRealms
         {
             SelectionVersion++;
             at=position;
+            Locate();
             chart.Highlight(at);
             RenderSelection();
         }
@@ -517,6 +555,7 @@ namespace ThreeRealms
                 match<0 ? (hits.Count==0 ? "無符合節點" : "查看上下游　符合 "+hits.Count+" 筆") :
                 "符合節點　"+(match+1)+" / "+hits.Count;
             previousHit.Enabled=nextHit.Enabled=hits.Count>(match<0 ? 0 : 1);
+            locate.Enabled=step!=null && !stale;
             open.Enabled=step!=null;
             List<string> linked;
             int count=step!=null && peopleByKey.TryGetValue(step.Key,out linked) ? linked.Count : 0;
@@ -525,24 +564,29 @@ namespace ThreeRealms
                 count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
             diagnose.Enabled=guide.Enabled=step!=null && canDiagnose && !diagnosing;
-            plan.Enabled=!ice && diagnose.Enabled;
+            if(stale) diagnose.Enabled=guide.Enabled=false;
+            plan.Enabled=!ice && diagnose.Enabled && !Moved;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
             status.Text=ui.English ? "Choice and reward unconfirmed." : "數值相符不代表已選過該分支或領過獎勵。";
+            if(NoSnapshot) status.Text=T("未能讀取，請重試。","Unreadable. Please retry.");
+            else if(stale) status.Text=T("資料過期，僅供對照。","Stale. For reference only.");
+            else if(match<0 && step!=null) status.Text=T("已不符合篩選，仍保留目前節點。","Outside filter. Selection retained.");
             if(step==null)
             {
                 stepTitle.Text=keyText.Text=values.Text=detail.Text="";
+                EmptySubject();
                 return;
             }
             var rule=rules[step.Key];
             stepTitle.Text="  "+(at+1).ToString("00")+"　"+ui.Text(step.Title);
             keyText.Text=step.Key;
-            values.Text=ui.Compare(rule,variables,other)+"\r\n"+
+            values.Text=NoSnapshot ? T("未能讀取存檔。","Save unavailable.") : ui.Compare(rule,variables,other,Moved ? baseline.Game.Globals : null)+"\r\n"+
                 (ui.English ? (step.Value.HasValue ? "Reference: "+step.Value+(flow.Shared(step) ? " (shared value)" : "") : "Check original value") :
                 step.Value.HasValue ? "參照　"+step.Value+(flow.Shared(step) ? "　多個分支共用此值" : "") : "僅核對原值");
             string evidence=index==null ? "尚未核對本機索引" :
                 index.Sources(step.Key).Contains(step.Source,StringComparer.OrdinalIgnoreCase) ? "本機有此引用" : "本機未找到此引用";
-            detail.Text=ui.English ? ui.Text(step.Kind)+" · "+ui.Text(step.Title)+"\r\n"+ui.Text(step.Note)+"\r\n\r\n"+
+            detail.Text=Explain()+(step.Reply>=0 ? T("回應 ","Reply ")+step.Reply+"\r\n" : "")+(ui.English ? ui.Text(step.Kind)+" · "+ui.Text(step.Title)+"\r\n"+ui.Text(step.Note)+"\r\n\r\n"+
                 (step.Parent==0 ? "" : "Parent: "+ui.Text(flow.Steps[step.Parent-1].Title)+"\r\n")+
                 "Source: "+step.Source+"\r\n"+(index==null ? "Index not checked" :
                 index.Sources(step.Key).Contains(step.Source,StringComparer.OrdinalIgnoreCase) ? "Reference found" : "Reference not found")+
@@ -552,20 +596,33 @@ namespace ThreeRealms
                 (step.Parent==0 ? "" : "上游　"+flow.Steps[step.Parent-1].Title+"\r\n")+
                 "出處　"+step.Source+"\r\n"+evidence+"\r\n\r\n"+rule.Title+"\r\n"+rule.Description+
                 (canRead ? "" : canDiagnose ? "\r\n\r\n可按「卡關分析…」接續本次索引查詢。" :
-                    "\r\n\r\n請先載入遊戲圖鑑，才能查看引用或分析卡關條件。");
+                    "\r\n\r\n請先載入遊戲圖鑑，才能查看引用或分析卡關條件。"));
         }
         void Finish(Button action)
         {
             // Late WinForms button events can reset DialogResult before invoking Click.
             if(cancelled) {DialogResult=DialogResult.Cancel;return;}
             if(SelectedName!=null) {DialogResult=DialogResult.OK;return;}
-            if(!action.Enabled || at<0 || Current==null) return;
+            if(!action.Enabled) return;
+            if(action==open && at<0 && VariableKey!=null)
+            {
+                SelectedName=VariableKey;
+                DialogResult=DialogResult.OK;
+                return;
+            }
+            if(action==people && Person!=null && at<0)
+            {
+                ProfileAnchor=SelectedName=StoryCatalog.Death+Person;
+                DialogResult=DialogResult.OK;
+                return;
+            }
+            if(at<0 || Current==null) return;
             SourcesRequested=action==sources;
             SelectedName=Current.Steps[at].Key;
             if(action==people)
             {
                 ProfileLocation=LocationInBook();
-                string actor=ActorQuery(StoryCatalog.Query(query.Text));
+                string actor=Person ?? ActorQuery(StoryCatalog.Query(query.Text));
                 List<string> linked;
                 if(actor!=null && peopleByKey.TryGetValue(SelectedName,out linked))
                 {

@@ -13,7 +13,7 @@
 1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and verify the source. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
 3. To edit a test slot, select a member under **Party**. Use **Inventory** to add an item or **Items → Use template** to start a custom design. Check the selected slot and member before saving. **Save** writes a local slot after backup. **Save copy…** creates a new local slot for a complete Steam cloud copy.
-4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress.
+4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress. You can also choose **Main quests**, **Side quests**, **People**, **Companion quests** or **Variables**. From **World & variables → Variables**, select a code and click **Quest lookup…** to open the same map. Filter by trigger, outcome and next-step conditions. The map follows the selected save while open. Use **Refresh now** to recheck it. Unknown means that the available evidence cannot establish what happened.
 5. In **Story & NPCs**, try `Rescuing Dynaheir` in BGEE or `Joining the fight against Bodhi` in BG2EE. **Apply to draft** stages an editable value. Reload the slot in the game after saving to check the result.
 
 6. For a complete route example, search **Quest map…** for `The Rise of Sarevok` in BGEE or `Finding Irenicus in Hell` in BG2EE. In **Story & NPCs**, search `Jaheira · Romance eligibility` to distinguish eligibility from the current relationship.
@@ -89,6 +89,15 @@ English is available for all 546 curated profile titles and summaries across the
 
 從「世界狀態與遊戲變數」進入。要對照本機的腳本或對話，先載入圖鑑。首次查詢時可按「載入腳本索引」，部分入口也會自動掃描。
 
+### 依已存進度查攻略
+
+1. 選好存檔，在「劇情與人物 → 任務流程…」選篇章，再選「主線」「支線」「人物」「夥伴任務」或「變數」。知道代碼時，也能在「變數與事件」選一筆，按「攻略查詢…」直接帶入。沒有對應任務的代碼仍可看已存值。
+2. 點左欄任務，再用分支和節點下拉選單或直接點圖。可分別篩選「已觸發／未觸發／無法判定」、進展和下一步條件。想看完整路線時按「清除篩選」。按「回到目前進度」可定位有依據的節點，有多個選項時自行挑選。
+3. 例如在《冰風之谷》搜尋 `DAMIEN_QUEST`，選「任務」及「進行中」。歸還漁獲並存回同槽後，若階段為 2、具備完成日誌 #34119 且沒有衝突，圖會標示已完成，提示去找加斯帕。即使這條任務已離開篩選清單，仍可看原節點及新結果。
+4. 查詢窗開著時會定期檢查**原先選定的槽**，也可按「立即更新」。讀回較早進度時圖會跟著回退。改存另一槽請回主窗選取。尚未存檔的遊戲事件、編輯草稿及對照槽不會推進已存進度。
+
+若顯示「資料已過期」，先等遊戲存完再重試。前一份圖只供對照，首次讀取失敗時僅查靜態攻略。若顯示「編輯基準已變更」，請保留並核對原草稿，再回主窗重讀。同步不寫入存檔，也不會選擇劇情分支。
+
 ### 冰風之谷三篇攻略
 
 選擇《冰風之谷：加強版》及一份存檔，按「載入圖鑑」。在「劇情與人物 → 任務流程…」切換篇章，搜尋下列代碼。第一次查看「卡關分析…」或「下一步攻略…」時，請等本機索引讀取完成。
@@ -126,6 +135,7 @@ English is available for all 546 curated profile titles and summaries across the
 
 | 手邊的線索 | 操作 | 可以看見什麼 |
 | --- | --- | --- |
+| 想從變數找攻略 | 「變數與事件」選一筆，按「攻略查詢…」 | 查關聯節點及來源。用「前往紀錄」返回原列。 |
 | 知道任務名稱，想找下一步 | 「劇情與人物 → 任務流程…」選節點，按「下一步攻略…」 | 看已存值、草稿與可能的後續。右側選對話位置可查角色原文及玩家答覆。 |
 | 好幾個分支都符合現在的進度 | 在「下一步攻略…」左下切換「可能寫入」與「符合的讀取條件」 | [分辨同值來源](#如何解讀攻略)，查哪一段對話可能留下這個值，以及誰會再檢查它。 |
 | 任務卡住了 | 選節點後按「卡關分析…」 | 切換腳本段落或對話回應，分開看前置判斷與後續動作。物品與擇一條件須回遊戲核對。 |
@@ -172,7 +182,7 @@ English is available for all 546 curated profile titles and summaries across the
 
 ### 目前收錄範圍
 
-| 第 55 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
+| 第 58 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 一代與《龍矛圍城》 | 546 | 1,625 | 213 | 1,165 | 228 |
 | 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,045 | 234 |
@@ -184,6 +194,8 @@ English is available for all 546 curated profile titles and summaries across the
 劇情條件含《柏德之門》6 項和《冰風之谷》143 項唯讀攻略。表中只計已整理的內容，遊戲和模組仍有未收錄的支線與人物。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
 
 第 53～55 輪使用《冰風之谷》2.7.3.0 安裝資源及 12 份 Steam 雲端進度副本。部分進度曾經編輯。兩份有製盾等待紀錄，四份有歸還漁獲的完成日誌。附魔、老傑德結局、巢狀容器及不同開口者另用隔離變體測試。遊戲內實際觸發、領取和另存重讀仍待驗證。
+
+第 56～58 輪可查 445 條流程，432 條已分到主線、支線或夥伴任務。二代另有 13 條保留在「全部任務」並標示未分類。觸發判讀目前涵蓋明斯克催促、凱東部分家事、達米恩、老傑德、製盾、附魔與石棺等特定節點。[逐篇範圍及限制](DevelopmentPlan.md#第五十六至五十八輪隔離驗收)列出判讀範圍。缺值、多個來源共用同值或缺乏可靠規則時保留「無法判定」。任務沒有整體判讀規則時只列節點摘要。
 
 第 43 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
@@ -262,6 +274,7 @@ English is available for all 546 curated profile titles and summaries across the
 | 查營門替代回應、魔嘴、支線與人物關係 | [第 47～49 輪 · 冰風之谷進度與關係圖](DevelopmentPlan.md#第四十七至四十九輪開發規格) · [PR #45](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/45) |
 | 查回報結果、袋內線索、製盾時間與三篇支線 | [第 50～52 輪 · 冰風之谷完成判讀與雙語攻略](DevelopmentPlan.md#第五十至五十二輪開發規格) · [PR #46](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/46) |
 | 查製盾報價、附魔、結算、袋中袋及同一位隊員的對話資格 | [第 53～55 輪 · 冰風之谷委託、對話與三篇支線](DevelopmentPlan.md#第五十三至五十五輪開發規格) · [PR #48](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/48) |
+| 依人物、夥伴、任務或變數找分支，按已存進度篩選並自動更新圖 | [第 56～58 輪 · 攻略與變數查詢](DevelopmentPlan.md#攻略與變數查詢及進度同步規格) · [PR #49](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/49) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 

@@ -18,6 +18,7 @@ namespace ThreeRealms
         static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
         readonly Dictionary<string,string> locations = new Dictionary<string,string>(Names);
         readonly Dictionary<string,string> parents = new Dictionary<string,string>(Names);
+        internal bool ArchiveRead { get; private set; }
         internal bool Unknown { get; private set; }
         internal byte[] DungeonArea { get; private set; }
 
@@ -91,6 +92,7 @@ namespace ThreeRealms
                     archives[0].Position=0;
                     result.ReadArchive(archives[0],archives[0].Length,candidates,direct,savedRoots,catalog);
                 }
+                result.ArchiveRead=true;
                 return session.ExternallyChanged() ? new IwdContainers { Unknown=true } : result;
             }
             catch(IOException) { return new IwdContainers { Unknown=true }; }

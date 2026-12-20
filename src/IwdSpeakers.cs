@@ -80,14 +80,19 @@ namespace ThreeRealms
             return String.Join("\r\n",lines);
         }
 
+        internal static bool? AdviceEligible(Actor actor)
+        {
+            int? intelligence=BaseAbility(actor.Intelligence), charisma=BaseAbility(actor.Charisma);
+            return (intelligence.HasValue ? intelligence>=16 : (bool?)null) &
+                (charisma.HasValue ? charisma>=15 : (bool?)null);
+        }
         string AdviceSpeakers(bool en)
         {
             var members=save.Actors.Select(actor=>{
                 int? intelligence=BaseAbility(actor.Intelligence), charisma=BaseAbility(actor.Charisma);
                 string first=(en ? "INT=" : "智力=")+(intelligence.HasValue ? intelligence.ToString() : Result(null,en));
                 string second=(en ? "CHA=" : "魅力=")+(charisma.HasValue ? charisma.ToString() : Result(null,en));
-                bool? eligible=(intelligence.HasValue ? intelligence>=16 : (bool?)null) &
-                    (charisma.HasValue ? charisma>=15 : (bool?)null);
+                bool? eligible=AdviceEligible(actor);
                 return SpeakerName(actor)+" · "+first+" · "+second+" · "+Result(eligible,en);
             });
             return (en ? "S2/R11 or S12/R39 · The same speaker needs INT ≥ 16 and CHA ≥ 15. Base stats in this slot:\r\n"
