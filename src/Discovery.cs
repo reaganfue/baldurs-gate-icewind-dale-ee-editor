@@ -290,17 +290,18 @@ namespace ThreeRealms
         const long MaxGam = 256L * 1024 * 1024;
         const long MaxArchiveContents = 1024L * 1024 * 1024;
         static readonly Dictionary<string,Slot> checkedHeaders = new Dictionary<string,Slot>(StringComparer.OrdinalIgnoreCase);
-        private Slot(FileInfo info, DateTime savedAt, int partySize)
+        private Slot(FileInfo info, DateTime savedAt, int partySize, string publishedPath = null)
         {
-            GamPath = info.FullName;
+            GamPath = publishedPath ?? info.FullName;
             Modified = info.LastWriteTime;
             SavedAt = savedAt;
             PartySize = partySize;
             Length = info.Length;
             IsCloud = IsArchive(info.Name);
-            string collection = info.Directory.Parent == null ? "" : info.Directory.Parent.Name;
+            var directory = new DirectoryInfo(Path.GetDirectoryName(GamPath));
+            string collection = directory.Parent == null ? "" : directory.Parent.Name;
             Label = IsCloud ? Path.GetFileNameWithoutExtension(info.Name) + " 〔Steam 雲端副本〕"
-                : info.Directory.Name + (GameProfile.Collections.Contains(collection, StringComparer.OrdinalIgnoreCase)
+                : directory.Name + (GameProfile.Collections.Contains(collection, StringComparer.OrdinalIgnoreCase)
                   && !String.Equals(collection, "save", StringComparison.OrdinalIgnoreCase) ? " 〔" + collection + "〕" : "");
         }
         public override string ToString() { return Label; }
@@ -397,8 +398,14 @@ namespace ThreeRealms
             using (var zip = new ZipArchive(file, ZipArchiveMode.Read, false, Encoding.UTF8))
             {
                 var original = Gam(zip);
-                if (!zip.Entries.Any(e => String.Equals(e.FullName, "BALDUR.SAV", StringComparison.OrdinalIgnoreCase)))
+                var saves = zip.Entries.Where(e => String.Equals(e.FullName, "BALDUR.SAV", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (saves.Count == 0)
                     throw new InvalidDataException("這份雲端存檔缺少 BALDUR.SAV，無法還原完整槽位。");
+                const string invalidSav = "雲端存檔的 BALDUR.SAV 重複或檔頭無效，無法另存本機新槽。";
+                if (saves.Count != 1 || saves[0].Length < 8) throw new InvalidDataException(invalidSav);
+                using (var input = saves[0].Open())
+                    if (Encoding.ASCII.GetString(ReadExactly(input, 8)) != "SAV V1.0")
+                        throw new InvalidDataException(invalidSav);
                 Directory.CreateDirectory(stage);
                 try
                 {
@@ -415,9 +422,14 @@ namespace ThreeRealms
                             else using (Stream input = entry.Open()) CopyExactly(input,output,entry.Length);
                         }
                     }
+                    // Capture metadata before publishing. A failed reread after the
+                    // rename must not turn an already-created slot into a failed export.
+                    var info = new FileInfo(Path.Combine(stage, original.FullName));
+                    var saved = SavedTime(info);
+                    info.Refresh();
+                    if (info.Length != editedGam.Length) throw new InvalidDataException("存檔讀取不完整。");
                     string target = PublishSlot(stage, root, cloudPath);
-                    var info = new FileInfo(Path.Combine(target, original.FullName));
-                    return new Slot(info, SavedTime(info), partySize);
+                    return new Slot(info, saved, partySize, Path.Combine(target, original.FullName));
                 }
                 finally
                 {

@@ -423,6 +423,17 @@ namespace ThreeRealms
         static int Main(string[] args)
         {
             Application.EnableVisualStyles();
+            const string pathHint = @"X:\Test\000000012-Edited\BALDUR.GAM";
+            string notice = UiLanguage.EnglishMessage("這份雲端草稿已另存，請先核對本機槽：" + pathHint);
+            Need(notice.Contains("already saved") && notice.EndsWith(pathHint), "Cloud retry needs a translated destination");
+            const string backupPath = @"X:\Test\game";
+            string pending = UiLanguage.EnglishMessage("上次整合《龍矛圍城》尚未完成核對。請先保留現況，依使用說明檢查備份，勿重複安裝。\r\n"+backupPath);
+            string partial = UiLanguage.EnglishMessage("備份未完成，尚未整合遊戲。請勿使用這份暫存備份還原：\r\n"+backupPath+".partial\r\nlocked");
+            string failed = UiLanguage.EnglishMessage("I/O error\r\n整合未通過核對，已停止套用。請保留現況與完整備份：\r\n"+backupPath);
+            Need(pending.Contains("Do not reinstall") && pending.EndsWith(backupPath) &&
+                partial.Contains("Do not restore") && partial.EndsWith(backupPath+".partial\r\nlocked") &&
+                failed.Contains("Keep") && failed.StartsWith("I/O error") && failed.EndsWith(backupPath),
+                "Missing English merge recovery instructions or lost paths");
             var directory=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"EditorLocale-"+Guid.NewGuid().ToString("N")));
             try
             {

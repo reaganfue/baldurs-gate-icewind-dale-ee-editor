@@ -186,6 +186,12 @@ namespace ThreeRealms
                         PutUInt32(result, 0x3C, (uint)(part.Data.Length / GlobalVariables.RowSize));
                     }
                     Buffer.BlockCopy(part.Data, 0, result, target, part.Data.Length);
+                    if (part != globals)
+                    {
+                        RestoreEmptyTable(part, result, target, 0x2bc); // inventory
+                        if (RestoreEmptyTable(part, result, target, 0x2c4)) // effects
+                            result[target + 0x33] = original[part.Start + 0x33];
+                    }
                     target += part.Data.Length;
                     source = part.Start + part.Size;
                 }
@@ -211,6 +217,19 @@ namespace ThreeRealms
                 }
                 return result;
             }
+        }
+
+        // Adding the first entry can move an empty table to the end of the CRE.
+        // On undo, restore the original representation without mutating the draft.
+        private bool RestoreEmptyTable(Replacement part, byte[] result, int target, int field)
+        {
+            if (BitConverter.ToUInt32(original,part.Start+field+4)!=0 ||
+                BitConverter.ToUInt32(part.Data,field+4)!=0 ||
+                BitConverter.ToInt32(part.Data,field)!=part.Data.Length) return false;
+            uint offset = BitConverter.ToUInt32(original,part.Start+field);
+            if (part.Delta==0 || offset==0 || offset==uint.MaxValue)
+                PutUInt32(result,target+field,offset);
+            return true;
         }
 
         private static void ClearQuickReferences(byte[] data, int entry, ulong clearedSlots)

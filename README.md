@@ -1,5 +1,7 @@
 # 柏德之門與冰風之谷修改器
 
+**v1.0.0-rc.1 候選版**　[第 65～66 輪封版規格與驗收範圍](ReleaseSpecV1.md)。目前只建議使用隔離副本。三作在遊戲內讀槽、另存再讀和還原仍待實測。下方的 `main.zip` 隨主分支更新，核對候選版時請使用固定版本的 ZIP。
+
 **編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查《柏德之門》的主線與同伴任務。《冰風之谷》本篇與兩部資料片可查 [53 張雙語任務圖、84 筆人物履歷與 41 段人物關係](#冰風之谷三篇攻略)。
 
 玩《柏德之門》時，如果只記得一句台詞、想找某位隊友的下一段劇情，或想知道一代的選擇怎麼影響二代，可以從中文名稱或對話開始查。修改器會把存檔裡的數值、任務分支和本機遊戲的腳本放在一起，讓你先看依據，再決定要不要改。
@@ -9,6 +11,8 @@
 > 任務圖和人物履歷會顯示未走過的分支，可能包含劇透。只想查攻略時，直接查看即可，無須儲存存檔。
 
 ## English quick start
+
+**v1.0.0-rc.1 is a release candidate.** Use isolated copies only. In-game loading, re-saving and recovery still need verification in all three games. The source link below follows the main branch. For a repeatable test, extract the named candidate ZIP into a fresh folder. Keep your previous editor folder, backups, designs and settings separate.
 
 1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and verify the source. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
@@ -28,6 +32,10 @@
 14. Try `CDPelts` for Orrick’s cloak and armor, `Know_Edion` for the first conversation with Skaldar, and `AR9701_visited` for the southwest tower riddle. Open **Conditions…** on the selected step to check local evidence.
 
 English is available for all 546 curated profile titles and summaries across the three games, 53 Icewind Dale maps and 47 Baldur’s Gate maps. Game dialogue follows the selected data language. Some older tools, including detailed dialogue and script section windows, still show Chinese. Tests used installed IWDEE resources, 12 isolated cloud save copies and controlled changes in memory. In-game outcomes remain unverified.
+
+**Recovery.** After an interruption or a failed reload, check the saved path and existing local copies before trying again. Reopening the cloud source starts a new session and can create a second slot. In **Open backups**, match the game, time and slot. Skip any path containing a folder ending in `.partial`. Close the game and editor, preserve the current slot elsewhere and copy the entire backed-up slot back under its original save root. Restore just the GAM only if you originally opened a standalone GAM without a companion SAV. Reopen and check the party and values.
+
+**Shared files.** Applying a custom item can affect every save that uses its code. Back up the entire installation before applying it, including the text tables. To undo installation changes, keep the current installation separately and restore a verified complete copy to its original location. For a Dragonspear merge, use the verified pre-merge backup beside the installation. Keep matching saves and item definitions together.
 
 ## 支援哪些遊戲
 
@@ -267,8 +275,9 @@ English is available for all 546 curated profile titles and summaries across the
 - **存檔被遊戲或其他程式更新**　先記下草稿，按「重新載入」或 `F5`，對照新進度再輸入。不要直接覆蓋另一份新進度。
 - **已經寫回本機槽**　按「開啟備份」，核對遊戲、時間及槽名。關閉遊戲和修改器，先將現有進度移到別處保留。還原後重新載入，核對隊員與數值。
   - **完整槽**　若本機 GAM 所在資料夾有 `.sav`，即使直接開啟 GAM，也會備份整槽。把完整的備份槽資料夾放回該遊戲的存檔根目錄，避免混用新舊檔案。
-  - **單一檔案**　若備份只有 GAM，將該檔放回原先開啟的位置。
-- **要還原自製物品或 DLC 整合**　存檔備份只保留當時的持有狀態。物品定義要另行套用，DLC 整合要使用安裝目錄旁已核對完成的整份備份。請勿使用以 `.partial` 結尾的資料夾還原。
+  - **單一檔案**　只有原先開啟的 GAM 沒有同目錄的 SAV 時，才單獨將備份 GAM 放回原位置。備份路徑中任何一層資料夾以 `.partial` 結尾，都代表這份備份尚未確認完整，請勿用來還原。
+- **儲存中斷或無法重讀**　先核對提示中的輸出位置、原槽、備份及本機新槽。已寫入就重新開啟核對。結果不明時保留現況，勿重送。重新開啟雲端來源後再另存，可能建立第二個槽。
+- **還原自製物品或 DLC 整合**　套用同代碼物品會影響所有引用它的存檔。套用前請另備份整份遊戲安裝，含文字表。還原時關閉遊戲和修改器，將現有安裝移到別處保留，再把完整備份複製回原路徑。龍矛整合使用安裝目錄旁已核對完成的整合前備份。存檔與物品定義需配對還原。
 
 ## 近期更新
 
@@ -292,6 +301,8 @@ English is available for all 546 curated profile titles and summaries across the
 | 查堡壘結算、跨篇交接、夥伴與戀愛、錯過事件和多入口下一步 | [第 62～64 輪 · 跨篇任務及複合條件](DevelopmentPlan.md#第六十二至六十四輪隔離驗收) · [PR #51](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/51) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
+
+第 65～66 輪修正了不完整備份的辨識、雲端另存重試、空背包與效果表還原、首次套用自製物品中斷後的復原。詳見[候選版紀錄](DevelopmentPlan.md#第六十五至六十六輪封版驗收)。
 
 ## 手動建置
 

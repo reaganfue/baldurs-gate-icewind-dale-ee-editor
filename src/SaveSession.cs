@@ -20,6 +20,7 @@ namespace ThreeRealms
         private readonly string folder;
         private readonly Dictionary<string, string> baseline;
         private readonly string quickStamp;
+        private string publishedCloudSlot;
         private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
         private static readonly Regex TemporaryName = new Regex(@"^\.editor-[0-9a-f]{32}(?:\.previous)?(?:\.tmp)?$",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private const string Conflict = "遊戲或其他程式已變更這個存檔。請重新載入，再套用修改。";
@@ -171,6 +172,8 @@ namespace ThreeRealms
                 {
                     try { held = mutex.WaitOne(0); } catch (AbandonedMutexException) { held = true; }
                     if (!held) throw new IOException("另一個修改器正在儲存同一個槽位。");
+                    if (publishedCloudSlot != null)
+                        throw new IOException("這份雲端草稿已另存，請先核對本機槽：" + publishedCloudSlot);
                     var locks = new Dictionary<string, FileStream>(Names);
                     try
                     {
@@ -184,14 +187,21 @@ namespace ThreeRealms
                             if (Hash(stream) != baseline[Relative(file)]) throw new IOException(Conflict);
                         }
                         if (Cloud ? Digest(Slot.ReadGam(Target)) == newDigest : baseline[Relative(Target)] == newDigest) return null;
-                        string backup = Path.Combine(backupRoot, profile.Id, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N").Substring(0,8), Cloud ? Path.GetFileNameWithoutExtension(Target) : new DirectoryInfo(folder).Name);
+                        string batch = Path.Combine(backupRoot, profile.Id, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N").Substring(0,8));
+                        string name = Cloud ? Path.GetFileNameWithoutExtension(Target) : new DirectoryInfo(folder).Name;
+                        string backup = Path.Combine(batch, name);
                         // Never put a backup inside the slot tree being snapshotted.
                         if (full && Path.GetFullPath(backup).StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) throw new IOException("備份位置不能在目前的存檔槽裡。");
-                        Directory.CreateDirectory(backup);
-                        if(full) foreach(string directory in Walk(folder,true))Directory.CreateDirectory(Path.Combine(backup,Relative(directory)));
+                        // An interrupted copy must never look like a completed single-GAM backup.
+                        // Match the 28-character final directory so legacy MAX_PATH
+                        // limits do not reject an otherwise valid long cloud filename.
+                        string stage = Path.Combine(backupRoot, profile.Id, Guid.NewGuid().ToString("N").Substring(0,20) + ".partial");
+                        string copying = Path.Combine(stage, name);
+                        Directory.CreateDirectory(copying);
+                        if(full) foreach(string directory in Walk(folder,true))Directory.CreateDirectory(Path.Combine(copying,Relative(directory)));
                         foreach (var entry in locks)
                         {
-                            string copy = Path.Combine(backup, entry.Key);
+                            string copy = Path.Combine(copying, entry.Key);
                             Directory.CreateDirectory(Path.GetDirectoryName(copy));
                             entry.Value.Position = 0;
                             using (var output = new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -199,9 +209,11 @@ namespace ThreeRealms
                             if (HashFile(copy) != baseline[entry.Key]) throw new IOException("備份驗證失敗，請檢查可用空間。");
                         }
                         if (Fingerprint() != quickStamp) throw new IOException(Conflict);
+                        Directory.Move(stage, batch);
                         if (Cloud)
                         {
                             resultingPath = Slot.ExportCloud(Target, cloudDestination, changed).GamPath;
+                            publishedCloudSlot = resultingPath;
                         }
                         else ReplaceLocal(changed, newDigest, backup);
                         return backup;

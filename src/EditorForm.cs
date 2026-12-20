@@ -521,8 +521,9 @@ namespace ThreeRealms
                 DisplaySaveLocation(target);
                 int selectedActor=actors.SelectedIndex;
                 try { session=new SaveSession(target); }
-                catch(IOException ex)
+                catch(Exception ex)
                 {
+                    if(!(ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)) throw;
                     session=null;BindActors(-1);EnableState();Scan(true,true);
                     SetNote("已儲存，正在等候重新讀取。原始備份：" + backup + "　" + ex.Message,
                         "Saved. Waiting to reload. Backup: "+backup+"  "+UiLanguage.EnglishMessage(ex.Message));return;

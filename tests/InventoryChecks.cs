@@ -115,6 +115,30 @@ internal static class InventoryChecks
         Need(first.Entries.Single().Slots.Single() == 21 && first.Remove(0, wand, 1).SequenceEqual(empty), "Empty inventory before slots");
         D(empty, 0x2bc, 0);
         Need(new Inventory(new Inventory(empty).Add(wand, 1)).Entries.Count == 1, "Zero offset and empty inventory");
+        foreach (int offset in new[] {0, -1, empty.Length, 0x2d5})
+        {
+            // Preserve both null sentinels and the legal end-of-file offset.
+            D(empty,0x2bc,offset);
+            D(empty,0x2c4,offset);
+            empty[0x33] = (byte)(offset==-1 || offset==empty.Length ? 1 : 0);
+            const int party = 0xb4, at = party + 0x160;
+            var gam = new byte[at + empty.Length];
+            Txt(gam,0,"GAMEV2.0"); D(gam,0x20,party); D(gam,0x24,1);
+            D(gam,party+4,at); D(gam,party+8,empty.Length);
+            Buffer.BlockCopy(empty,0,gam,at,empty.Length);
+            var save = SaveData.Parse(gam);
+            var actor = save.Actors.Single();
+            actor.Creature = new ActorBonuses(actor.Creature).Set(ActorBonus.Damage,9);
+            Need(new ActorBonuses(SaveData.Parse(save.Bytes).Actors.Single().Creature).Get(ActorBonus.Damage)==9,
+                "Active bonus lost its effect data");
+            actor.Creature = new ActorBonuses(actor.Creature).Set(ActorBonus.Damage,0);
+            Need(gam.SequenceEqual(save.Bytes),"Empty effect header changed after add/remove: "+offset);
+            actor.Creature = new Inventory(actor.Creature).Add(wand,1);
+            Need(new Inventory(SaveData.Parse(save.Bytes).Actors.Single().Creature).Entries.Single().Code==wand.Code,
+                "Nonempty inventory must keep its item offset");
+            actor.Creature = new Inventory(actor.Creature).Remove(0,wand,1);
+            Need(gam.SequenceEqual(save.Bytes),"Empty inventory pointer changed after add/remove: "+offset);
+        }
     }
 
     static void ClearanceAndReload()

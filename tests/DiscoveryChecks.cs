@@ -129,12 +129,37 @@ internal static class DiscoveryChecks
             string bad = Path.Combine(remote,"save_000000003-bad.cloud");
             using (var zip = new ZipArchive(File.Create(bad),ZipArchiveMode.Create))
             {
-                Entry(zip, "BALDUR.GAM", gam); Entry(zip, "BALDUR.SAV", new byte[]{1});
+                Entry(zip, "BALDUR.GAM", gam); Entry(zip, "BALDUR.SAV", Encoding.ASCII.GetBytes("SAV V1.0"));
                 Entry(zip, "invalid/name", new byte[]{1});
             }
             try { Slot.ExportCloud(bad,dest,gam); throw new Exception("accepted malformed archive"); }
             catch (InvalidDataException) { }
             Check(Directory.GetDirectories(dest).Length==4, "incomplete import left on disk");
+            foreach (var data in new byte[][] { null, new byte[0], new byte[]{83,65,86}, Encoding.ASCII.GetBytes("BAD V1.0") })
+            {
+                string invalid = Path.Combine(remote,"save_000000004-bad.cloud");
+                using (var zip = new ZipArchive(File.Create(invalid),ZipArchiveMode.Create))
+                {
+                    Entry(zip,"BALDUR.GAM",gam);
+                    if (data!=null) Entry(zip,"BALDUR.SAV",data);
+                }
+                var before = HashFile(invalid);
+                try { Slot.ExportCloud(invalid,dest,gam); throw new Exception("Published missing or invalid SAV"); }
+                catch (InvalidDataException e) { Check(e.Message.Contains("BALDUR.SAV"), "Missing SAV diagnosis"); }
+                Check(HashFile(invalid).SequenceEqual(before) && Directory.GetDirectories(dest).Length==4,
+                    "Invalid SAV modified the source or left a partial slot");
+            }
+            string duplicate = Path.Combine(remote,"save_000000005-duplicate.cloud");
+            using (var zip = new ZipArchive(File.Create(duplicate),ZipArchiveMode.Create))
+            {
+                Entry(zip,"BALDUR.GAM",gam);
+                foreach (string name in new[]{"BALDUR.SAV","baldur.sav"})
+                    Entry(zip,name,Encoding.ASCII.GetBytes("SAV V1.0"));
+            }
+            try { Slot.ExportCloud(duplicate,dest,gam); throw new Exception("Accepted duplicate SAV"); }
+            catch (InvalidDataException e) { Check(e.Message.Contains("BALDUR.SAV"), "Missing duplicate SAV diagnosis"); }
+            Check(Directory.GetDirectories(dest).Length==4,"Duplicate SAV left a partial slot");
+            Console.WriteLine("PASS missing, empty, truncated, duplicate and unrecognized SAV rejected without publishing a slot");
             foreach (string cloud in args) RoundTrip(cloud, dest);
             Console.WriteLine("Discovery and export PASS; real archives read " + args.Length);
         }

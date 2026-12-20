@@ -79,6 +79,40 @@ internal static class SessionChecks
         Console.WriteLine("PASS local full-slot backup, nested sibling and portrait, unchanged commit, reread, same-time SAV/GAM conflicts, new file detection");
     }
 
+    static void InterruptedBackup(string tmp, string source)
+    {
+        // Under the launcher's .NET Framework path limit, GAM fits in the backup
+        // but the last sibling does not. The source paths all fit.
+        string slot = Directory.CreateDirectory(Path.Combine(tmp,"short")).FullName;
+        string gam = Path.Combine(slot,"BALDUR.GAM"), result;
+        File.Copy(source,gam);
+        File.WriteAllText(Path.Combine(slot,"BALDUR.SAV"),"SAV V1.0");
+        string last = Path.Combine(slot,new string('z',230-slot.Length)+".bmp");
+        File.WriteAllText(last,"control");
+        string original = Hash(gam);
+        var edit = new SaveSession(gam);
+        uint expected = edit.Game.Gold = ChangedGold(edit.Game.Gold);
+        string root = Path.Combine(tmp,"backups-for-interruption");
+        var profile = GameProfile.All[0];
+        try
+        {
+            edit.Commit(profile,root,null,out result);
+            throw new InvalidDataException("Long backup path did not interrupt the copy");
+        }
+        catch (PathTooLongException) { }
+        Need(Hash(gam)==original && edit.Game.Gold==expected, "Backup failure changed the source or draft");
+        string profileRoot = Path.Combine(root,profile.Id);
+        Need(Directory.GetDirectories(profileRoot).All(p=>p.EndsWith(".partial")),
+            "Interrupted backup was published as a complete backup");
+        File.Delete(last);
+        var retry = new SaveSession(gam);
+        retry.Game.Gold = expected;
+        string saved = retry.Commit(profile,root,null,out result);
+        Need(Hash(Path.Combine(saved,"BALDUR.GAM"))==original && File.Exists(Path.Combine(saved,"BALDUR.SAV"))
+            && SaveData.Load(gam).Gold==expected, "Backup retry or reread failed");
+        Console.WriteLine("PASS interrupted backup kept separate, original and draft preserved, retry verified");
+    }
+
     static void Cloud(string tmp, string source)
     {
         var profile = GameProfile.All[2];
@@ -95,6 +129,15 @@ internal static class SessionChecks
         Need(Hash(Path.Combine(backup,Path.GetFileName(cloud))) == original && Hash(cloud) == original, "Cloud archive backup");
         Need(SaveData.Load(result).Gold == expected && result.StartsWith(dest + Path.DirectorySeparatorChar), "Exported local GAM reopened");
         string saved = Path.GetDirectoryName(result);
+        // Simulate losing the success response before the editor can switch to the local slot.
+        string replay;
+        try
+        {
+            session.Commit(profile,backups,dest,out replay);
+            throw new InvalidOperationException("Retry must report the already saved destination");
+        }
+        catch (IOException e) { Need(e.Message.Contains(saved), "Retry must identify the published slot"); }
+        Need(Directory.GetDirectories(dest).Length==1, "Retry of the same cloud draft duplicated a published slot");
         int siblings = 0;
         using (var file = File.OpenRead(source))
         using (var z = new ZipArchive(file,ZipArchiveMode.Read,false,System.Text.Encoding.UTF8))
@@ -116,7 +159,7 @@ internal static class SessionChecks
         string tmp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"ThreeRealms-SessionChecks-"+Guid.NewGuid().ToString("N"))).FullName;
         try
         {
-            Local(tmp,args[0]); Cloud(tmp,args[1]);
+            Local(tmp,args[0]); Cloud(tmp,args[1]); InterruptedBackup(tmp,args[0]);
             Need(Hash(args[0]) == originalGam && Hash(args[1]) == originalCloud, "Fixture source changed");
             Console.WriteLine("PASS SHA256 of both source fixtures unchanged");
             return 0;
