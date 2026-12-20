@@ -249,6 +249,36 @@ namespace ThreeRealms
             new Dictionary<string, List<DialogueRoute>>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> ambiguousDialogues = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> knownDialogues = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string,string> containerTransfers =
+            new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+
+        // Identify a single container checking and consuming its own item. A party check
+        // or an unrelated DestroyItem in another rule cannot supply the same evidence.
+        internal bool ContainerTransfer(string source,string key,string item)
+        {
+            string value;
+            return containerTransfers.TryGetValue(source,out value) &&
+                String.Equals(value,key+"/"+item,StringComparison.OrdinalIgnoreCase);
+        }
+
+        void IndexTransfer(string name,string script)
+        {
+            if(script.Length>2048 || !script.Contains("\n16501 ")) return;
+            var tests=TriggerRecord.Matches(script).Cast<Match>().Where(m=>m.Groups["opcode"].Success).ToArray();
+            if(tests.Length!=2) return;
+            string global=tests[0].Groups["first"].Value, item=tests[1].Groups["first"].Value;
+            if(!global.StartsWith("GLOBAL",StringComparison.OrdinalIgnoreCase)) return;
+
+            // Require one IF/THEN, Contains(item,Myself), and one unconditional response
+            // setting the flag and consuming that item. All three action targets must be empty.
+            const string empty="0 0 0 0 0 0 0 0 0 0 0 0 \"\"OB\n";
+            const string targets="OB\n"+empty+"OB\n"+empty+"OB\n"+empty;
+            string expected="SC\nCR\nCO\nTR\n16399 0 0 0 0 \""+global+"\" \"\" OB\n"+empty+
+                "TR\nTR\n16501 0 0 0 0 \""+item+"\" \"\" OB\n0 0 0 0 0 0 0 1 0 0 0 0 \"\"OB\n"+
+                "TR\nCO\nRS\nRE\n100AC\n30"+targets+"1 0 0 0 0\""+global+"\" \"\" AC\nAC\n"+
+                "169"+targets+"0 0 0 0 0\""+item+"\" \"\" AC\nRE\nRS\nCR\nSC";
+            if(script.Replace("\r\n","\n")==expected) containerTransfers[name]=global.Substring(6)+"/"+item;
+        }
         private readonly Dictionary<string, Dictionary<int, List<DialogueRoute>>> dialogueParents =
             new Dictionary<string, Dictionary<int, List<DialogueRoute>>>(StringComparer.OrdinalIgnoreCase);
         private static readonly DialogueRoute[] NoRoutes = new DialogueRoute[0];
@@ -599,6 +629,7 @@ namespace ThreeRealms
                     !script.EndsWith("\nSC", StringComparison.Ordinal)) throw new InvalidDataException();
                 var conditionEnds = ScanScriptConditions(script, found);
                 ScanScriptActions(script, found, conditionEnds);
+                IndexTransfer(name,script);
             }
             else ScanDialogueResource(reader, offset, length, name, found);
 
@@ -683,10 +714,10 @@ namespace ThreeRealms
                     }
                     if (triggerTable)
                         found.AddSection(table == 0 ? "對話狀態條件" : "對話回應條件", row + 1, text.Conditions);
-                    bool hasReferences = triggerTable ? text.Conditions.Length > 0 || text.Hint.Length > 0 :
-                        text.Actions.Length > 0 || (text.Script!=null &&
-                            (text.Script.StartsWith("TakePartyItem(",StringComparison.OrdinalIgnoreCase) ||
-                             text.Script.StartsWith("AddJournalEntry(",StringComparison.OrdinalIgnoreCase)));
+                    // A short block without a GLOBAL can still gate a reply (alignment, price)
+                    // or change its outcome. Keep it for route matching, not as a global reference.
+                    bool hasReferences = text.Script!=null || (triggerTable ?
+                        text.Conditions.Length>0 || text.Hint.Length>0 : text.Actions.Length>0);
                     if (routeLayout && hasReferences && textPosition >= 48 &&
                         !states.Overlaps(textPosition, textLength) && !transitions.Overlaps(textPosition, textLength) &&
                         !tables.Any(metadata => metadata.Overlaps(textPosition, textLength))) rows[table].Add(row, text);
@@ -1407,7 +1438,8 @@ namespace ThreeRealms
                 PlainIncrement = actions.Length==1 && actions[0].Instruction.IsIncrement && Increment.IsMatch(script);
                 PlainSet = actions.Length==1 && Set.IsMatch(script);
                 // Long, unknown or unreadable blocks cannot confirm an exact dialogue path.
-                if(script.Length>0 && script.Length<=256)
+                // DWYLF S59/R91 includes the journal cleanup after the confrontation.
+                if(script.Length>0 && script.Length<=384)
                     Script=script.Trim().Replace("\r\n","\n");
                 Hint = actions.Length==0 ? DialogueHint(script) : "";
             }

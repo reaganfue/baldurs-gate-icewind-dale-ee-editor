@@ -93,7 +93,8 @@ namespace ThreeRealms
             var slot=new SaveSession(args[1]);
             var save=slot.Game;
             var v=save.Globals;
-            CheckContext(args[0],args[1],args.Length==3 ? args[2] : null);
+            bool returned=args.Length==3 && args[2]=="--returned";
+            if(!returned) CheckContext(args[0],args[1],args.Length==3 ? args[2] : null);
             var settings=new Preferences();
             using(var host=new Form {ShowInTaskbar=false,Width=1150,Height=770})
             using(var world=new WorldStateView(settings) {Dock=DockStyle.Fill})
@@ -107,7 +108,26 @@ namespace ThreeRealms
                 while(!scan.Enabled && DateTime.UtcNow<limit) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
                 if(!scan.Enabled) throw new TimeoutException("Installation index");
                 Get<TabControl>(world,"WorldPages").SelectedIndex=1;
+                if(returned)
+                {
+                    Route(world,"HAILEE_JOKE",4,"已揭穿","Prank exposed","HAILEE_JOKE=4");
+                    Route(world,"SPAWN_GEDDIAN",1,"道別","SPAWN_GEDDIAN=1","Check the farewell");
+                    Route(world,"AR9717_visited",1,"魔嘴完成旗標","MAGICMOUTH_DONE=1","AR9717.ARE","MASTER_QUEST=7");
+                    Open(world,"StorySources",reference=>Open(reference,"DiagnoseReference",report=>{
+                        var detail=Get<TextBox>(report,"DiagnosisCheckpoint").Text;
+                        Check(detail.Contains("MAGICMOUTH_DONE=1") && !detail.Contains("Check the bodies"),
+                            "saved area marker also appears from references");
+                    }));
+                    Check(!slot.ContentChanged(),"Isolated returned slot unchanged");
+                    return failures==0 ? 0 : 1;
+                }
                 v.Set("Caravan_Quest",2);
+                v.Set("Llew_Shield",1);
+                v.Set("Llew_Timer",2000000000);
+                Route(world,"Llew_Shield",1,"存檔遊戲時間（刻度）","LLEW_TIMER (ticks) = 2000000000","DDIRTYLL.DLG");
+                v.Set("Talk_Hailee",1);
+                v.Set("HAILEE_JOKE",2);
+                Route(world,"HAILEE_JOKE",2,"泰柏","S8/R19 Met","DHAILEE.DLG");
                 if(v.Find("Join_Posse")!=null) v.Remove("Join_Posse");
                 Route(world,"Caravan_Quest",2,"重談","S33/R64 Met","S39/R72 Unknown");
                 v.Set("Join_Posse",2);

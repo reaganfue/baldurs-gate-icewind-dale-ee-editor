@@ -7,6 +7,14 @@ namespace ThreeRealms
         internal const string Family="家人", Lead="線索", Aid="協助", Allegiance="從屬";
 
         internal static readonly NpcRelation[] All={
+            new NpcRelation("DAMIEN", "GASPAR", Family, "DAMIEN_QUEST",
+                "加斯帕是達米恩的父親。從橋對岸找回漁獲後，選擇還給達米恩或留下來。再訪加斯帕時，可以從他的答覆看出兒子如何向他說起這件事。",
+                "Gaspar is Damien's father. Retrieve the catch across the bridge and decide whether to give it back or keep it. Revisit Gaspar to hear his response to what Damien told him.",
+                "DDAMIEN.DLG, DGASPAR.DLG"),
+            new NpcRelation("EHOLDJED", "POMAB", Lead, "Drunk_Quest",
+                "老傑德指向波馬在東避風港東北方的商店。答應後去那裡買酒並回老傑德處交付。有勸說選項時也可勸他重新看待喝酒的習慣。",
+                "Old Jed points you to Pomab's shop in northeast Easthaven. If you agree, buy a bottle there and bring it back. A qualified speaker can instead give Jed advice about his drinking.",
+                "DOLDJED.DLG, DPOMAB.DLG"),
             new NpcRelation("JHONEN","ELISIA",Lead,"SIREN_QUEST",
                 "艾莉西亞認出喬南像她曾愛過的祖先。向她取回斷劍，帶給喬南，再回湖邊轉達他的回話。不同回報可寫同一值，請核對日誌和背包。",
                 "Elisia sees in Jhonen the likeness of an ancestor she loved. Collect the broken blade from her, take it to Jhonen, and report back by the lake. Different replies can set the same value. Check the journal and inventory.",
@@ -100,6 +108,22 @@ namespace ThreeRealms
                 "昆恩能為製桶匠泰柏留意生意。先向昆恩談泰柏的需求，再把塔爾歌斯的商機轉告泰柏。轉告另有一個階段。",
                 "Quinn can look for work for Tybald the cooper. Talk to Quinn about the business, then tell Tybald about the opportunity in Targos. Passing on the news has its own stage.",
                 "DQUINN.DLG, DTYBALD.DLG"),
+            new NpcRelation("HAILEE", "PURVIS", Lead, "Know_Purvis THURLOW_MURDER",
+                "海莉會拿松果捉弄挖墓人波維士，也能向隊伍說起他的來歷。後來到瑟羅家對質時，聽過她的說法可讓你認出波維士。",
+                "Hailee teases the gravedigger Purvis with briarcones and can tell the party about him. Her account gives you a way to recognize Purvis when you confront him at the Thurlow home.",
+                "DHAILEE.DLG, DPURVIS.DLG"),
+            new NpcRelation("PURVIS", "BALDEMAR", NpcRelation.Conflict, "THURLOW_MURDER",
+                "波維士指稱博德瑪把十鎮使者錯當成受雇的刺客，並在瑟羅家承認自己動手滅口。到屋內聽他的說法，再追查他逃離後的遭遇。",
+                "Purvis says Baldemar mistook the Ten Towns delegate for the hired assassin, and admits at the Thurlow home that he silenced the couple. Hear him out there, then follow up after he escapes.",
+                "DPURVIS.DLG, LWPRVFND.BCS, LWPRVESC.BCS"),
+            new NpcRelation("MURDAUGH", "KIERAN", Lead, "Know_Kieran",
+                "莫道夫介紹哨音絞架旅店的店主基藍。也可直接向基藍問起住宿或情報。知道店主的名字無法指出由誰介紹。",
+                "Murdaugh introduces Kieran, the proprietor of the Whistling Gallows Inn. You can also ask Kieran directly about rooms or local information. The shared record leaves the speaker unknown.",
+                "DMURDAUG.DLG, DKIERAN2.DLG"),
+            new NpcRelation("MURDAUGH", "QUINN", Lead, "Know_Quinn",
+                "莫道夫會指路給想找祭司的人。問起獨林鎮的祭司後，到旅店對街的金色會所找昆恩。",
+                "Murdaugh gives directions to travelers who need a priest. Ask him where to find one, then visit Quinn at the Golden Lodge across from the inn.",
+                "DMURDAUG.DLG, DQUINN.DLG"),
 
             new NpcRelation("HOBART","GBARD",Allegiance,"Know_Luremaster Know_Hobart_lackey",
                 "霍巴替誘惑大師把訪客帶到城堡。先與北門的幽魂交談，再向庭院藏身處的霍巴查問。深入洞窟後可向瑞凱沙查證霍巴的差事。這裡辨認的是 DHOBART.DLG 的招募者。",
@@ -120,7 +144,15 @@ namespace ThreeRealms
             new NpcRelation("GBARD","LORDM",Allegiance,"AR9712_visited",
                 "誘惑大師生前是瑪路拉德領主的吟遊詩人。到主堡上層找領主的日誌，再查相鄰房的暗門和地牢鑰匙。入場紀錄無法判定有沒有找到日誌或開門。",
                 "The Luremaster was Lord Maluradek's bard. Find the lord's journal upstairs, then look for the secret door and Dungeon Key in the adjacent room. The visit flag cannot verify finding the journal or opening the dungeon.",
-                "DLURE.DLG, LORDM.CRE, AR9712.BCS")
+                "DLURE.DLG, LORDM.CRE, AR9712.BCS"),
+            new NpcRelation("CRIEK", "ADRAN", NpcRelation.Bond, "SPAWN_DJINNI",
+                "在東南塔，喀力克稱艾德蘭為同伴並要他動手。交涉轉為戰鬥時，另查艾德蘭召喚風巨靈的紀錄。兩人也各有幽靈英雄的資源，辨認此事時請對照塔中對話。",
+                "In the southeast tower Criek calls Adran an associate and orders him to attack. If talks turn to combat, check the separate flag for Adran's djinni summon. Both have spectral hero resources, so use the tower dialogue to identify this encounter.",
+                "DCRIECK.DLG, SEADRAN.BCS, ADRAN.CRE"),
+            new NpcRelation("CRIEK", "SHELHAI", NpcRelation.Bond, "AR9708_visited",
+                "剎海是喀力克在東南塔尋找出路的同伴。與喀力克交涉時，他會要求剎海攻擊。單憑入場紀錄無法確認發生過這段對話。",
+                "Shelhai is Criek's associate in his search for a way out. Criek can order her to attack during the southeast tower exchange. An area visit alone cannot establish whether that conversation occurred.",
+                "DCRIECK.DLG, SHELHAI.CRE, AR9708.BCS")
         };
     }
 }

@@ -19,6 +19,16 @@ namespace ThreeRealms
         private readonly List<Span> regions = new List<Span>();
         public List<Actor> Actors { get; private set; }
         internal GlobalVariables Globals { get; private set; }
+        // GAME V2.0/V2.1 header time is in 300 units per game hour.
+        internal uint SavedGameTime { get { return BitConverter.ToUInt32(original, 0x08); } }
+
+        // The 12-byte journal table is range-checked when the GAM is opened.
+        internal IEnumerable<int> SavedJournal(int section)
+        {
+            int at=ReadIndex(0x50), count=ReadIndex(0x4c);
+            for(int i=0;i<count;i++,at+=12)
+                if(original[at+10]==section) yield return BitConverter.ToInt32(original,at);
+        }
         // The header's world area can differ from the party's indoor location.
         internal IEnumerable<string> SavedPartyAreas
         {

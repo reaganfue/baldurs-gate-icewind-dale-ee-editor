@@ -19,10 +19,13 @@ namespace ThreeRealms
             campaign=T(Main,"Icewind Dale");
             AddDale();
             AddDeep();
+            AddDaleJourneys();
             campaign=T(Winter,"Heart of Winter");
             AddWinter();
+            AddWinterJourneys();
             campaign=T(Trials,"Trials of the Luremaster");
             AddTrials();
+            AddTrialsJourneys();
         }
 
         internal static StoryRule[] Rules { get { return rules.ToArray(); } }
