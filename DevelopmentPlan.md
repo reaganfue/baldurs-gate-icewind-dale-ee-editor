@@ -34,7 +34,7 @@
 | 第二十五輪 | 從人物履歷跨篇查任務並一鍵回原分支。 | [PR #37](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/37) · `d9bc50f` · 40 組檢查通過，#38 僅改 README |
 | 第二十六至三十一輪 | 候選篩選、分支與對話攻略、NPC 雙向關係、蒂拉押金預覽及崔斯特跨代核對。 | [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) · `bf38764` · 第 31 輪隔離版 40 組檢查通過 |
 | 第三十二至三十四輪 | 同值劇情來源診斷、多恩跨篇返回及雙語系還原。 | [規格及驗收](#第三十二至三十四輪開發規格) · [PR #40](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/40) · `eae5c1e` · 40 組通過，合併後下載 175 檔並重建驗證 |
-| 第三十五至三十七輪 | 介面語言、人物履歷與任務圖、攻略來源及兩種圖鑑對照。 | [規格及驗收](#第三十五至三十七輪開發規格) · 第 37 輪隔離版 40 組檢查通過 |
+| 第三十五至三十七輪 | 介面語言、人物履歷與任務圖、攻略來源及兩種圖鑑對照。 | [規格及驗收](#第三十五至三十七輪開發規格) · [PR #41](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/41) · 第 37 輪隔離版 40 組檢查通過 |
 
 第十七至二十四輪下載版均在 Windows 完成修改器操作、隔離存檔往返、備份及重開檢查。遊戲內結果另列。合併紀錄對應原始碼，既有發行包未更新。
 
