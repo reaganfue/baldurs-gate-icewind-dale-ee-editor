@@ -65,9 +65,14 @@ namespace ThreeRealms
         }
 
         // A modified, missing or ambiguous dialogue invalidates the claimed route, even if the ID still exists.
-        bool Route(string file,int state,int reply,int next,string opening,string response,string action="")
+        bool PlayerReply(string file,int state,int reply,int next,string opening,string response,string action="")
         {
-            return index.DialogueState(file+".DLG",state).Any(r=>r.Transition==reply && r.NextState==next &&
+            return Route(file,state,reply,next,opening,response,action,true);
+        }
+
+        bool Route(string file,int state,int reply,int next,string opening,string response,string action="",bool selectable=false)
+        {
+            return index.DialogueState(file+".DLG",state).Any(r=>(!selectable || r.HasReply) && r.Transition==reply && r.NextState==next &&
                 (next<0 ? r.Ends : String.Equals(r.NextDialog,file,StringComparison.OrdinalIgnoreCase)) &&
                 String.Equals(r.StateTest,opening,StringComparison.OrdinalIgnoreCase) &&
                 String.Equals(r.ReplyTest,response,StringComparison.OrdinalIgnoreCase) &&
@@ -109,12 +114,13 @@ namespace ThreeRealms
             string text;
             string destination=null;
             key=key.ToUpperInvariant();
-            string timer=IwdTimers.Review(save,index,key,en);
+            bool verified;
+            string timer=IwdTimers.Review(save,index,key,en,out verified);
             if(timer.Length>0)
             {
                 bool nym=key.StartsWith("NYM_",StringComparison.Ordinal);
                 text=Changes(nym ? "NYM_SHIELD" : "LLEW_SHIELD",en)+Changes(nym ? "NYM_TIMER" : "LLEW_TIMER",en)+
-                    timer+(nym ? BagClues(en,"BEETSHLD","NYMSHLD") : BagClues(en,"HIDEBEE","BEETSHLD"));
+                    timer+(verified ? Commission(nym,en) : "");
             }
             else if(key=="HAILEE_JOKE") text=Prank(en);
             else if(key=="CARAVAN_QUEST")

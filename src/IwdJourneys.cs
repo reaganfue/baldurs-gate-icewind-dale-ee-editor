@@ -25,8 +25,8 @@ namespace ThreeRealms
                     "If you decide to keep his fish, Damien says he will tell his father. Revisit Gaspar's home to hear his rebuke. Handle the caravan contract separately."));
 
             Rule("Drunk_Quest", T("老傑德的酒與勸說", "Old Jed's wine and advice"),
-                T("老傑德想請人拿酒。交酒與成功勸說可以寫同一結果，請對照物品及日誌。",
-                    "Old Jed wants someone to bring him wine. Delivery and successful advice can set the same result. Check the item and journal for the route taken."),
+                T("交酒與成功勸說都能到達階段 3。請核對已存階段和日誌，交酒看完成紀錄，勸說看資訊紀錄。手上有酒也無法證明走了哪條路。",
+                    "Both routes reach stage 3. Compare the saved stage with the completed quest entry for delivery or the information entry for advice. Carrying wine alone cannot identify the route."),
                 "DOLDJED.DLG",
                 C(0, "可以第一次與老傑德談酒", "Can ask Old Jed about wine for the first time"),
                 C(1, "答應替老傑德拿酒", "Agreed to fetch wine for Old Jed"),

@@ -56,6 +56,14 @@ namespace ThreeRealms
             return variables==0 ? origin+"另有未解析的判斷。" : "";
         }
 
+        // A chart can distinguish several replies with the same variable, value and file.
+        // Missing or unbound transitions must not fall back to a neighboring branch.
+        internal static BranchEvidence[] ForReply(WorldReferences index,BranchEvidence[] locations,int reply)
+        {
+            return locations.Where(p=>p.Exact && p.Route!=null && p.Route.Transition==reply &&
+                index.DialogueState(p.Source,p.State).Contains(p.Route)).ToArray();
+        }
+
         internal static BranchEvidence[] Locate(WorldReferences index, string key, string source, int? value,
             WorldReference focus = null)
         {

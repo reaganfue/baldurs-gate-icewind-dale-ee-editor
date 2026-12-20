@@ -95,8 +95,16 @@ namespace ThreeRealms
                         }
                     }
                     RoundTrip(world,settings.Ui);
-                    RelationRoundTrip(world,settings.Ui,false);
-                    RelationRoundTrip(world,settings.Ui,true);
+                    RelationRoundTrip(world,settings.Ui,"Know_Luremaster","HOBART","GBARD","Trials of the Luremaster",
+                        "聽北門幽魂出題","Hear the ghost's challenge at the north gate","四座塔","DHOBART.DLG",2);
+                    RelationRoundTrip(world,settings.Ui,"DAMIEN_QUEST","DAMIEN","GASPAR","Icewind Dale",
+                        "把找回的魚交給達米恩","Give Damien his fish back","加斯帕","DDAMIEN.DLG",2);
+                    RelationRoundTrip(world,settings.Ui,"Know_Emmerich","DIGBY","EMMERICH","Heart of Winter",
+                        "問迪格比為何抱怨埃瑪奇","Ask why Digby complains about Emmerich","在森林設陷阱","DDIGBY.DLG",1);
+                    RelationRoundTrip(world,settings.Ui,"CDPelts","ORRICK","CONLAN","Icewind Dale",
+                        "委託製作雪猿皮甲","Commission the yeti hide armor","10 張雪猿皮","DORRICK.DLG",1);
+                    RelationRoundTrip(world,settings.Ui,"AR9711_visited","ADRAN","SHELHAI","Trials of the Luremaster",
+                        "抵達王座廳的最終試煉場地","Arrival in the throne room of the final trial","最後一批幽靈","AR9711.BCS",1);
                     var histories=NpcHistory.For(roster,rules,bios,local,null);
                     using(var shared=new NpcRelationDialog(host.Font,game.Id,"LARREL",histories,rules,local,null,
                         "fixture",null,()=>true,"HearstoneGiven",new UiLanguage()))
@@ -232,12 +240,9 @@ namespace ThreeRealms
             list.SelectedItem=choice;
         }
 
-        static void RelationRoundTrip(WorldStateView world,UiLanguage ui,bool fish)
+        static void RelationRoundTrip(WorldStateView world,UiLanguage ui,string key,string first,string other,string book,
+            string chinese,string picked,string hint,string expectedSource,int value)
         {
-            string key=fish ? "DAMIEN_QUEST" : "Know_Luremaster";
-            string first=fish ? "DAMIEN" : "HOBART", other=fish ? "GASPAR" : "GBARD";
-            string picked=fish ? "Give Damien his fish back" : "Hear the ghost's challenge at the north gate";
-            string expectedSource=fish ? "DDAMIEN.DLG" : "DHOBART.DLG";
             Exception failure=null;
             int stage=0;
             var deadline=DateTime.UtcNow.AddSeconds(25);
@@ -255,18 +260,20 @@ namespace ThreeRealms
                                 Get<ComboBox>(form,"UiLanguage").SelectedIndex=0;
                                 Get<TextBox>(form,"ProfileSearch").Text=first;
                                 var records=Get<DataGridView>(form,"ProfileRecords");
-                                records.CurrentCell=records.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Tag==key).Cells[0];
+                                var record=records.Rows.Cast<DataGridViewRow>().SingleOrDefault(r=>(string)r.Tag==key);
+                                Need(record!=null,"Missing profile record "+first+" / "+key);
+                                records.CurrentCell=record.Cells[0];
                                 Get<Button>(form,"ProfileRelations").PerformClick();
                                 break;
                             case 1:
                                 Need(form is NpcRelationDialog && Get<ComboBox>(form,"RelationTarget").Text.Contains(other) &&
                                     Get<ComboBox>(form,"RelationRecord").Text.Contains(key),"Profile did not select the relevant pairing");
-                                Choose(form,"RelationNode",fish ? "把找回的魚交給達米恩" : "聽北門幽魂出題");
+                                Choose(form,"RelationNode",chinese);
                                 var source=Get<ComboBox>(form,"RelationNode");
                                 int node=source.SelectedIndex;
-                                Need(Get<Label>(form,"RelationHint").Text.Contains(fish ? "加斯帕" : "四座塔"),"Missing actionable Chinese hint");
+                                Need(Get<Label>(form,"RelationHint").Text.Contains(hint),"Missing actionable Chinese hint "+key);
                                 Get<ComboBox>(form,"UiLanguage").SelectedIndex=1;
-                                Need(ui.English && source.SelectedIndex==node && source.Text.Contains(fish ? "Icewind Dale" : "Trials of the Luremaster") &&
+                                Need(ui.English && source.SelectedIndex==node && source.Text.Contains(book) &&
                                     Get<ComboBox>(form,"RelationCenter").Text.Contains(first) &&
                                     Get<ComboBox>(form,"RelationRecord").Text.Contains(key),"Language switch reset a relationship selection");
                                 English(Get<TextBox>(form,"RelationDetail").Text);
@@ -286,13 +293,15 @@ namespace ThreeRealms
                                 Need(Get<ComboBox>(form,"RelationTarget").Text.Contains(first) &&
                                     Get<ComboBox>(form,"RelationNode").Text.Contains(picked),
                                     "Reverse profile lost the person or exact source");
-                                Choose(form,"RelationNode",fish ? picked : "DHOBART.DLG");
+                                Choose(form,"RelationNode",first=="HOBART" ? expectedSource : picked);
                                 Get<Button>(form,"RelationFlow").PerformClick();
                                 break;
                             case 4:
                                 var flow=(QuestFlowDialog)form;
                                 Need(flow.Selection!=null && flow.Selection.Key==key && flow.Selection.Source==expectedSource &&
-                                    flow.Selection.Value==2,"Relation opened the wrong event branch");
+                                    flow.Selection.Value==value,"Relation opened the wrong event branch "+key);
+                                if(key=="Know_Emmerich") Need(flow.Selection.Reply==3,"Digby's reply was lost");
+                                if(key=="CDPelts") Need(flow.Selection.Reply==6,"Another commission was selected");
                                 Get<Button>(form,"FlowPeople").PerformClick();
                                 break;
                             default:
@@ -400,6 +409,14 @@ namespace ThreeRealms
                             "Lead with a concrete next action for the current draft "+value);
                     }
                 }
+            }
+            foreach(var ui in new[]{new UiLanguage(),new UiLanguage("en")})
+            using(var unavailable=new BranchDiagnosis(host.Font,index,"CDPelts","DORRICK.DLG",1,null,"Pelts",
+                "fixture",null,lookup,find,ui,null,9999))
+            {
+                Need(Get<Label>(unavailable,"DiagnosisSummary").Text.Contains(ui.English ? "Unknown" : "無法判定") &&
+                    Get<ComboBox>(unavailable,"DiagnosisLocations").Items.Count==0,
+                    "A missing pelt reply must not select another commission");
             }
             using(var missing=new BranchDiagnosis(host.Font,index,step.Key,"UNKNOWN.BCS",5,null,"Unknown source",
                 "fixture",null,lookup,find,new UiLanguage("en")))

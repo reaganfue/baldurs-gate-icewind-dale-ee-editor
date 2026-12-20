@@ -120,8 +120,13 @@ namespace ThreeRealms
             foreach(byte alignment in new byte[]{0x13,0x23,0x33})
             {
                 party[1].Creature[0x27b]=alignment;
-                Check(text().Contains("S1/R5") && text().Contains("S6/R13") &&
-                    text().Contains("#2") && !text().Contains("#1") && progress.Review(key,4,zh).Contains("邪惡陣營"),
+                string review=text();
+                string[] rows=review.Split(new[]{"\r\n"},StringSplitOptions.None);
+                Check(review.Contains("S1/R5") && review.Contains("S6/R13") &&
+                    rows.Count(r=>r.StartsWith("#") && r.EndsWith(" · Met"))==1 &&
+                    rows.Any(r=>r.StartsWith("#2 ") && r.EndsWith(" · Met")) &&
+                    rows.Any(r=>r.StartsWith("#1 ") && r.EndsWith(" · Not met")) &&
+                    progress.Review(key,4,zh).Contains("邪惡陣營"),
                     "specific evil speaker "+alignment+" only");
             }
             party[1].Creature[0x27b]=0xff;

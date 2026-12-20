@@ -13,6 +13,13 @@ namespace ThreeRealms
 
         internal static string Review(SaveData save, WorldReferences index, string key, bool en)
         {
+            bool verified;
+            return Review(save,index,key,en,out verified);
+        }
+
+        internal static string Review(SaveData save, WorldReferences index, string key, bool en, out bool verified)
+        {
+            verified = false;
             bool nym = key == NymStage || key == NymTimer;
             if (!nym && key != LlewStage && key != LlewTimer) return "";
 
@@ -33,18 +40,23 @@ namespace ThreeRealms
                 return title + values + (en ?
                     "Unknown. The local dialogue does not confirm the original timer route. Check the installed dialogue before following the standard guide." :
                     "無法判定。本機對話未能確認原版的計時路線。請先查安裝版本的對話，再參考原版攻略。");
+            verified = true;
+            if (stage == 2 && save.Globals.Find(stageKey).Original != 2)
+                return title + values + (en ?
+                    "Draft stage 2 previews the collection step. The save does not confirm receipt." :
+                    "草稿階段 2 預覽領盾步驟。存檔尚未證實領取。");
             if (stage == 2)
                 return title + values + (en ?
                     "Shield collection is recorded. Check the party's inventory and containers." :
                     "已記錄領取盾牌。可查隊伍的背包與容器。");
             if (!stage.HasValue)
                 return title + values + (en ?
-                    "Unknown. A missing or unreadable commission stage prevents confirmation. Check the current save and ask " + actor + " in game." :
-                    "無法判定。委託階段缺失或無法讀取。請核對目前的存檔並在遊戲中詢問" + actor + "。");
+                    "Unknown. A missing or unreadable commission stage prevents confirmation. Check the current save." :
+                    "無法判定。委託階段缺失或無法讀取，請核對目前的存檔。");
             if (stage == 0)
                 return title + values + (nym ? (en ?
-                    "At this stage no commission is recorded. Bring the original shield when you revisit Nym to ask about enchantment." :
-                    "此階段未記錄委託。重訪尼姆時帶上原盾，詢問附魔。") : (en ?
+                    "At this stage no commission is recorded. The offer requires the original shield on a repeat visit." :
+                    "此階段未記錄委託。須持原盾並且曾與尼姆交談，才有附魔報價。") : (en ?
                     "At this stage no commission is recorded. Bring a rhino beetle shell and ask Dirty Llew for a quote." :
                     "此階段未記錄委託。帶著犀甲蟲殼向下流盧詢價。"));
             if (stage != 1)
@@ -53,8 +65,8 @@ namespace ThreeRealms
                     "無法判定。委託階段無法辨識。請在遊戲中查核這筆委託。");
             if (!deadline.HasValue)
                 return title + values + (en ?
-                    "Unknown. A missing or unreadable timer prevents a deadline check. Ask " + actor + " about the existing commission." :
-                    "無法判定。計時器缺失或無法讀取。請向" + actor + "詢問這筆委託。");
+                    "Unknown. A missing or unreadable timer prevents a deadline check. Check the commission in game." :
+                    "無法判定。計時器缺失或無法讀取，請在遊戲中查核委託。");
             if (deadline <= 0)
                 return title + values + (en ?
                     "Unknown. This stage has an invalid timer. Check this commission in game." :
@@ -66,16 +78,16 @@ namespace ThreeRealms
                     "無法判定。存檔的遊戲時間無法比較。請在遊戲中查核這筆委託。");
             if (clock < deadline)
                 return title + values + (en ?
-                    "The commission is still waiting at the saved game time. Let game time advance before checking with " + actor + " again." :
-                    "依存檔時間，這筆委託仍在等待。讓遊戲內時間推進後，再向" + actor + "詢問。");
+                    "The commission is still waiting. " + (deadline.Value-clock) + " ticks remain. Let game time advance past the boundary." :
+                    "這筆委託仍在等待，距離到期還有 " + (deadline.Value-clock) + " 刻度。請讓遊戲時間推進到期限之後。");
             if (clock == deadline)
                 return title + values + (en ?
                     "The saved time is at the timer boundary. Let a little game time pass, then check the dialogue with " + actor + "." :
                     "存檔時間正好在到期界線。讓遊戲內時間再推進一些，然後查看" + actor + "的對話。");
 
             return title + values + (nym ? (en ?
-                "The saved time has passed the timer threshold. Return to Nym and look for the reply that takes the enchanted shield (S19/R67–69)." :
-                "存檔時間已超過計時門檻。重訪尼姆，選擇領回附魔盾的回應（S19/R67–69）。") : (en ?
+                "The saved time has passed the timer threshold. Only the replies at S19/R67–69 give the enchanted shield. Opening the shop at S18/R64 does not." :
+                "存檔時間已超過計時門檻。須選擇 S19/R67–69 的回應才會領回附魔盾。S18/R64 只會開啟商店。") : (en ?
                 "The saved time has passed the timer threshold. Ask Dirty Llew whether the shield is ready (S0/R1, S1/R8, S2/R15 or S29–31/R87,92,97)." :
                 "存檔時間已超過計時門檻。向下流盧詢問盾牌是否完成（S0/R1、S1/R8、S2/R15 或 S29–31/R87、92、97）。"));
         }
@@ -116,9 +128,19 @@ namespace ThreeRealms
             const string grant = "SetGlobal(\"Llew_Shield\",\"GLOBAL\",2)\nGiveItemCreate(\"BeetShld\",LastTalkedToBy,1,1,1)";
             const string commission = ")\nTakePartyItem(\"HideBee\")\nSetGlobalTimer(\"Llew_Timer\",\"GLOBAL\",THREE_DAYS)\nSetGlobal(\"Llew_Shield\",\"GLOBAL\",1)";
             const string female = "Gender(LastTalkedToBy,FEMALE)\n";
-            return Route(index, Llew, 0, 1, 18, "Gender(LastTalkedToBy,MALE)", collect, grant) &&
-                Route(index, Llew, 1, 8, 19, female + "CheckStatLT(LastTalkedToBy,16,CHR)", collect, grant) &&
-                Route(index, Llew, 2, 15, 20, female + "CheckStatGT(LastTalkedToBy,15,CHR)", collect, grant) &&
+            const string male = "Gender(LastTalkedToBy,MALE)";
+            const string low = female + "CheckStatLT(LastTalkedToBy,16,CHR)";
+            const string high = female + "CheckStatGT(LastTalkedToBy,15,CHR)";
+            const string offer = "GlobalLT(\"Llew_Shield\",\"GLOBAL\",1)\nPartyHasItem(\"HideBee\")";
+            return Route(index, Llew, 0, 0, 9, male, offer, "") &&
+                Route(index, Llew, 1, 7, 10, low, offer, "") &&
+                Route(index, Llew, 2, 14, 11, high, offer, "") &&
+                Route(index, Llew, 29, 86, 9, "", offer, "") &&
+                Route(index, Llew, 30, 91, 10, "", offer, "") &&
+                Route(index, Llew, 31, 96, 11, "", offer, "") &&
+                Route(index, Llew, 0, 1, 18, male, collect, grant) &&
+                Route(index, Llew, 1, 8, 19, low, collect, grant) &&
+                Route(index, Llew, 2, 15, 20, high, collect, grant) &&
                 Route(index, Llew, 29, 87, 18, "", collect, grant) &&
                 Route(index, Llew, 30, 92, 19, "", collect, grant) &&
                 Route(index, Llew, 31, 97, 20, "", collect, grant) &&
@@ -127,7 +149,7 @@ namespace ThreeRealms
                 Route(index, Llew, 11, 40, 14, "", "PartyGoldGT(4999)", "TakePartyGold(5000" + commission);
         }
 
-        private static bool NymRoutes(WorldReferences index)
+        internal static bool NymRoutes(WorldReferences index)
         {
             const string active = "NumTimesTalkedToGT(0)\nGlobal(\"Nym_Shield\",\"GLOBAL\",1)\n";
             const string wait = active + "!GlobalTimerExpired(\"Nym_Timer\",\"GLOBAL\")";
@@ -139,8 +161,10 @@ namespace ThreeRealms
             return Route(index, Nym, 11, 42, 12,
                 "NumTimesTalkedToGT(0)\nPartyHasItem(\"BeetShld\")\nGlobalLT(\"Nym_Shield\",\"GLOBAL\",1)", "", "") &&
                 Route(index, Nym, 12, 46, 13, "", "PartyGoldGT(29999)", "TakePartyGold(30000" + take + start) &&
+                Route(index, Nym, 12, 48, 14, "", "", "") &&
                 Route(index, Nym, 14, 52, 15, "", "PartyGoldGT(32999)", "TakePartyGold(33000" + take +
                     "GiveItemCreate(\"NymDagg\",LastTalkedToBy,1,1,1)\n" + start) &&
+                Route(index, Nym, 14, 54, 16, "", "", "") &&
                 Route(index, Nym, 16, 58, 13, "", "PartyGoldGT(27999)", "TakePartyGold(28000" + take + start) &&
                 Route(index, Nym, 18, 64, -1, wait, "", store) &&
                 Route(index, Nym, 18, 65, 9, wait, "", "") &&
