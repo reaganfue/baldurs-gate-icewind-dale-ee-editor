@@ -274,7 +274,7 @@ English is available for all 546 curated profile titles and summaries across the
 | 查營門替代回應、魔嘴、支線與人物關係 | [第 47～49 輪 · 冰風之谷進度與關係圖](DevelopmentPlan.md#第四十七至四十九輪開發規格) · [PR #45](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/45) |
 | 查回報結果、袋內線索、製盾時間與三篇支線 | [第 50～52 輪 · 冰風之谷完成判讀與雙語攻略](DevelopmentPlan.md#第五十至五十二輪開發規格) · [PR #46](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/46) |
 | 查製盾報價、附魔、結算、袋中袋及同一位隊員的對話資格 | [第 53～55 輪 · 冰風之谷委託、對話與三篇支線](DevelopmentPlan.md#第五十三至五十五輪開發規格) · [PR #48](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/48) |
-| 依人物、夥伴、任務或變數找分支，按已存進度篩選並自動更新圖 | [第 56～58 輪 · 攻略與變數查詢](DevelopmentPlan.md#攻略與變數查詢及進度同步規格) |
+| 依人物、夥伴、任務或變數找分支，按已存進度篩選並自動更新圖 | [第 56～58 輪 · 攻略與變數查詢](DevelopmentPlan.md#攻略與變數查詢及進度同步規格) · [PR #49](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/49) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 
