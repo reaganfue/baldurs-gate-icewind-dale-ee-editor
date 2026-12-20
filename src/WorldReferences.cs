@@ -312,6 +312,7 @@ namespace ThreeRealms
             }
         }
 
+        internal string GameId { get; private set; }
         internal static WorldReferences Load(string root, string language)
         {
             var result = new WorldReferences();
@@ -325,6 +326,8 @@ namespace ThreeRealms
             try
             {
                 root = Path.GetFullPath(root);
+                var profile=GameProfile.All.FirstOrDefault(g=>g.IsValidInstall(root));
+                if(profile!=null) result.GameId=profile.Id;
                 result.FindLoose(root, "override", loose);
                 if (!String.IsNullOrEmpty(language))
                 {

@@ -319,7 +319,11 @@ namespace ThreeRealms
                 new QuestStep(4, "獎勵", "村長感謝救回女兒", "ASANAPLOT", 10, "AMMAYOR.DLG",
                     "狀態 12 檢查救援階段 3，再給予謝禮。"),
                 new QuestStep(0, "結果", "村長處理死訊", "ASANAPLOT", 10, "AMMAYOR.DLG",
-                    "狀態 13、14 分別檢查階段 4、6，兩種哀悼對話亦寫 10。")),
+                    "狀態 13、14 分別檢查階段 4、6，兩種哀悼對話亦寫 10。"),
+                new QuestStep(0, "結果", "村長依行刑或死亡旗標轉入善後", "ASANAPLOT", 4, "AMMAYOR.BCS",
+                    "查 AMASANADEAD，另核對亞珊娜的死亡計數。"),
+                new QuestStep(0, "結果", "村長求援後得知死訊", "ASANAPLOT", 6, "AMMAYOR.BCS",
+                    "村長在求援後查亞珊娜死亡，向他核對哀悼對話。")),
 
             new QuestFlow(QuestBook.Expansion, "巴爾王座｜阿姆凱薩的走私商店", "洞穴與城區的處理、同意逮捕及雙方交戰各有紀錄。",
                 new QuestStep(0, "起點", "洞穴處理查封事件", "MONKSPAWNEDSMUGGLERPLOT", 1, "AR5504.BCS",

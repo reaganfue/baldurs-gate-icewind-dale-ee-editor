@@ -170,6 +170,7 @@ namespace ThreeRealms
                     foreach(int n in new[]{0,52,0,52,52,0,52,0,52,1,0,60,action.Length}) w.Write(n);
                     w.Write(action);
                 }
+                File.WriteAllText(Path.Combine(root,"engine.lua"),"engine_mode = 0");
                 var ix=WorldReferences.Load(root,"en_US");
                 Check(!ix.Incomplete && ix.Details("DORNPLOT").Any(x=>x.Value==5),"invalid test archive");
                 var progress=new QuestProgress(Coast,Rows("DORNPLOT=5"),null,ix);
@@ -273,6 +274,7 @@ namespace ThreeRealms
                     Encoding.ASCII.GetString(script).Replace("CO\nCO","CO\n"+trigger+"CO").Replace("CHALLENGESDONE","OTHER")));
             }
             if(overlay) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(root,"override")).FullName,"AR4500.BCS"),script);
+            File.WriteAllText(Path.Combine(root,"engine.lua"),"engine_mode = "+(gate || dorn ? 0 : 1));
             var ix=WorldReferences.Load(root,"en_US");
             Check(!ix.Incomplete && BranchEvidence.ForValue(ix,dorn ? "DORNPLOT" : "CHALLENGESDONE",dorn ? 4 : 1,true).Length==1,"invalid script fixture");
             return ix;

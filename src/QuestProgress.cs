@@ -11,9 +11,10 @@ namespace ThreeRealms
         internal bool? Triggered,Eligible;
         internal QuestResult Result=QuestResult.Unknown;
         internal string Zh="",En="",Route;
-        internal bool Terminal,Conflict;
+        internal bool Terminal,Conflict,NextBlocked;
+        internal QuestStep EvidenceStep;
         internal bool Excluded {get {return Result==QuestResult.Excluded;}}
-        internal bool Blocked {get {return !Terminal && !Conflict && Triggered!=true && Eligible==false;}}
+        internal bool Blocked {get {return !Terminal && !Conflict && (Triggered!=true || NextBlocked) && Eligible==false;}}
         internal QuestFact Explain(string zh,string en) { Zh=zh;En=en;return this; }
         internal QuestFact Occurred(QuestResult result)
         {
@@ -41,6 +42,8 @@ namespace ThreeRealms
         readonly HashSet<string> inventory;
         internal QuestProgress(string game,GlobalVariables globals,SaveData data,WorldReferences index)
         {
+            // Some shipped games share identical script names, variable names and values.
+            if(index!=null && index.GameId!=game) index=null;
             this.game=game; this.globals=globals; this.data=data; this.index=index;
             if(game=="IWDEE" && data!=null && index!=null)
             {
@@ -79,7 +82,7 @@ namespace ThreeRealms
             QuestFact fact;
             if(!facts.TryGetValue(step,out fact))
             {
-                fact=Milestone(flow,step) ?? Assess(step,false);
+                fact=Milestone(flow,step) ?? Conditions(flow,step) ?? Assess(step,false);
                 facts[step]=fact=CheckChoice(flow,step,fact);
             }
             return fact;

@@ -44,7 +44,7 @@ namespace ThreeRealms
 
         internal bool HasConflict(QuestFlow flow)
         {
-            return Enumerable.Range(0,flow.Steps.Length).Any(i=>Read(flow,i,0).Conflict);
+            return (Aggregate(flow) && Read(flow,0,2).Conflict) || Enumerable.Range(0,flow.Steps.Length).Any(i=>Read(flow,i,0).Conflict);
         }
 
         internal bool CanFollow(QuestStep step)
@@ -76,6 +76,21 @@ namespace ThreeRealms
             Func<string,int,int[]> target=(key,n)=>ids.Where(i=>candidate(i) && Same(flow.Steps[i].Key,key) &&
                 flow.Steps[i].Value==n && VerifiedTarget(flow.Steps[i])).ToArray();
             string start=flow.Steps[0].Key.ToUpperInvariant();
+            if(Guided(start) && CompanionArc(flow,start))
+            {
+                int n=Destination(start,Value(start));
+                return n>=0 && Read(flow,0,2).Eligible==true ? target(start,n) : new int[0];
+            }
+            if(start=="ZGARODR1JOB" && StoryArc(flow,start))
+            {
+                var proof=Read(flow,0,2).EvidenceStep;
+                if(proof==null) return new int[0];
+                if(Same(proof.Key,"WHEELCANTURNFINALSEAL") && proof.Value==1) return target(proof.Key,2);
+                if(Same(proof.Key,"CLOSEDEMOGORGONTEMPLE") && proof.Value==1) return target("HELMRITUALDONE",1);
+                if(Same(proof.Key,"ODRENRITUALDONE") && Value("DEMOGORGONWARNED")==0)
+                    return target("DEMOGORGONWARNED",1);
+                return new int[0];
+            }
             if(start=="DORNPLOT" && recorded("DORNPLOT",4)) return target("DORNPLOT",5);
             if(start=="HJOLLDER_QUEST")
             {
