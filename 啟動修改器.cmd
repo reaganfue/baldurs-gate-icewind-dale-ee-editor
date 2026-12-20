@@ -9,6 +9,35 @@ set "editor_root=%~dp0"
 set "editor_exe=%editor_root%柏德之門與冰風之谷修改器.exe"
 set "editor_mode=%~1"
 
+set "editor_entry=%editor_root%src\Program.cs"
+if /i not "%editor_mode%"=="--build-only" if exist "%editor_exe%" set "editor_entry=%editor_exe%"
+if not exist "%editor_entry%" goto build
+
+rem Use the launcher's directory even when called from a different working directory.
+rem Walk one level at a time so Windows PowerShell never descends into junctions.
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
+    "$ErrorActionPreference = 'Stop';" ^
+    "function Unblock-EditorFolder($folder) {" ^
+    "    foreach ($entry in Get-ChildItem -LiteralPath $folder -Force) {" ^
+    "        if ($entry.Name -eq '.git' -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }" ^
+    "        if ($entry.PSIsContainer) { Unblock-EditorFolder $entry.FullName; continue }" ^
+    "        if ($entry.LinkType) { continue }" ^
+    "        Unblock-File -LiteralPath $entry.FullName;" ^
+    "        if ((Get-Item -LiteralPath $entry.FullName -Force -Stream *).Stream -contains 'Zone.Identifier') {" ^
+    "            throw ('Download mark still present on ' + $entry.FullName)" ^
+    "        }" ^
+    "    }" ^
+    "};" ^
+    "$root = Get-Item -LiteralPath $env:editor_root -Force;" ^
+    "if (-not $root.Parent -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 };" ^
+    "$entry = Get-Item -LiteralPath $env:editor_entry -Force;" ^
+    "if ($entry.PSIsContainer -or $entry.LinkType -or ($entry.Directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 };" ^
+    "Unblock-EditorFolder $root.FullName"
+if errorlevel 1 (
+    echo 無法解除下載標記。請關閉占用檔案的程式，或確認 ZIP 來源可信後解除封鎖，再解壓到獨立的新資料夾。
+    goto failure
+)
+
 if /i "%editor_mode%"=="--build-only" goto build
 if exist "%editor_exe%" goto launch
 
