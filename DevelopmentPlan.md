@@ -38,7 +38,7 @@
 | 第三十五至三十七輪 | 介面語言、人物履歷與任務圖、攻略來源及兩種圖鑑對照。 | [規格及驗收](#第三十五至三十七輪開發規格) · [PR #41](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/41) · 第 37 輪隔離版 40 組檢查通過 |
 | 第三十八至四十輪 | 存檔與編輯介面、英文人物與劇情、漏譯清單。 | [規格及驗收](#第三十八至四十輪開發規格) · [翻譯統計](#翻譯覆蓋率) · [PR #42](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/42) |
 | 第四十一至四十三輪 | 英文人物簡介、主線與戀愛、進階物品效果、動態檢查。 | [規格及驗收](#第四十一至四十三輪開發規格) · [本輪統計](#第四十三輪翻譯覆蓋率) · [PR #43](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/43) |
-| 第四十四至四十六輪 | 冰風之谷三篇雙語劇情、人物履歷、流程圖、診斷與下一步。 | [規格及驗收](#第四十四至四十六輪開發規格) |
+| 第四十四至四十六輪 | 冰風之谷三篇雙語劇情、人物履歷、流程圖、診斷與下一步。 | [規格及驗收](#第四十四至四十六輪開發規格) · [PR #44](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/44) |
 
 第十七至二十四輪下載版均在 Windows 完成修改器操作、隔離存檔往返、備份及重開檢查。遊戲內結果另列。合併紀錄對應原始碼，既有發行包未更新。
 
