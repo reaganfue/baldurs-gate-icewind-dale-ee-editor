@@ -197,7 +197,8 @@ namespace ThreeRealms
             Validate(d);
             StagePackage(destination,d,PackageName(d),null,false);
         }
-        static void StagePackage(string destination,ItemDesign d,string mod,string requiredPackage,bool replacesItem,bool useGameText=false)
+        static void StagePackage(string destination,ItemDesign d,string mod,string requiredPackage,bool replacesItem,
+            bool useGameText=false,string ownerIdentity=null)
         {
             string target=Path.Combine(destination,mod);
             string temporary=Path.Combine(destination,"."+Guid.NewGuid().ToString("N"));
@@ -205,12 +206,15 @@ namespace ThreeRealms
             try
             {
                 WritePackage(temporary,d,mod,requiredPackage,replacesItem,useGameText);
+                // Publish the first install with its ownership record. Exported packages
+                // and subsequent revisions do not own the original component.
+                if(ownerIdentity!=null) WriteAtomic(Path.Combine(temporary,"editor.owner"),Utf8(ownerIdentity),null);
                 Directory.Move(temporary,target);
             }
             finally
             {
                 if (Directory.Exists(temporary)) {
-                    foreach (string name in new[] {"item.itm","strings.tra","setup-"+mod+".tp2"}) File.Delete(Path.Combine(temporary,name));
+                    foreach (string name in new[] {"item.itm","strings.tra","setup-"+mod+".tp2","editor.owner"}) File.Delete(Path.Combine(temporary,name));
                     Directory.Delete(temporary);
                 }
             }
@@ -341,10 +345,9 @@ namespace ThreeRealms
             // A fresh component updates the same resource without WeiDU replaying other installed components.
             string mod=update ? originalMod+"U"+Guid.NewGuid().ToString("N").Substring(0,16).ToUpperInvariant() : originalMod;
             if(update || !Directory.Exists(target))
-                StagePackage(root,deployment,mod,update ? originalMod : null,current!=null,d.UseGameText);
+                StagePackage(root,deployment,mod,update ? originalMod : null,current!=null,d.UseGameText,update ? null : identity);
             else
                 WritePackage(target,deployment,originalMod,null,current!=null,d.UseGameText);
-            if(!update && !File.Exists(owner)) WriteAtomic(owner,Utf8(identity),null);
             var plan=new InstallPlan(mod,previousHash,payload,PackageHash(root,mod),language,d.UseGameText);
             WriteAtomic(pendingFile,Utf8(plan.ToString()),null);
             CompleteInstallation(root,language,d.Code,exe,pendingFile,plan);

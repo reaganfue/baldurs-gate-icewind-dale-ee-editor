@@ -420,6 +420,7 @@ namespace ThreeRealms
             {"不支援這個 GAM 格式。","Unsupported GAM format."},
             {"雲端存檔或 GAM 格式無效。","Invalid cloud save or GAM format."},
             {"這份雲端存檔缺少 BALDUR.SAV，無法還原完整槽位。","BALDUR.SAV is missing. A complete slot cannot be restored."},
+            {"雲端存檔的 BALDUR.SAV 重複或檔頭無效，無法另存本機新槽。","The cloud archive has a duplicate or invalid BALDUR.SAV header. No local slot was created."},
             {"存檔壓縮包具有無法還原的名稱或大小。","The archive contains an unsupported file name or size."},
             {"壓縮包資料不完整。","Incomplete archive."},
             {"解壓縮長度與存檔記錄不符。","Extracted size differs from the recorded length."},
@@ -472,6 +473,9 @@ namespace ThreeRealms
         internal static string EnglishMessage(string message)
         {
             if(String.IsNullOrEmpty(message)) return message;
+            const string mergeFailure="\r\n整合未通過核對，已停止套用。請保留現況與完整備份：\r\n";
+            if(message.Contains(mergeFailure))
+                message=message.Replace(mergeFailure,"\r\nMerge verification failed. Installation stopped. Keep the current files and the complete backup:\r\n");
             const string prefix="變數型別 ",suffix=" 無法確認為整數，僅供查閱。";
             if(message.StartsWith(prefix,StringComparison.Ordinal) && message.EndsWith(suffix,StringComparison.Ordinal))
                 return "Unrecognized variable type "+message.Substring(prefix.Length,message.Length-prefix.Length-suffix.Length)+". Read only.";
@@ -481,6 +485,9 @@ namespace ThreeRealms
             return captions.TryGetValue(message,out english) ? english : message;
         }
         static readonly Dictionary<string,string> diagnosticPrefixes=new Dictionary<string,string> {
+            {"上次整合《龍矛圍城》尚未完成核對。請先保留現況，依使用說明檢查備份，勿重複安裝。\r\n","The last Siege of Dragonspear merge was not verified. Keep the current files and check the backup. Do not reinstall.\r\n"},
+            {"備份未完成，尚未整合遊戲。請勿使用這份暫存備份還原：\r\n","Backup incomplete. The game was not merged. Do not restore from this partial backup:\r\n"},
+            {"這份雲端草稿已另存，請先核對本機槽：","This cloud draft was already saved. Check the local slot first: "},
             {"遊戲或其他程式已變更這個存檔。請重新載入，再套用修改。 同時寫入的版本保存在 ","Save changed. Reload before editing. Concurrent version preserved at "},
             {"寫入後槽位再次變更，原始備份位於 ","Save changed again after writing. Original backup: "},
             {"存檔含有連至其他位置的檔案或資料夾，無法建立完整備份：","Cannot back up a link to an external location: "},
