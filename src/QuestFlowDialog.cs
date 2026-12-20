@@ -11,6 +11,7 @@ namespace ThreeRealms
         readonly TextBox query=new TextBox {Name="FlowSearch",AccessibleName="搜尋任務、變數或出處",Dock=DockStyle.Fill};
         readonly ComboBox scope=BagLayout.Choices("流程範圍");
         readonly ComboBox book=BagLayout.Choices("遊戲篇章");
+        readonly string expansionTitle;
         readonly Button otherBook=ReferenceUi.Button("跨篇查看","FlowOtherBook");
         QuestFlow firstMain,firstExpansion;
         Bookmark origin;
@@ -27,6 +28,7 @@ namespace ThreeRealms
         readonly ListBox list=new ListBox {Name="FlowList",AccessibleName="任務清單",Dock=DockStyle.Fill,
             BorderStyle=BorderStyle.None,IntegralHeight=false,DrawMode=DrawMode.OwnerDrawFixed};
         readonly QuestChart chart=new QuestChart();
+        readonly UiLanguage ui;
         readonly Label status=ReferenceUi.Caption(""),title=ReferenceUi.Caption(""),stepTitle=ReferenceUi.Caption("");
         readonly Label summary=ReferenceUi.Caption(""),total=ReferenceUi.Caption("");
         readonly TextBox keyText=Readout("FlowKey","變數代碼"),values=Readout("FlowValues","存檔核對"),
@@ -85,8 +87,10 @@ namespace ThreeRealms
 
         internal QuestFlowDialog(Font font,string game,QuestFlow[] flows,StoryRule[] rules,string anchor,string slot,string comparison,
             GlobalVariables variables,GlobalVariables other,bool canRead,WorldReferences index,
-            Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script,bool pendingScan=false)
+            Dictionary<string,List<string>> peopleByKey,Bookmark resume,string script,UiLanguage ui,bool pendingScan=false)
         {
+            this.ui=ui;
+            expansionTitle=game=="BGEE" ? "Dragonspear" : "Throne of Bhaal";
             this.peopleByKey=peopleByKey;
             this.flows=flows;
             this.rules=rules.ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
@@ -109,10 +113,11 @@ namespace ThreeRealms
             var header=ReferenceUi.Caption("   任務流程　　　目前槽　"+slot+(comparison==null ? "" : "　　　同代對照　"+comparison));
             Header(header);
             var banner=ReferenceUi.Table(2);
+            banner.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             banner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             banner.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             banner.BackColor=ReferenceUi.Plum;
-            banner.Controls.Add(header,0,0);
+            banner.Controls.Add(ui.Header(header),0,0);
             otherBook.Margin=new Padding(4,2,3,2);
             otherBook.Width=135;
             otherBook.FlatStyle=FlatStyle.Flat;
@@ -222,8 +227,8 @@ namespace ThreeRealms
                 diagnosing=true;
                 diagnose.Enabled=plan.Enabled=guide.Enabled=false;
                 var button=(Button)sender;
-                string caption=button.Text;
-                button.Text=this.index==null ? "讀取條件中…" : "分析中…";
+                string caption=button==guide ? "下一步攻略…" : button==plan ? "分支預覽…" : "卡關分析…";
+                button.Text=ui.Text(this.index==null ? "讀取條件中…" : "分析中…");
                 try
                 {
                     var loaded=await Diagnose(Current,step,button==plan ? Inspection.Plan :
@@ -240,7 +245,7 @@ namespace ThreeRealms
                     diagnosing=false;
                     if(!IsDisposed && Visible && !cancelled)
                     {
-                        button.Text=caption;
+                        button.Text=ui.Text(caption);
                         diagnose.Enabled=plan.Enabled=guide.Enabled=Selection!=null && canDiagnose;
                     }
                 }
@@ -288,6 +293,20 @@ namespace ThreeRealms
             open.Click+=delegate {Finish(open);};
             sources.Click+=delegate {Finish(sources);};
             people.Click+=delegate {Finish(people);};
+            ui.Format(book);
+            ui.Format(scope);
+            ui.BindCaptions(this);
+            ui.Observe(this,delegate {
+                header.Text=ui.English ? "   Quest map · "+slot+(other==null ? "" : "   Compare: "+comparison) :
+                    "   任務流程　　　目前槽　"+slot+(comparison==null ? "" : "　　　同代對照　"+comparison);
+                binding=true;
+                try {UiLanguage.RefreshLabels(book);UiLanguage.RefreshLabels(scope);}
+                finally {binding=false;}
+                list.Invalidate();
+                if(Current!=null) chart.Translate(ui);
+                RenderHeading();
+                RenderSelection();
+            });
             Filter(anchor,resume);
         }
         static TextBox Readout(string name,string caption)
@@ -316,7 +335,7 @@ namespace ThreeRealms
             using(var brush=new SolidBrush(selected ? ReferenceUi.Plum : e.Index%2==0 ? ReferenceUi.Paper : Color.White))
                 e.Graphics.FillRectangle(brush,e.Bounds);
             var rect=Rectangle.Inflate(e.Bounds,-7,-2);
-            TextRenderer.DrawText(e.Graphics,flow.Title,Font,rect,selected ? Color.White : ReferenceUi.Ink,
+            TextRenderer.DrawText(e.Graphics,ui.Text(flow.Title),Font,rect,selected ? Color.White : ReferenceUi.Ink,
                 TextFormatFlags.WordBreak|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
             e.DrawFocusRectangle();
         }
@@ -335,7 +354,7 @@ namespace ThreeRealms
         bool Matches(QuestStep step,string text)
         {
             return new[]{step.Key,step.Title,step.Source,step.Note,rules[step.Key].Title}
-                .Any(t=>t.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0);
+                .Any(t=>UiLanguage.Matches(t,text));
         }
         static string ActorQuery(string text)
         {
@@ -387,8 +406,7 @@ namespace ThreeRealms
                     bool hidden=book.SelectedIndex==1 && flow.Book==QuestBook.Expansion ||
                         book.SelectedIndex==2 && flow.Book==QuestBook.Main;
                     if(hidden && (actor==null || (flow.Book==QuestBook.Main ? firstMain : firstExpansion)!=null)) continue;
-                    bool whole=text.Length==0 || flow.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
-                        flow.Summary.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0;
+                    bool whole=text.Length==0 || UiLanguage.Matches(flow.Title,text) || UiLanguage.Matches(flow.Summary,text);
                     int before=hits.Count;
                     for(int i=0;i<flow.Steps.Length;i++)
                     {
@@ -417,17 +435,25 @@ namespace ThreeRealms
                         exact!=null ? exact.Flow : list.Items[0];
             }
             finally {list.EndUpdate();binding=false;}
-            total.Text="顯示 "+list.Items.Count+" / "+flows.Length+" 條流程";
             // The player may have followed an upstream step outside the current search hits.
             Display(anchor,anchor!=null && Current==previous ? at : -1,resume);
         }
 
+        void RenderHeading()
+        {
+            var flow=Current;
+            total.Text=ui.English ? list.Items.Count+" / "+flows.Length+" quests" : "顯示 "+list.Items.Count+" / "+flows.Length+" 條流程";
+            title.Text=flow==null ? (ui.English ? "  No quests found" : "  找不到相符的任務") :
+                "  "+ui.Text(flow.Title)+"　·　"+flow.Steps.Length+(ui.English ? " steps" : " 個節點");
+            summary.Text=flow==null ? (ui.English ? "Try a shorter search or a wider filter." :
+                "請縮短搜尋字詞或放寬篇章、紀錄篩選。") : ui.Text(flow.Summary);
+        }
         void Display(string anchor,int preferred=-1,Bookmark resume=null)
         {
             var flow=Current;
             chart.SetRoute(flow,variables);
-            title.Text=flow==null ? "  找不到相符的任務" : "  "+flow.Title+"　·　"+flow.Steps.Length+" 個節點";
-            summary.Text=flow==null ? "請縮短搜尋字詞或放寬篇章、紀錄篩選。" : flow.Summary;
+            chart.Translate(ui);
+            RenderHeading();
             string text=StoryCatalog.Query(query.Text);
             var matches=hits.Where(h=>h.Flow==flow);
             var found=matches.FirstOrDefault(h=>h.Position==preferred) ??
@@ -470,39 +496,54 @@ namespace ThreeRealms
             SelectionVersion++;
             at=position;
             chart.Highlight(at);
+            RenderSelection();
+        }
+        void RenderSelection()
+        {
             var flow=Current;
             var step=at<0 ? null : flow.Steps[at];
             var destination=Destination();
             otherBook.Visible=origin!=null || destination!=null;
-            otherBook.AccessibleName=otherBook.Text=origin!=null ? "回原分支" :
+            otherBook.AccessibleName=otherBook.Text=origin!=null ? ui.Text("回原分支") :
+                ui.English ? (destination==null ? "Switch campaign" : destination.Book==QuestBook.Main ? "Main campaign" :
+                    expansionTitle) :
                 destination==null ? "跨篇查看" : "看"+book.Items[destination.Book==QuestBook.Main ? 1 : 2];
             int match=hits.FindIndex(h=>h.Flow==flow && h.Position==at);
-            hitCount.Text=match<0 ? (hits.Count==0 ? "無符合節點" : "查看上下游　符合 "+hits.Count+" 筆") :
+            hitCount.Text=ui.English ? (match<0 ? hits.Count+" matches" : "Match "+(match+1)+" / "+hits.Count) :
+                match<0 ? (hits.Count==0 ? "無符合節點" : "查看上下游　符合 "+hits.Count+" 筆") :
                 "符合節點　"+(match+1)+" / "+hits.Count;
             previousHit.Enabled=nextHit.Enabled=hits.Count>(match<0 ? 0 : 1);
             open.Enabled=step!=null;
             List<string> linked;
             int count=step!=null && peopleByKey.TryGetValue(step.Key,out linked) ? linked.Count : 0;
             people.Enabled=count>0;
-            people.Text=count>0 ? "相關人物 "+count+"…" : "尚無關聯";
+            people.AccessibleName=people.Text=ui.English ? (count>0 ? "NPCs ("+count+")…" : "No links") :
+                count>0 ? "相關人物 "+count+"…" : "尚無關聯";
             sources.Enabled=step!=null && canRead;
             diagnose.Enabled=plan.Enabled=guide.Enabled=step!=null && canDiagnose && !diagnosing;
             parent.Enabled=step!=null && step.Parent>0;
             next.Enabled=step!=null && flow.Shared(step);
-            status.Text="數值相符不代表已選過該分支或領過獎勵。";
+            status.Text=ui.English ? "Choice and reward unconfirmed." : "數值相符不代表已選過該分支或領過獎勵。";
             if(step==null)
             {
                 stepTitle.Text=keyText.Text=values.Text=detail.Text="";
                 return;
             }
             var rule=rules[step.Key];
-            stepTitle.Text="  "+(at+1).ToString("00")+"　"+step.Title;
+            stepTitle.Text="  "+(at+1).ToString("00")+"　"+ui.Text(step.Title);
             keyText.Text=step.Key;
-            values.Text=StoryValues.Compare(rule,variables,other)+"\r\n"+
-                (step.Value.HasValue ? "參照　"+step.Value+(flow.Shared(step) ? "　多個分支共用此值" : "") : "僅核對原值");
+            values.Text=ui.Compare(rule,variables,other)+"\r\n"+
+                (ui.English ? (step.Value.HasValue ? "Reference: "+step.Value+(flow.Shared(step) ? " (shared value)" : "") : "Check original value") :
+                step.Value.HasValue ? "參照　"+step.Value+(flow.Shared(step) ? "　多個分支共用此值" : "") : "僅核對原值");
             string evidence=index==null ? "尚未核對本機索引" :
                 index.Sources(step.Key).Contains(step.Source,StringComparer.OrdinalIgnoreCase) ? "本機有此引用" : "本機未找到此引用";
-            detail.Text=step.Kind+"　"+step.Title+"\r\n"+step.Note+"\r\n\r\n"+
+            detail.Text=ui.English ? ui.Text(step.Kind)+" · "+ui.Text(step.Title)+"\r\n"+ui.Text(step.Note)+"\r\n\r\n"+
+                (step.Parent==0 ? "" : "Parent: "+ui.Text(flow.Steps[step.Parent-1].Title)+"\r\n")+
+                "Source: "+step.Source+"\r\n"+(index==null ? "Index not checked" :
+                index.Sources(step.Key).Contains(step.Source,StringComparer.OrdinalIgnoreCase) ? "Reference found" : "Reference not found")+
+                "\r\n\r\n"+ui.Text(rule.Title)+"\r\n"+ui.Text(rule.Description)+
+                (canRead ? "" : canDiagnose ? "\r\nUse Conditions to continue indexing." : "\r\nLoad game data to inspect sources.") :
+                step.Kind+"　"+step.Title+"\r\n"+step.Note+"\r\n\r\n"+
                 (step.Parent==0 ? "" : "上游　"+flow.Steps[step.Parent-1].Title+"\r\n")+
                 "出處　"+step.Source+"\r\n"+evidence+"\r\n\r\n"+rule.Title+"\r\n"+rule.Description+
                 (canRead ? "" : canDiagnose ? "\r\n\r\n可按「卡關分析…」接續本次索引查詢。" :

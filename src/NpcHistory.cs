@@ -68,27 +68,29 @@ namespace ThreeRealms
             }
         }
 
-        internal string Association(StoryRule rule)
+        internal string Association(StoryRule rule,Func<string,string> text)
         {
-            if(rule==Person) return "死亡計數　"+Script;
+            if(rule==Person) return text("死亡計數")+"　"+Script;
             bool selected=Portrait!=null && Portrait.Keys.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
             bool linked=Person.Related.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
-            if(selected && Portrait.Dialogue!=null)
-                return "人物專題　·　角色對話 "+Portrait.Dialogue+(linked ? "、劇情頁相關紀錄" : "")+"　·　"+rule.Category;
-            return (selected ? "人物專題" : "")+(selected && linked ? "、" : "")+
-                (linked ? "劇情頁相關紀錄" : "")+"　·　"+rule.Category;
+            string origin=selected ? text("人物專題") : "";
+            if(selected && Portrait.Dialogue!=null) origin+="　·　"+text("角色對話")+" "+Portrait.Dialogue;
+            return origin+(selected && linked ? text("、") : "")+
+                (linked ? text("劇情頁相關紀錄") : "")+"　·　"+text(rule.Category);
         }
 
-        internal int MatchIndex(string text)
+        internal int MatchIndex(string text,Func<string,string> translation)
         {
-            if(text.Length==0 || Name.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
-                Person.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
+            Func<string,bool> contains=s=>s.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
+                translation(s).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0;
+            if(text.Length==0 || contains(Name) || contains(Person.Title) ||
                 Person.Key.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0) return 0;
             int exact=Array.FindIndex(Records,r=>String.Equals(r.Key,text,StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(r.Title,text,StringComparison.OrdinalIgnoreCase));
+                String.Equals(r.Title,text,StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(translation(r.Title),text,StringComparison.OrdinalIgnoreCase));
             if(exact>=0) return exact;
             return Array.FindIndex(Records,r=>r.Key.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
-                r.Title.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0);
+                contains(r.Title));
         }
 
         public override string ToString()

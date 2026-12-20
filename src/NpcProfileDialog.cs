@@ -22,6 +22,7 @@ namespace ThreeRealms
         readonly GlobalVariables local,other;
         readonly bool canRead;
         readonly NpcHistory[] all;
+        readonly UiLanguage ui;
         readonly HashSet<string> routes;
         const string Linked="此節點相關人物", Mapped="有任務流程";
         readonly string eventKey;
@@ -40,8 +41,9 @@ namespace ThreeRealms
         internal bool SourcesRequested { get; private set; }
 
         internal NpcProfileDialog(Font font,string game,StoryRule[] roster,StoryRule[] story,string anchor,string slot,
-            string comparison,GlobalVariables local,GlobalVariables other,bool canRead,string eventKey)
+            string comparison,GlobalVariables local,GlobalVariables other,bool canRead,string eventKey,UiLanguage ui)
         {
+            this.ui=ui;
             this.eventKey=eventKey;
             this.local=local;
             this.other=other;
@@ -64,7 +66,7 @@ namespace ThreeRealms
             header.BackColor=ReferenceUi.Plum;
             header.ForeColor=Color.White;
             header.AutoEllipsis=true;
-            body.Controls.Add(header,0,0);
+            body.Controls.Add(ui.Header(header),0,0);
             var panes=Split(24);
             var library=Stack(29,34,35,0,30);
             library.Padding=new Padding(1,5,8,0);
@@ -135,7 +137,7 @@ namespace ThreeRealms
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
             search.TextChanged+=delegate {Filter(null);};
-            scope.SelectedIndexChanged+=delegate {Filter(Current==null ? null : Current.Person.Key);};
+            scope.SelectedIndexChanged+=delegate {if(!busy) Filter(Current==null ? null : Current.Person.Key);};
             people.SelectedIndexChanged+=delegate {if(!busy) Display();};
             grid.CurrentCellChanged+=delegate {if(!busy) ShowRecord();};
             open.Click+=delegate {Finish(open);};
@@ -158,6 +160,17 @@ namespace ThreeRealms
                 }
             };
             people.SelectedIndexChanged+=delegate {relations.Enabled=Current!=null;};
+            ui.Format(scope);
+            ui.BindCaptions(this);
+            ui.Observe(this,delegate {
+                header.Text=ui.English ? "   NPC profile · "+slot+(other==null ? "" : "   Compare: "+comparison) :
+                    "   個人履歷　　　目前槽　"+slot+(other==null ? "" : "　　　同代對照　"+comparison);
+                busy=true;
+                try {UiLanguage.RefreshLabels(scope);}
+                finally {busy=false;}
+                people.Invalidate();
+                Display(true);
+            });
             Filter(anchor);
         }
         static TextBox Readout(string name,string caption)
@@ -190,16 +203,20 @@ namespace ThreeRealms
             area.Height/=2;
             const TextFormatFlags flags=TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|
                 TextFormatFlags.SingleLine;
-            TextRenderer.DrawText(e.Graphics,p.Name,Font,area,selected ? Color.White : ReferenceUi.Ink,flags);
+            TextRenderer.DrawText(e.Graphics,DisplayNameFor(p),Font,area,selected ? Color.White : ReferenceUi.Ink,flags);
             area.Y+=area.Height;
             string mark=p.Pending ? "草稿" : p.Portrait!=null ? "專題" : p.Records.Length>1 ? "劇情" : "計數";
-            TextRenderer.DrawText(e.Graphics,mark+"　"+p.Script,Font,area,selected ? ReferenceUi.Gold : ReferenceUi.Muted,flags);
+            TextRenderer.DrawText(e.Graphics,ui.Text(mark)+"　"+p.Script,Font,area,selected ? ReferenceUi.Gold : ReferenceUi.Muted,flags);
             e.DrawFocusRectangle();
+        }
+        string DisplayNameFor(NpcHistory item)
+        {
+            return item.Portrait==null ? item.Name : ui.Text(item.Name);
         }
         bool Includes(NpcHistory item)
         {
-            if(scope.Text==Linked) return item.Records.Any(r=>r.Key==eventKey);
-            if(scope.Text==Mapped) return item.Records.Any(r=>routes.Contains(r.Key));
+            if((string)scope.SelectedItem==Linked) return item.Records.Any(r=>r.Key==eventKey);
+            if((string)scope.SelectedItem==Mapped) return item.Records.Any(r=>routes.Contains(r.Key));
             switch(scope.SelectedIndex)
             {
                 case 1:return item.Portrait!=null;
@@ -213,7 +230,7 @@ namespace ThreeRealms
         void Filter(string anchor)
         {
             string query=StoryCatalog.Query(search.Text);
-            var entries=all.Where(p=>Includes(p) && p.MatchIndex(query)>=0).ToArray();
+            var entries=all.Where(p=>Includes(p) && p.MatchIndex(query,UiLanguage.StoryTitle)>=0).ToArray();
             busy=true;
             people.BeginUpdate();
             try
@@ -227,12 +244,14 @@ namespace ThreeRealms
                 if(person!=null) people.SelectedItem=person;
             }
             finally {people.EndUpdate();busy=false;}
-            total.Text="顯示 "+entries.Length+" / "+all.Length+" 個代號";
             Display();
         }
-        void Display()
+        void Display(bool preserve=false)
         {
             var p=Current;
+            int current=grid.CurrentRow==null ? -1 : grid.CurrentRow.Index;
+            int top=grid.FirstDisplayedScrollingRowIndex;
+            total.Text=ui.English ? people.Items.Count+" / "+all.Length+" IDs" : "顯示 "+people.Items.Count+" / "+all.Length+" 個代號";
             busy=true;
             try
             {
@@ -240,29 +259,39 @@ namespace ThreeRealms
                 title.Text=id.Text=summary.Text="";
                 if(p!=null)
                 {
-                    title.Text=p.Name+"　·　"+(p.Records.Length-1)+" 筆劇情，"+
+                    title.Text=ui.English ? DisplayNameFor(p)+" · "+(p.Records.Length-1)+" events, "+
+                        p.Records.Count(r=>routes.Contains(r.Key))+" mapped" : p.Name+"　·　"+(p.Records.Length-1)+" 筆劇情，"+
                         p.Records.Count(r=>routes.Contains(r.Key))+" 筆有圖";
                     id.Text=p.Person.Key;
-                    summary.Text=(p.Name!=p.Person.Title ? "名單顯示「"+p.Person.Title+"」。" : "")+
+                    summary.Text=ui.English ? (p.Portrait!=null ? ui.Text(p.Portrait.Summary) :
+                        "Check this script ID against the death count and dialogue references.") :
+                        (p.Name!=p.Person.Title ? "名單顯示「"+p.Person.Title+"」。" : "")+
                         (p.Portrait!=null ? p.Portrait.Summary : p.Records.Length==1 ?
                          "這個代號尚未整理劇情線索。可核對死亡計數，有載入圖鑑時也可查看腳本引用。" :
                          "以下為劇情頁列出的相關紀錄，實際條件請查閱各自的對話與腳本。");
-                    int selected=Math.Max(0,p.MatchIndex(StoryCatalog.Query(search.Text)));
-                    if(scope.Text==Linked) selected=Array.FindIndex(p.Records,r=>r.Key==eventKey);
-                    else if(scope.Text==Mapped && selected==0) selected=Array.FindIndex(p.Records,r=>routes.Contains(r.Key));
+                    int selected=Math.Max(0,p.MatchIndex(StoryCatalog.Query(search.Text),UiLanguage.StoryTitle));
+                    if(preserve && current>=0) selected=current;
+                    else if((string)scope.SelectedItem==Linked) selected=Array.FindIndex(p.Records,r=>r.Key==eventKey);
+                    else if((string)scope.SelectedItem==Mapped && selected==0) selected=Array.FindIndex(p.Records,r=>routes.Contains(r.Key));
                     foreach(var rule in p.Records)
                     {
                         var row=new WorldEntry(rule.Key,local.Find(rule.Key),other==null ? null : other.Find(rule.Key),true,null);
                         bool extension=rule!=p.Person && p.Portrait!=null && !p.Portrait.Keys.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
-                        string caption=rule==p.Person ? "死亡計數" : (extension ? "延伸｜" : "")+rule.Title;
-                        if(routes.Contains(rule.Key)) caption="流程｜"+caption;
-                        int i=grid.Rows.Add(caption,row.OriginalText,row.ValueText,
-                            other==null ? "未選對照" : row.ComparisonText);
+                        string caption=rule==p.Person ? ui.Text("死亡計數") :
+                            (extension ? (ui.English ? "Linked · " : "延伸｜") : "")+ui.Text(rule.Title);
+                        if(routes.Contains(rule.Key)) caption=(ui.English ? "Map · " : "流程｜")+caption;
+                        int i=grid.Rows.Add(caption,ui.Text(row.OriginalText),ui.Text(row.ValueText),
+                            ui.Text(other==null ? "未選對照" : row.ComparisonText));
                         grid.Rows[i].Tag=rule.Key;
                         if(row.Changed) grid[2,i].Style.BackColor=ReferenceUi.Gold;
                         if(other!=null && row.Differs) grid[3,i].Style.BackColor=Color.LightCyan;
                     }
                     grid.CurrentCell=grid[0,selected];
+                    if(preserve && top>=0 && top<grid.Rows.Count)
+                    {
+                        int shown=Math.Max(1,grid.DisplayedRowCount(false));
+                        grid.FirstDisplayedScrollingRowIndex=Math.Min(selected,Math.Max(top,selected-shown+1));
+                    }
                 }
             }
             finally {busy=false;}
@@ -279,14 +308,15 @@ namespace ThreeRealms
             if(rule==null)
             {
                 key.Text=values.Text=detail.Text="";
-                status.Text="沒有符合的人物，請清除搜尋或切換篩選範圍。";
+                status.Text=ui.Text("沒有符合的人物，請清除搜尋或切換篩選範圍。");
                 return;
             }
             key.Text=rule.Key;
-            values.Text=StoryValues.Compare(rule,local,other);
-            detail.Text=person.Association(rule)+"\r\n"+rule.Description+"\r\n出處　"+rule.Sources;
-            status.Text="關聯供查閱，無法據此推斷事件順序或擊殺者。";
-            if(!flow.Enabled && rule!=person.Person) status.Text="這筆劇情尚未整理流程。可前往紀錄核對條件。";
+            values.Text=ui.Compare(rule,local,other);
+            detail.Text=(ui.English ? ui.Text(rule.Title)+" · " : "")+person.Association(rule,ui.Text)+"\r\n"+
+                ui.Text(rule.Description)+(ui.English ? "\r\nSource: " : "\r\n出處　")+rule.Sources;
+            status.Text=ui.English ? "Links do not prove order or who killed an NPC." : "關聯供查閱，無法據此推斷事件順序或擊殺者。";
+            if(!flow.Enabled && rule!=person.Person) status.Text=ui.English ? "No map. See the record." : "這筆劇情尚未整理流程。可前往紀錄核對條件。";
         }
         void Finish(Button action)
         {

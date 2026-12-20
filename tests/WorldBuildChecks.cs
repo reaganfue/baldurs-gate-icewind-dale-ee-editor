@@ -30,6 +30,167 @@ internal static class WorldBuildChecks
         }
     }
 
+    static ComboBox SwitchUi(Form window,bool english)
+    {
+        Need(window.Controls.Find("UiLanguage",true).Length==1,"Missing independent UI language picker in "+window.Name);
+        var picker=Get<ComboBox>(window,"UiLanguage");
+        Need(picker.Enabled && picker.Visible && picker.Items.Count==2,"UI language switch inaccessible");
+        picker.SelectedIndex=english ? 1 : 0;
+        window.Update();
+        Need(picker.Text==(english ? "English" : "繁體中文"),"Wrong UI selection");
+        return picker;
+    }
+
+    static void VerifyShell(Form editor,string language,bool restored)
+    {
+        var type=editor.GetType();
+        Func<string,object> field=name=>type.GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(editor);
+        var session=field("session");
+        var catalog=field("catalog");
+        var games=Get<ComboBox>(editor,"Game");
+        var slots=Get<ComboBox>(editor,"Slot");
+        var actors=Get<ComboBox>(editor,"Actor");
+        var game=games.SelectedItem;
+        var slot=slots.SelectedItem;
+        var actor=actors.SelectedItem;
+        var tabs=Get<TabControl>(editor,"Pages");
+        Need(editor.Controls.Find("UiLanguage",true).Length==1,"Missing shell UI language selector");
+        Need(Get<ComboBox>(editor,"UiLanguage").SelectedIndex==(restored ? 1 : 0),"Incorrect persisted or fallback UI");
+        editor.Size=editor.MinimumSize;
+        foreach(bool english in new[]{true,false,true})
+        {
+            var picker=SwitchUi(editor,english);
+            Need(slot!=null && actor!=null && session==field("session") && catalog!=null && catalog==field("catalog") &&
+                games.SelectedItem==game && slots.SelectedItem==slot && actors.SelectedItem==actor &&
+                (string)Get<ComboBox>(editor,"Language").SelectedItem==language && tabs.SelectedIndex==5 &&
+                !Get<Button>(editor,"Save").Enabled,"Language changed game, resources, draft, actor or slot");
+            Need(tabs.TabPages[5].Text==(english ? "World & variables" : "世界狀態與遊戲變數") &&
+                Get<Button>(editor,"Save").Text==(english ? "Save" : "儲存存檔") &&
+                Get<Button>(editor,"LoadCatalog").Text==(english ? "Load data" : "載入圖鑑") &&
+                Get<Label>(editor,"GameTitle").Text==(english ? "Baldur's Gate" : "柏德之門 1"),"Stale shell");
+            Need(!picker.RectangleToScreen(picker.ClientRectangle).IntersectsWith(games.RectangleToScreen(games.ClientRectangle)) &&
+                editor.RectangleToScreen(editor.ClientRectangle).Contains(picker.RectangleToScreen(picker.ClientRectangle)),
+                "Overlapping or clipped language selector");
+        }
+        Console.WriteLine("PASS UI fallback, live shell toggle, exact party, session, slot and catalog "+language);
+    }
+
+    static byte[] Draft(Form editor)
+    {
+        const BindingFlags access=BindingFlags.NonPublic|BindingFlags.Instance;
+        var session=editor.GetType().GetField("session",access).GetValue(editor);
+        var data=session.GetType().GetProperty("Game",access).GetValue(session,null);
+        return (byte[])((byte[])data.GetType().GetProperty("Bytes").GetValue(data,null)).Clone();
+    }
+
+    static void VerifyDornLanguage(Form editor)
+    {
+        int stage=0;
+        Exception problem=null;
+        var world=Get<TabControl>(editor,"WorldPages");
+        world.SelectedIndex=3;
+        Get<TextBox>(editor,"NpcSearch").Text="DORN";
+        using(var timer=new System.Windows.Forms.Timer {Interval=60})
+        {
+            timer.Tick+=delegate {
+                var window=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                if(window==null) return;
+                timer.Stop();
+                try
+                {
+                    stage++;
+                    window.Size=window.MinimumSize;
+                    if(stage==2)
+                    {
+                        var scope=Get<ComboBox>(window,"ProfileScope");
+                        var filter=scope.SelectedItem;
+                        foreach(bool english in new[]{true,false,true})
+                        {
+                            SwitchUi(window,english);
+                            Need(Get<TextBox>(window,"ProfileId").Text=="SPRITE_IS_DEADDORN" &&
+                                Get<TextBox>(window,"ProfileKey").Text=="BD_DORN_JOIN" && scope.SelectedItem==filter &&
+                                Get<Label>(window,"ProfileTitle").Text.Contains(english ? "Dorn" : "多恩") &&
+                                Get<Button>(window,"ProfileAllFlows").Text==(english ? "All quests…" : "此人任務…"),
+                                "Lost linked Dorn profile");
+                        }
+                        var grid=Get<DataGridView>(window,"ProfileRecords");
+                        Need(grid.CurrentRow.Displayed,"Dorn selection is outside the visible rows after switching");
+                        timer.Start();
+                        Get<Button>(window,"ProfileAllFlows").PerformClick();
+                        return;
+                    }
+                    var book=Get<ComboBox>(window,"FlowBook");
+                    var jump=Get<Button>(window,"FlowOtherBook");
+                    var banner=jump.Parent;
+                    var heading=banner.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<Label>().Single();
+                    Action checkHeader=delegate {
+                        var visible=banner.RectangleToScreen(banner.ClientRectangle);
+                        Need(visible.Contains(heading.RectangleToScreen(heading.ClientRectangle)) &&
+                            visible.Contains(jump.RectangleToScreen(jump.ClientRectangle)) && jump.Visible &&
+                            TextRenderer.MeasureText(jump.Text,jump.Font).Width<jump.Width,
+                            "Clipped quest banner "+visible+" / "+heading.Bounds+" / "+jump.Bounds);
+                    };
+                    var key=Get<TextBox>(window,"FlowKey");
+                    var list=Get<ListBox>(window,"FlowList");
+                    var title=Get<Label>(window,"FlowStepTitle");
+                    Need(Get<TextBox>(window,"FlowSearch").Text=="@DORN","Lost actor search");
+                    if(stage==1)
+                    {
+                        book.SelectedIndex=1;
+                        Get<Button>(window,"FlowNextHit").PerformClick();
+                        Need(key.Text=="DORNPLOT" && title.Text.Contains("Dorn investigates"),"Wrong translated origin "+title.Text);
+                        checkHeader();
+                        Need(jump.Text=="Dragonspear" && heading.Text.Contains("Quest map"),"Missing English campaign label");
+                        jump.PerformClick();
+                        var route=list.SelectedItem;
+                        SwitchUi(window,false);
+                        checkHeader();
+                        Need(key.Text=="BD_DORN_JOIN" && route==list.SelectedItem && jump.Text=="回原分支" &&
+                            book.SelectedIndex==2,"Lost cross-book destination");
+                        timer.Start();
+                        Get<Button>(window,"FlowPeople").PerformClick();
+                    }
+                    else
+                    {
+                        Need(key.Text=="BD_DORN_JOIN" && jump.Text=="Return" && book.SelectedIndex==2 &&
+                            title.Text.Contains("Dorn") && TextRenderer.MeasureText(jump.Text,jump.Font).Width<jump.Width,
+                            "Lost return after profile");
+                        checkHeader();
+                        jump.PerformClick();
+                        Need(book.SelectedIndex==1 && key.Text=="DORNPLOT" && title.Text.Contains("Dorn investigates") &&
+                            Get<TextBox>(window,"FlowValues").Text.Contains("Reference") &&
+                            Get<Button>(window,"FlowNode3").AccessibleName.Contains("Dorn investigates"),"Wrong return node");
+                        window.Close();
+                    }
+                }
+                catch(Exception e){problem=e;timer.Stop();window.Close();}
+            };
+            InspectModal(editor,"NpcProfile",profile=>{
+                var query=Get<TextBox>(profile,"ProfileSearch");
+                var record=Get<TextBox>(profile,"ProfileKey");
+                var source=Get<TextBox>(profile,"ProfileDetail");
+                query.Text="BD_DORN_JOIN";
+                bool linked=record.Text=="BD_DORN_JOIN" && source.Text.Contains("Profile");
+                query.Text="Dorn – recruitment";
+                bool first=record.Text=="DORNPARTY";
+                query.Text="Dorn – after captivity";
+                Need(linked && first && record.Text=="BD_DORN_JOIN","English profile association="+linked+
+                    ", recruitment="+first+", after captivity="+record.Text);
+                SwitchUi(profile,false);
+                Need(record.Text=="BD_DORN_JOIN" && source.Text.Contains("人物專題") &&
+                    query.Text=="Dorn – after captivity","English filter was lost on switch");
+                SwitchUi(profile,true);
+                Get<TextBox>(profile,"ProfileSearch").Text="DORN";
+                timer.Start();
+                Get<Button>(profile,"ProfileAllFlows").PerformClick();
+            });
+        }
+        if(problem!=null) throw problem;
+        Need(stage==3 && Get<ComboBox>(editor,"UiLanguage").SelectedIndex==1,"UI changes did not reach owner");
+        world.SelectedIndex=2;
+        Console.WriteLine("PASS live Dorn book, profile, record, return and owner language");
+    }
+
     static void VerifyLanguage(Form editor,string language)
     {
         var world=Get<TabControl>(editor,"WorldPages");
@@ -49,10 +210,38 @@ internal static class WorldBuildChecks
         Get<TextBox>(editor,"StorySearch").Text="BD_TO_THE_BANK";
         var choices=Get<ComboBox>(editor,"StoryChoice");
         choices.SelectedItem=choices.Items.Cast<object>().Single(c=>c.ToString().StartsWith("2 "));
+        var selection=choices.SelectedItem;
+        Need(Get<Button>(editor,"StoryFlow").Text=="Quest map…" && choices.Text.Contains("Reported the deposit"),
+            "Missing translated story view "+choices.Text);
+        foreach(bool english in new[]{false,true})
+        {
+            SwitchUi(editor,english);
+            Need(choices.SelectedItem==selection && choices.Text.Contains(english ? "Reported the deposit" : "已回報押金存入") &&
+                Get<TextBox>(editor,"StoryKey").Text=="BD_TO_THE_BANK" && Get<Button>(editor,"StoryApply").Enabled &&
+                !Get<Button>(editor,"Save").Enabled,"Switch changed pending story choice");
+        }
         Get<Button>(editor,"StoryApply").PerformClick();
         Need(Get<Button>(editor,"Save").Enabled,"No Teera draft");
+        var draft=Draft(editor);
+        SwitchUi(editor,false);
+        Need(Get<Button>(editor,"Save").Enabled && draft.SequenceEqual(Draft(editor)),"Switch dropped unsaved changes");
+        SwitchUi(editor,true);
+        VerifyDornLanguage(editor);
+        var caption=Get<TextBox>(editor,"StorySearch").Parent.Controls.OfType<Label>().Single();
+        Need(TextRenderer.MeasureText(caption.Text,caption.Font).Width<=caption.ClientSize.Width,
+            "Search caption wraps at minimum width");
+        Need(draft.SequenceEqual(Draft(editor)),"Dorn browsing changed Teera or other draft bytes");
+        Need(Get<TextBox>(editor,"StoryKey").Text=="BD_TO_THE_BANK" && Get<Button>(editor,"StoryUndo").Enabled &&
+            Get<Button>(editor,"Save").Enabled,"Lost Teera draft after Dorn");
         InspectModal(editor,"StoryFlow",flow=>{
+            Get<TextBox>(flow,"FlowSearch").Text="All the Way to the Bank";
+            Need(Get<Label>(flow,"FlowTitle").Text.Contains("All the Way to the Bank"),"English quest search failed");
             Get<TextBox>(flow,"FlowSearch").Text="回報遇竊後已補繳";
+            var current=Get<Label>(flow,"FlowStepTitle");
+            Need(current.Text.Contains("Repaid"),"Expected Teera reply 15 title");
+            SwitchUi(flow,false);
+            Need(current.Text.Contains("回報遇竊後已補繳") && Get<TextBox>(flow,"FlowValues").Text.Contains("草稿　2"),
+                "Lost exact Teera node");
             InspectModal(flow,"FlowGuide",guide=>{
                 var places=Get<ComboBox>(guide,"GuidePlaces");
                 Need(places.Items.Count==1 && places.Text.Contains("回應 15") &&
@@ -66,13 +255,37 @@ internal static class WorldBuildChecks
                     places.SelectedItem=places.Items.Cast<object>().Single(p=>p.ToString().Contains("BDTEERA.DLG　狀態 7　回應 "+reply));
                     Need(Get<TextBox>(guide,"GuideGates").Text.ToUpperInvariant().Contains("BD_ZELMA_PICKPOCKETED")==
                         (reply==15),"Wrong theft condition in "+language);
+                    int selected=places.SelectedIndex;
+                    SwitchUi(guide,true);
+                    var gates=Get<TextBox>(guide,"GuideGates");
+                    Need(mode.SelectedIndex==1 && mode.Text.Contains("Possible writes") && places.SelectedIndex==selected &&
+                        places.Text.Contains("BDTEERA.DLG") && places.Text.Contains("State 7") && places.Text.Contains("Reply "+reply) &&
+                        gates.Text.ToUpperInvariant().Contains("BD_ZELMA_PICKPOCKETED")== (reply==15) &&
+                        gates.Text.Contains("Player reply") && !Get<Button>(guide,"GuideJump").Enabled,
+                        "Language changed writer, gates or navigation: "+places.Text+" / "+gates.Text);
+                    if(reply==15) Need(gates.Text.Contains(language=="en_US" ? "covered the deposit" : "把押金补上了"),
+                        "English UI changed the game dialogue: "+gates.Text);
+                    SwitchUi(guide,false);
+                    Need(places.SelectedIndex==selected && places.Text.Contains("回應 "+reply),"Writer lost on return");
                 }
                 mode.SelectedIndex=2;
-                Need(places.Items.Cast<object>().Any(p=>p.ToString().Contains("BDTEERA.DLG　狀態 14　回應 32")),
-                    "Missing reader in "+language);
+                places.SelectedItem=places.Items.Cast<object>().Single(p=>p.ToString().Contains("BDTEERA.DLG　狀態 14　回應 32"));
+                SwitchUi(guide,true);
+                Need(mode.SelectedIndex==2 && places.Text.Contains("State 14") && places.Text.Contains("Reply 32") &&
+                    !Get<Button>(guide,"GuideJump").Enabled,"Missing reader in "+language);
+                var filter=Get<ComboBox>(guide,"GuideFilter");
+                filter.SelectedIndex=1;
+                SwitchUi(guide,false);
+                SwitchUi(guide,true);
+                Need(filter.SelectedIndex==1 && places.Text.Contains("Reply 15") && Get<Button>(guide,"GuideJump").Enabled &&
+                    Get<TextBox>(guide,"GuideDetail").Text.Contains("Repaid after theft") && draft.SequenceEqual(Draft(editor)),
+                    "Lost filtered step, draft or jump");
             });
+            Need(current.Text.Contains("Repaid") && Get<TextBox>(flow,"FlowSearch").Text=="回報遇竊後已補繳",
+                "Guide toggle lost owner step or query");
         });
         Get<Button>(editor,"StoryUndo").PerformClick();
+        SwitchUi(editor,true);
         world.SelectedIndex=0;
         Need(!Get<Button>(editor,"Save").Enabled,"Language check dirtied slot");
         Console.WriteLine("PASS "+language+" matching Teera writes 14/15, read 32 and draft undo");
@@ -110,10 +323,14 @@ internal static class WorldBuildChecks
             {
                 scan.PerformClick();
                 WaitFor(() => scan.Enabled && scan.Text != "查詢中…","Reference index not ready");
-                Need(scan.Text.Contains("重掃"),"Index failed to load, button " + scan.Text +
+                Need(scan.Text==(restored ? "Reindex" : "重掃腳本索引"),"Index failed to load, button " + scan.Text +
                     " visible=" + scan.Visible + " page=" + tabs.SelectedIndex + " title=" + tabs.SelectedTab.Text +
                     " summary=" + Get<Label>(editor,"GlobalSummary").Text);
-                if(language!=null) VerifyLanguage(editor,language);
+                if(language!=null)
+                {
+                    VerifyShell(editor,language,restored);
+                    VerifyLanguage(editor,language);
+                }
                 search.Text = "DREAM";
                 Need(Get<TextBox>(editor,"GlobalName").Text == "DREAM","Exact search chose " +
                     Get<TextBox>(editor,"GlobalName").Text + " instead of DREAM");
@@ -163,6 +380,14 @@ internal static class WorldBuildChecks
                     (string)grid[3,0].Value=="0" && !save.Enabled,"Second startup did not restore favorites and committed value");
                 if(language!=null)
                 {
+                    var prefs=XElement.Load(settings);
+                    var second=prefs.Elements("profile").Single(p=>(string)p.Attribute("id")=="BG2EE");
+                    Need((string)second.Attribute("language")=="en_US" &&
+                        second.Elements("favorite").Any(f=>(string)f.Attribute("name")=="CHAPTER"),
+                        "Lost existing game language or favorite");
+                    Need((string)prefs.Attribute("uiLanguage")=="en" &&
+                        (string)prefs.Elements("profile").Single(p=>(string)p.Attribute("id")=="BGEE").Attribute("language")==language &&
+                        Get<ComboBox>(editor,"UiLanguage").SelectedIndex==1,"UI not retained independently of TLK");
                     editor.Close();
                     Console.WriteLine("PASS "+language+" #2459, Teera reply 15, DREAM=-1 to 0 and reopened");
                     return;
@@ -1445,6 +1670,18 @@ internal static class WorldBuildChecks
             if(pass==1)
             {
                 var world=Get<TabControl>(editor,"WorldPages");
+                var actors=Get<ComboBox>(editor,"Actor");
+                Need(actors.Items.Count>1,"Expected second actor in BG2 fixture");
+                actors.SelectedIndex=1;
+                var selectedActor=actors.SelectedItem;
+                var originalBytes=Draft(editor);
+                SwitchUi(editor,true);
+                Need(actors.SelectedIndex==1 && actors.SelectedItem==selectedActor && originalBytes.SequenceEqual(Draft(editor)) &&
+                    Get<Label>(editor,"GameTitle").Text=="Baldur's Gate II","Second actor lost");
+                SwitchUi(editor,false);
+                Need(actors.SelectedIndex==1 && actors.SelectedItem==selectedActor && originalBytes.SequenceEqual(Draft(editor)),
+                    "Second actor changed on return");
+                Console.WriteLine("PASS BG2 second actor identity and bytes on UI round trip");
                 VerifyNpcRelations(editor,world,slot,true);
                 VerifyNewAdventures(editor,world,slot,false);
                 VerifyPersonRoutes(editor,world,slot,"NEERA","NEERAROMANCEACTIVE","OHN_NEERASUMMONED");
@@ -1680,9 +1917,12 @@ internal static class WorldBuildChecks
             string file = Path.Combine(Directory.CreateDirectory(Path.Combine(root,"save","000000027-Test")).FullName,"BALDUR.GAM");
             foreach (var source in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(args[1]))))
                 File.Copy(source,Path.Combine(Path.GetDirectoryName(file),Path.GetFileName(source)));
-            new XElement("settings",new XAttribute("game","BGEE"),new XElement("profile",new XAttribute("id","BGEE"),
+            new XElement("settings",new XAttribute("game","BGEE"),language=="en_US" ? new XAttribute("uiLanguage","unknown") : null,
+                new XElement("profile",new XAttribute("id","BGEE"),
                 new XAttribute("folder",Path.Combine(root,"save")),new XAttribute("slot",file),new XAttribute("language",language ?? "zh_CN"),
-                new XAttribute("install",args[2]))).Save(Path.Combine(root,"使用設定.xml"));
+                new XAttribute("install",args[2])),language==null ? null :
+                new XElement("profile",new XAttribute("id","BG2EE"),new XAttribute("language","en_US"),
+                    new XElement("favorite",new XAttribute("name","CHAPTER")))).Save(Path.Combine(root,"使用設定.xml"));
             if(args.Length==5)
             {
                 var folder=Directory.CreateDirectory(Path.Combine(root,"second","000000008-Test")).FullName;

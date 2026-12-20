@@ -1,12 +1,21 @@
 # 柏德之門與冰風之谷修改器
 
-**用繁體中文編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。
+**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋主要導覽和部分劇情查詢。
 
 玩《柏德之門》時，如果只記得一句台詞、想找某位隊友的下一段劇情，或想知道一代的選擇怎麼影響二代，可以從中文名稱或對話開始查。修改器會把存檔裡的數值、任務分支和本機遊戲的腳本放在一起，讓你先看依據，再決定要不要改。
 
-**[下載最新版原始碼 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip)** · [第一次使用](#下載與開啟) · [近期更新](#近期更新) · [查任務與人物](#查任務與人物) · [崔斯特與跨代繼承](#崔斯特與跨代繼承) · [自製物品](#自製物品) · [備份與還原](#備份與還原)
+**[下載最新版原始碼 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip)** · [English quick start](#english-quick-start) · [第一次使用](#下載與開啟) · [近期更新](#近期更新) · [查任務與人物](#查任務與人物) · [崔斯特與跨代繼承](#崔斯特與跨代繼承) · [自製物品](#自製物品) · [備份與還原](#備份與還原)
 
 > 任務圖和人物履歷會顯示未走過的分支，可能包含劇透。只想查攻略時，直接查看即可，無須儲存存檔。
+
+## English quick start
+
+1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and extract it into a new writable folder. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
+2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
+3. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress.
+4. Browsing requires no save. To try an edit, close the guide and map, select a separate test slot, then return to **Story & NPCs**. Choose an editable record and a value. **Apply to draft** changes the pending value. **Save** backs up a complete local slot before writing it. Reload the slot in the game to check the result.
+
+English coverage is partial. Some controls, messages and quest text remain in Chinese. **Interface** changes the editor display independently of the game dialogue. The editor remembers the choice when you close it normally.
 
 ## 支援哪些遊戲
 
@@ -26,6 +35,14 @@
 4. 要查物品、職業專精或劇情來源，請核對「遊戲資料夾」與語系，再按「載入圖鑑」。若路徑不對，按「選擇遊戲…」指定含 `chitin.key` 的遊戲安裝資料夾。
 
 **更新舊版時**，啟動器會優先開啟同目錄已有的 EXE。請解壓到新資料夾，或關閉修改器後[手動重新建置](#手動建置)。保留舊資料夾的「備份」、「物品設計」及 `使用設定.xml`，以便取回原有資料。
+
+## 切換繁中與英文
+
+- **改修改器介面**　在右上角「介面語言」選 **English**，要切回時在 **Interface** 選「繁體中文」。三款遊戲共用這項設定，正常關閉後會記住。舊設定沒有這項選擇時，預設使用繁中。
+- **改遊戲文字**　在「載入圖鑑」旁選擇已安裝的遊戲語系。這項設定按遊戲分開保存。要用英文介面查簡中台詞，只需切換介面，保留原本的簡中圖鑑。
+- **查到一半換語**　在個人履歷、任務流程、下一步攻略的標題列就能切換，保留選取的紀錄、搜尋及未儲存草稿。例子可用一代的多恩，在履歷搜尋 `Dorn – after captivity`，切回繁中仍會停在 `BD_DORN_JOIN`。切換本身不寫入存檔。
+
+本版先提供主視窗、分頁導覽與部分劇情、人物、任務圖及攻略的英文文字。首批內容以多恩和蒂拉為主。其他任務、角色與物品編輯細項、部分對話框和提示仍有中文，遊戲台詞沿用圖鑑原文。
 
 ## 第一次編輯
 
@@ -103,7 +120,7 @@
 
 ### 目前收錄範圍
 
-| 第 34 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
+| 第 37 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 一代與《龍矛圍城》 | 546 | 1,625 | 213 | 1,165 | 228 |
 | 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,045 | 234 |
@@ -111,7 +128,7 @@
 
 劇情條件含 6 項唯讀攻略。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
 
-第 34 輪在一代 2.7.3.0 的中文（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對對話、草稿與整槽備份還原。修改器介面仍為繁體中文。其他版本、實際第三方模組與遊戲內事件尚待驗證。
+第 37 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
 發掘清單另計。同一筆線索可以同時有對話和腳本引用。只見生物檔表示本次掃描僅找到該類來源。清單可能包含一般旗標、怪物或多人共用代號。安裝版本、模組、獨立 DLC 封包、使用者目錄、動態名稱及尚未辨識的語法都會影響結果。
 
@@ -158,7 +175,7 @@
 
 只需要改數值時，可勾選「沿用遊戲名稱與說明」。首次會使用範本文字，自訂名稱和故事仍留在設計稿。
 
-若安裝中有單一未合併的 `sod-dlc.zip`，又需要新增文字，請先關閉遊戲、等平台更新完成、核對語系，取消上述勾選，再按「套用到遊戲 → 整合並套用」。修改器已隨附所需工具，會先備份整份安裝，再整合及套用物品。
+若安裝中有單一未合併的 `sod-dlc.zip`，又需要新增文字，請先關閉遊戲、等平台更新完成、核對圖鑑語系，取消上述勾選，再按「套用到遊戲 → 整合並套用」。修改器已隨附所需工具，會先備份整份安裝，再整合及套用物品。
 
 > **整合會改動遊戲共用資源與文字表，重啟後影響所有存檔。** 若有其他模組、文字表衝突或整合中斷，請先查看[使用說明第四節](使用說明.txt)的空間需求、適用條件與完整還原方式。只查任務或編輯存檔無須為此整合 DLC。
 
@@ -181,6 +198,7 @@
 | 依對話、腳本和生物檔篩選候選，查物品及擇一條件，對照阿肯恩與傑米恩的原文 | [第 26～28 輪 · 線索與攻略](DevelopmentPlan.md#第二十六至二十八輪開發規格) · [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) |
 | 從雙方履歷追查五組衝突，預覽蒂拉的回報前置，分辨崔斯特跨代紀錄及同名遭遇 | [第 29～31 輪 · 人物與分支](DevelopmentPlan.md#第二十九至三十一輪開發規格) · [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) |
 | 分開查同值的寫入與讀取，從履歷回到跨篇前的節點，核對兩種語系的備份還原 | [第 32～34 輪 · 進度診斷與相容性](DevelopmentPlan.md#第三十二至三十四輪開發規格) · [PR #40](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/40) |
+| 切換繁中與英文，保留草稿、人物、任務節點和攻略來源 | [第 35～37 輪 · 雙語介面](DevelopmentPlan.md#第三十五至三十七輪開發規格) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 

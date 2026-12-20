@@ -1,0 +1,380 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+namespace ThreeRealms
+{
+    // One per editor. Game resource languages and raw script identifiers never go through this table.
+    internal sealed partial class UiLanguage
+    {
+        static readonly Dictionary<string,string> captions=new Dictionary<string,string>(StringComparer.Ordinal)
+        {
+            {"柏德之門與冰風之谷：加強版　存檔與物品編輯器","Baldur's Gate and Icewind Dale EE – Save and Item Editor"},
+            {"加強版 · 存檔與物品編輯器","Enhanced Edition · Save and Item Editor"},
+            {"切換遊戲","Game"},
+            {"介面語言","Interface"},
+            {"圖鑑語言","Game data language"},
+            {"遊戲資料夾","Game folder"},
+            {"存檔資料夾","Save folder"},
+            {"選擇遊戲…","Browse…"},
+            {"載入圖鑑","Load data"},
+            {"自動尋找","Find saves"},
+            {"選擇資料夾…","Browse…"},
+            {"開啟 GAM…","Open GAM…"},
+            {"存檔槽","Save slot"},
+            {"儲存存檔","Save"},
+            {"另存本機新槽…","Save copy…"},
+            {"開啟備份","Open backups"},
+            {"重新載入","Reload"},
+            {"操作狀態","Status"},
+            {"編輯器分頁","Editor tabs"},
+            {"角色與隊伍","Party"},
+            {"角色背包","Inventory"},
+            {"物品圖鑑","Items"},
+            {"物品設計","Item design"},
+            {"屬性加成","Bonuses"},
+            {"世界狀態與遊戲變數","World & variables"},
+            {"變數與事件","Variables"},
+            {"跨代繼承","Import"},
+            {"劇情與人物","Story & NPCs"},
+            {"NPC 死亡紀錄","NPC deaths"},
+            {"隊伍成員","Member"},
+            {"基本數值","Stats"},
+            {"身分與職業","Identity & class"},
+            {"武器專擅","Proficiencies"},
+            {"職業技能","Skills"},
+            {"基本屬性","Abilities"},
+            {"生命、經驗與隊伍","Health, experience and party"},
+            {"力量","Strength"},
+            {"超凡力量","Exceptional STR"},
+            {"敏捷","Dexterity"},
+            {"體質","Constitution"},
+            {"智力","Intelligence"},
+            {"智慧","Wisdom"},
+            {"魅力","Charisma"},
+            {"目前生命值","Current HP"},
+            {"最大生命值","Maximum HP"},
+            {"角色經驗","Experience"},
+            {"存檔職業等級","Class levels"},
+            {"隊伍金幣","Party gold"},
+            {"名譽（隊伍）","Reputation"},
+            {"角色身分","Identity"},
+            {"職業資料","Class details"},
+            {"外部存檔已更新","Save changed"},
+            {"尚未儲存","Unsaved"},
+            {"無待儲存修改","No changes"},
+            {"自動追蹤中","Monitoring"},
+            {"正在尋找這款遊戲的存檔…","Looking for saved games…"},
+            {"已更新變數草稿。按上方「儲存存檔」後，回遊戲重新讀取。","Draft updated. Save here, then reload the slot in the game."},
+            {"變數已回復原值。","Variables restored."},
+            {"變數已回復原值。其他分頁仍有修改。","Variables restored. Other tabs still have edits."},
+            {"此槽已被外部更新，已保留畫面上的修改。重新載入後才能儲存。","The slot changed on disk. Your edits are still here. Reload before saving."},
+            {"持續追蹤本機存檔。也可以按「選擇資料夾…」指定其他位置。","Watching local saves. Use Browse to choose a different folder."},
+            {"第一次儲存修改時會在修改器旁建立備份。","The first save creates a backup next to this editor."},
+            {"數值與原檔相同，沒有需要寫入的變更。","No changes to save."},
+            {"目前的存檔有尚未儲存的修改。要放棄這些修改嗎？","Discard unsaved edits to this slot?"},
+            {"無法儲存路徑設定","Could not save preferences"},
+            {"儲存時遇到問題","Could not save"},
+            {"直接開啟存檔槽的 BALDUR.GAM 或本機 Steam 雲端副本。","Open BALDUR.GAM or a local Steam Cloud copy."},
+            {"搜尋","Search"},
+            {"名稱或代碼","Name or ID"},
+            {"新增變數…","Add…"},
+            {"比較存檔…","Compare…"},
+            {"結束比較","End compare"},
+            {"載入腳本索引","Index scripts"},
+            {"重掃腳本索引","Reindex"},
+            {"查詢中…","Scanning…"},
+            {"修改數值…","Edit value…"},
+            {"指定數值…","Set value…"},
+            {"復原","Undo"},
+            {"刪除","Delete"},
+            {"收藏","Favorite"},
+            {"取消收藏","Unfavorite"},
+            {"查看引用","Sources"},
+            {"看選項","Options"},
+            {"發掘線索…","Discover…"},
+            {"檢查進度…","Progress…"},
+            {"帶入差異…","Import…"},
+            {"復原帶入","Undo import"},
+            {"復原調整","Undo edits"},
+            {"名稱","Name"},
+            {"變數代碼","Variable"},
+            {"原值","Original"},
+            {"草稿","Draft"},
+            {"對照","Compare"},
+            {"已存","Saved"},
+            {"取消","Cancel"},
+            {"關閉","Close"},
+            {"劇情條件","Story flags"},
+            {"人物死亡紀錄","NPC deaths"},
+            {"搜尋人物名稱或腳本代號","Search by name or script ID"},
+            {"搜尋劇情、人物、代碼或來源","Search by story, NPC, key or source"},
+            {"人物或生物","Character"},
+            {"腳本代號","Script ID"},
+            {"計數","Count"},
+            {"目前條件","Current state"},
+            {"值","Value"},
+            {"所有分類","All categories"},
+            {"全部紀錄","All records"},
+            {"已記錄","Recorded"},
+            {"未記錄","Absent"},
+            {"已修改","Modified"},
+            {"待刪除","Pending deletion"},
+            {"未選對照","None selected"},
+            {"無法判讀","Unreadable"},
+            {"未對照","Unknown"},
+            {"計數大於零","Count above 0"},
+            {"存檔差異","Differences"},
+            {"世界與章節","World & chapters"},
+            {"NPC 與生死","NPC deaths"},
+            {"任務進度","Quests"},
+            {"同伴與關係","Companions"},
+            {"戀愛與感情","Romance"},
+            {"地區與事件","Areas & events"},
+            {"勢力與陣營","Factions"},
+            {"跨代相關","Import flags"},
+            {"其他","Other"},
+            {"所有變數","All variables"},
+            {"我的收藏","Favorites"},
+            {"修改紀錄","Changes"},
+            {"套用草稿","Apply to draft"},
+            {"原始變數","Variable"},
+            {"相關紀錄…","Related…"},
+            {"搜尋對話…","Dialogue…"},
+            {"個人履歷…","Profile…"},
+            {"任務流程…","Quest map…"},
+            {"選擇要設定的死亡計數","Choose a death count"},
+            {"選擇要設定的劇情條件","Choose a story state"},
+            {"攻略只供查閱","Read only"},
+            {"攻略只供查閱。可從「任務流程」查看條件與對話原文。","Read only. Open the quest map to check conditions and dialogue."},
+            {"請先選擇存檔。","Select a save first."},
+            {"沒有符合的紀錄","No matching records"},
+            {"請試試其他關鍵字或紀錄狀態。","Try another search or record filter."},
+            {"只更新草稿，儲存後請重新讀檔。","Draft only. Reload in game after saving."},
+            {"只調整此欄位","Only this field changes"},
+            {"與目前相同","Unchanged"},
+            {"從任務流程開啟「下一步攻略」。","Open the guide from the quest map."},
+            {"任務流程","Quest map"},
+            {"流程範圍","Quest filter"},
+            {"遊戲篇章","Campaign"},
+            {"搜尋任務、來源或 @人物代號","Quest, source or @ID"},
+            {"全部篇章","All campaigns"},
+            {"一代本篇","Baldur's Gate"},
+            {"二代本篇","Shadows of Amn"},
+            {"龍矛圍城","Siege of Dragonspear"},
+            {"巴爾王座","Throne of Bhaal"},
+            {"全部流程","All quests"},
+            {"有紀錄","Recorded"},
+            {"有草稿變更","Modified"},
+            {"數值相符","Matching value"},
+            {"與對照有差異","Differences"},
+            {"回原分支","Return"},
+            {"跨篇查看","Switch campaign"},
+            {"上一筆","Previous"},
+            {"下一筆","Next"},
+            {"任務清單","Quest list"},
+            {"存檔核對","Save values"},
+            {"節點說明與出處","Details and sources"},
+            {"下一步攻略…","Guide…"},
+            {"前往紀錄","Open record"},
+            {"卡關分析…","Conditions…"},
+            {"分支預覽…","Preview…"},
+            {"查看引用…","Sources…"},
+            {"回上游","Parent"},
+            {"下一個同值分支","Next with same value"},
+            {"讀取條件中…","Loading…"},
+            {"分析中…","Checking…"},
+            {"沒有符合的人物，請清除搜尋或切換篩選範圍。","No matches. Clear the search or change the filter."},
+            {"NPC 個人履歷","NPC profile"},
+            {"搜尋人物、代號或事件","Name, ID or event"},
+            {"人物事件","Event"},
+            {"此人任務…","All quests…"},
+            {"關係圖…","Relations…"},
+            {"全部人物","All NPCs"},
+            {"人物專題","Profiles"},
+            {"劇情頁相關紀錄","Related story record"},
+            {"角色對話","Character dialogue"},
+            {"、",", "},
+            {"有相關劇情","Story links"},
+            {"目前有紀錄","Recorded"},
+            {"有任務流程","With a quest map"},
+            {"此節點相關人物","Linked to this step"},
+            {"專題","Profile"},
+            {"劇情","Story"},
+            {"死亡計數","Death count"},
+            {"起點","Start"},
+            {"進展","Step"},
+            {"另查","Check"},
+            {"分支","Branch"},
+            {"結果","Result"},
+            {"會面","Meet"},
+            {"營地","Camp"},
+            {"開場","Start"},
+            {"談話","Talk"},
+            {"未記錄無法判定生死。共用代號的生物會共用計數。","Missing records do not prove survival. Shared IDs use one count."},
+            {"下一步攻略　·　依目前進度查閱","Quest guide · Current progress"},
+            {"本任務全部節點","All quest steps"},
+            {"草稿值相符","Draft matches"},
+            {"與參照不同","Different value"},
+            {"仍待核對","Unconfirmed"},
+            {"草稿有變更","Draft changed"},
+            {"篩選任務節點","Filter quest steps"},
+            {"本機判斷位置","Source location"},
+            {"選取節點或依草稿值查來源","Step or sources for the draft value"},
+            {"攻略節點","Quest steps"},
+            {"下一步與其他可能來源","Next steps and possible sources"},
+            {"條件及後續動作","Conditions and actions"},
+            {"定位到任務圖","Show on map"},
+            {"只供查閱。相符值不證明事件已發生，也不保證可觸發。","Read only. A match does not prove an event happened or can be triggered."},
+            {"目前線索","Status"},
+            {"節點","Step"},
+            {"變數","Variable"},
+            {"參照","Target"},
+            {"來源","Source"},
+            {"待核對","Unknown"},
+            {"值不同","Differs"},
+            {"相符 · 多支","Multiple matches"},
+            {"值相符","Match"},
+            {"符合","Met"},
+            {"不符合","Not met"},
+            {"沒有符合篩選的節點。請改選「本任務全部節點」。","No steps match this filter. Select All quest steps."},
+            {"選取節點　·　下一步攻略","Selected step · Next steps"},
+            {"未定位到相符位置。仍須核對未解析的條件、計數與安裝版本。","No matching location found. Check unparsed conditions, counters and game version."},
+            {"本機未定位到判斷。請核對安裝版本與模組，不能推定已完成。","No local check found. Verify the installed version and mods. Completion is unknown."},
+            {"候選位置，不能反推進度","Possible location only. Progress is unknown."},
+            {"未解析到變數前置，仍須核對遊戲內條件","No variable conditions found. Check in-game requirements."},
+            {"只核對單項，整段仍待確認","Individual checks only. The full set of conditions is unconfirmed."},
+            {"逐項核對此段前置","Check each prerequisite below."},
+            {"角色台詞","Character"},
+            {"玩家答覆","Player reply"},
+            {"寫入前的條件可能已改變。現在不符合，仍不能排除這條路徑。","The conditions may have changed since the write. A mismatch now cannot rule out this route."},
+            {"只有讀取目前值的單項符合，請再核對其他條件。","One read matches the current value. Check the other conditions too."},
+            {"後續動作（不當作前置）","Subsequent actions (not prerequisites)"},
+            {"未解析到變數動作","No variable actions found"},
+            {"回應","Reply"},
+            {"狀態","State"},
+            {"判斷","Check"},
+            {"未解析到變數前置","No variable conditions found"},
+            {"未解析出變數前置","No variable conditions found"},
+            {"可再查上一段（僅列直接接入的對話）","Previous dialogue (direct links only)"},
+            {"請找管家核對要塞後續。KPDOMO01.DLG 會查 16，仍要確認當前場景及談話是否可用。","Check with the majordomo at the keep. KPDOMO01.DLG checks for 16. Verify the area and dialogue are available."},
+            {"未找到可直接對照目前值的讀取條件。先查此節點的對話、場景與其他紀錄。","No direct read matches this value. Check this step's dialogue, location and other records."},
+            {"未定位到直接寫入此值的位置，仍可能來自計數變化或未解析的動作。","No direct write found. A counter change or an unparsed action may also produce this value."},
+            {"缺少當時的選項與場景紀錄，無法判定實際經過。","The original choices and scene are unknown. The route cannot be inferred."},
+            {"同一來源檔的多個節點，不代表不同經過","Several steps in one file may describe the same route."},
+            {"不同來源檔　·　單憑此值無法判定經過","Multiple source files. The value alone cannot identify the route."},
+            {"相符線索","Matching clue"},
+            {"可再查的分支（圖上連線不代表已解鎖）","Follow-up branches (map links do not guarantee availability)"},
+            {"選取節點","Selected step"},
+        };
+
+        internal bool English {get;private set;}
+        internal string Code {get {return English ? "en" : "zh-Hant";}}
+        event Action Changed;
+        internal UiLanguage(string code=null) { English=code=="en"; }
+
+        internal string Text(string original)
+        {
+            string localized;
+            return English && original!=null && (captions.TryGetValue(original,out localized) ||
+                story.TryGetValue(original,out localized)) ? localized : original;
+        }
+
+        internal void Observe(Control owner,Action render)
+        {
+            Changed+=render;
+            owner.Disposed+=delegate {Changed-=render;};
+            render();
+        }
+
+        internal ComboBox Picker()
+        {
+            var picker=BagLayout.Choices("介面語言");
+            picker.Name="UiLanguage";
+            picker.Items.AddRange(new[]{"繁體中文","English"});
+            Observe(picker,delegate {
+                picker.AccessibleName=Text("介面語言");
+                picker.SelectedIndex=English ? 1 : 0;
+            });
+            picker.SelectedIndexChanged+=delegate {
+                if(picker.SelectedIndex<0 || English==(picker.SelectedIndex==1)) return;
+                English=picker.SelectedIndex==1;
+                if(Changed!=null) Changed();
+            };
+            return picker;
+        }
+
+        // Capture only static captions during layout, before binding a slot or reading the game.
+        // Never traverse text box contents, grid rows or list items.
+        internal void BindCaptions(Control root)
+        {
+            var labels=new List<Action>();
+            Capture(root,labels);
+            Observe(root,delegate {
+                root.SuspendLayout();
+                try { foreach(var render in labels) render(); }
+                finally {root.ResumeLayout(true);}
+            });
+        }
+
+        void Capture(Control c,List<Action> labels)
+        {
+            string name=c.AccessibleName;
+            if(name!=null && captions.ContainsKey(name)) labels.Add(()=>c.AccessibleName=Text(name));
+            if(c is Label || c is ButtonBase || c is TabPage || c is Form || c is GroupBox)
+            {
+                string caption=c.Text;
+                if(captions.ContainsKey(caption)) labels.Add(()=>c.Text=Text(caption));
+            }
+            var grid=c as DataGridView;
+            if(grid!=null)
+            {
+                foreach(DataGridViewColumn column in grid.Columns)
+                {
+                    var col=column;
+                    string heading=col.HeaderText;
+                    if(captions.ContainsKey(heading)) labels.Add(()=>col.HeaderText=Text(heading));
+                }
+                return;
+            }
+            foreach(Control child in c.Controls)
+                if(!(child is UserControl)) Capture(child,labels);
+        }
+
+        // Refresh rendered strings without replacing the underlying option objects.
+        internal static void RefreshLabels(ComboBox list)
+        {
+            if(!list.FormattingEnabled || list.Items.Count==0) return;
+            list.BeginUpdate();
+            try {list.FormattingEnabled=false; list.FormattingEnabled=true;}
+            finally {list.EndUpdate();}
+        }
+
+        internal void Format(ComboBox field)
+        {
+            field.FormattingEnabled=true;
+            field.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                var choice=e.ListItem as StoryChoice;
+                if(choice!=null && English) e.Value=choice.Value+"  ·  "+Text(choice.Label);
+                else if(e.ListItem is string) e.Value=Text((string)e.ListItem);
+            };
+        }
+
+        internal Control Header(Label heading)
+        {
+            var bar=ReferenceUi.Table(2);
+            bar.BackColor=ReferenceUi.Plum;
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
+            bar.Controls.Add(heading,0,0);
+            bar.Controls.Add(Picker(),1,0);
+            return bar;
+        }
+
+        internal string Game(GameProfile game)
+        {
+            if(!English) return game.Title.Split('：')[0];
+            return game.Id=="BGEE" ? "Baldur's Gate" : game.Id=="BG2EE" ? "Baldur's Gate II" : "Icewind Dale";
+        }
+    }
+}

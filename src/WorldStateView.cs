@@ -17,7 +17,8 @@ namespace ThreeRealms
         readonly InheritanceView legacy = new InheritanceView();
         readonly TabPage storyPage = new TabPage("劇情與人物") { BackColor = Color.White },
             npcPage = new TabPage("NPC 死亡紀錄") { BackColor = Color.White };
-        readonly StoryView stories = new StoryView(false), npcs = new StoryView(true);
+        readonly StoryView stories, npcs;
+        UiLanguage Ui {get {return preferences.Ui;}}
         StoryRule[] rules = new StoryRule[0];
         string inspected;
         readonly TextBox search = new TextBox { Name = "GlobalSearch", AccessibleName = "搜尋名稱或代碼", Dock = DockStyle.Fill };
@@ -60,6 +61,8 @@ namespace ThreeRealms
         internal WorldStateView(Preferences preferences)
         {
             this.preferences = preferences;
+            stories=new StoryView(false,Ui);
+            npcs=new StoryView(true,Ui);
             legacy.Preferences = preferences;
             Name = "WorldState";
             var globals = new TabPage("變數與事件") { BackColor = Color.White, Padding = new Padding(6) };
@@ -150,6 +153,21 @@ namespace ThreeRealms
             legacy.InspectVariable += ShowRaw;
             pages.SelectedIndexChanged += delegate { discoveryVersion++; if (pages.SelectedTab == legacyPage) RefreshLegacy(); };
             VisibleChanged += delegate { discoveryVersion++; if (Visible) RefreshLegacy(); };
+            Ui.BindCaptions(this);
+            Ui.Observe(this,delegate {
+                refreshing=true;
+                try
+                {
+                    for(int i=0;i<filters.Count;i++)
+                        groups.Items[i]=Ui.Text(filters[i])+"  "+groupCounts[i];
+                }
+                finally {refreshing=false;}
+                UpdateBatchCaption();
+                IndexStatus();
+                UpdateSummary();
+                ShowEntry();
+                grid.Invalidate();
+            });
             SetContext(null,null,null);
         }
 
@@ -195,7 +213,7 @@ namespace ThreeRealms
                 if(people)
                 {
                     using(var dialog=new NpcProfileDialog(Font,game.Id,roster,rules,person,slot,otherSlot,
-                        before.Game.Globals,other,available,previous==null ? null : previous.Key))
+                        before.Game.Globals,other,available,previous==null ? null : previous.Key,Ui))
                     {
                         dialog.InspectRelation=map=>current() ? Inspect(map,dialog) : DialogResult.Cancel;
                         InspectionInvalidated+=dialog.InvalidateProfile;
@@ -222,7 +240,7 @@ namespace ThreeRealms
                 else
                 {
                     using(var dialog=new QuestFlowDialog(Font,game.Id,QuestFlow.For(game.Id),rules,key,slot,otherSlot,
-                        before.Game.Globals,other,available,index,actors,previous,filterScript,resources!=null && scanning))
+                        before.Game.Globals,other,available,index,actors,previous,filterScript,Ui,resources!=null && scanning))
                     {
                         dialog.Diagnose=async (flow,step,mode)=>{
                             int version=dialog.SelectionVersion;
@@ -253,7 +271,7 @@ namespace ThreeRealms
                             if(mode==QuestFlowDialog.Inspection.Guide)
                             {
                                 using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
-                                    before.Game.Globals,other,lookup,FindRule,resources,()=>active() && snapshot==index))
+                                    before.Game.Globals,other,lookup,FindRule,resources,Ui,()=>active() && snapshot==index))
                                     if(Inspect(guide,dialog)==DialogResult.OK && active() && guide.Position>=0)
                                         dialog.JumpFromGuide(guide.Position,snapshot);
                                 return active() ? snapshot : null;
@@ -567,15 +585,19 @@ namespace ThreeRealms
             bring.Enabled = comparison != null && rows.Any(r=>r.Differs);
             if (lastBatch!=null && !lastBatch.CanUndo(target.Game.Globals)) lastBatch=null;
             revertBatch.Enabled = lastBatch!=null;
-            revertBatch.AccessibleName=revertBatch.Text=lastBatch==null ? "復原帶入" : lastBatch.UndoText;
-            stories.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
-            npcs.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
+            UpdateBatchCaption();
             legacy.BatchStatus(lastBatch);
             grid.Columns[4].Visible = comparison != null;
             IndexStatus();
             Filter(select);
         }
 
+        void UpdateBatchCaption()
+        {
+            revertBatch.AccessibleName=revertBatch.Text=Ui.Text(lastBatch==null ? "復原帶入" : lastBatch.UndoText);
+            stories.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
+            npcs.BatchStatus(bring.Enabled,revertBatch.Enabled,revertBatch.Text);
+        }
         void IndexStatus()
         {
             scan.Enabled = target != null && catalog != null && !scanning;
@@ -584,7 +606,7 @@ namespace ThreeRealms
             discover.Enabled=rules.Length!=0 && scan.Enabled;
             stories.SourceStatus(scan.Enabled,scanning,index);
             npcs.SourceStatus(scan.Enabled,scanning,index);
-            scan.Text = scanning ? "查詢中…" : index == null ? "載入腳本索引" : "重掃腳本索引";
+            scan.AccessibleName=scan.Text=Ui.Text(scanning ? "查詢中…" : index == null ? "載入腳本索引" : "重掃腳本索引");
         }
 
         bool InGroup(WorldEntry row, string group)
@@ -595,6 +617,7 @@ namespace ThreeRealms
             if (group == WorldEntry.Differences) return comparison != null && row.Differs;
             return row.Category == group || (row.CrossGame && group == "跨代相關");
         }
+        readonly List<int> groupCounts=new List<int>();
         void Filter(string select)
         {
             if (select == null && Current != null) select = Current.Name;
@@ -605,6 +628,7 @@ namespace ThreeRealms
                 string captionQuery = StoryCatalog.Query(query);
                 var results = rows.Where(row => row.Matches(query,captionQuery)).ToList();
                 filters.Clear();
+                groupCounts.Clear();
                 groups.BeginUpdate();
                 groups.Items.Clear();
                 foreach (string category in WorldEntry.Categories)
@@ -612,7 +636,8 @@ namespace ThreeRealms
                     if (category == WorldEntry.Differences && comparison == null) continue;
                     int count = results.Count(row => InGroup(row,category) && Included(row,category,query));
                     filters.Add(category);
-                    groups.Items.Add(category + "  " + count);
+                    groupCounts.Add(count);
+                    groups.Items.Add(Ui.Text(category) + "  " + count);
                 }
                 if (!filters.Contains(filter)) filter = WorldEntry.All;
                 groups.SelectedIndex = filters.IndexOf(filter);
@@ -628,14 +653,21 @@ namespace ThreeRealms
                         at = visible.FindIndex(row => row.Local != null);
                     grid.CurrentCell = grid.Rows[Math.Max(at,0)].Cells[0];
                 }
-                summary.Text = target == null ? "請先選擇存檔。" :
+                UpdateSummary();
+            }
+            finally { refreshing = false; }
+            ShowEntry();
+        }
+        void UpdateSummary()
+        {
+                summary.Text = target == null ? Ui.Text("請先選擇存檔。") : Ui.English ?
+                    visible.Count+" records · "+rows.Count(r=>r.Changed)+" pending · "+
+                    (comparison!=null ? "Read-only comparison: "+otherSlot : index!=null ? "Scripts indexed. Search to include absent variables." :
+                    catalog==null ? "Load game data to check sources." : "Search to include known variables.") :
                     "顯示 " + visible.Count + " 筆　待儲存 " + rows.Count(r => r.Changed) + " 筆　" +
                     (comparison != null ? "唯讀對照快照　" + otherSlot :
                      index != null ? "已載入腳本索引。搜尋可查看尚未記錄的變數。" :
                      catalog == null ? "載入遊戲圖鑑後可查看腳本與對話引用。" : "搜尋可查看已知但尚未記錄的變數。");
-            }
-            finally { refreshing = false; }
-            ShowEntry();
         }
         static bool Included(WorldEntry row,string group,string query)
         {
@@ -650,9 +682,9 @@ namespace ThreeRealms
             {
                 case 0: e.Value = (Favorites.Contains(row.Name) ? "★ " : "") + row.Caption; break;
                 case 1: e.Value = row.Name; break;
-                case 2: e.Value = row.OriginalText; break;
-                case 3: e.Value = row.ValueText; break;
-                case 4: e.Value = row.ComparisonText; break;
+                case 2: e.Value = Ui.Text(row.OriginalText); break;
+                case 3: e.Value = Ui.Text(row.ValueText); break;
+                case 4: e.Value = Ui.Text(row.ComparisonText); break;
             }
         }
         void ShowEntry()
@@ -674,11 +706,11 @@ namespace ThreeRealms
                 (row.Compared == null || row.Compared.ReadOnlyReason == null ? "" : "對照檔：" + row.Compared.ReadOnlyReason + "\r\n") +
                 (row.Value == null && !row.Changed ? "目前槽未記錄此值，與 0 分開顯示。\r\n" : "") + row.Detail;
             edit.Enabled = writable;
-            edit.Text = row != null && row.Value == null ? "指定數值…" : "修改數值…";
+            edit.AccessibleName=edit.Text=Ui.Text(row != null && row.Value == null ? "指定數值…" : "修改數值…");
             remove.Enabled = writable && row.Value.HasValue;
             undo.Enabled = writable && row.Changed;
             star.Enabled = row != null && reason == null;
-            star.Text = row != null && Favorites.Contains(row.Name) ? "取消收藏" : "收藏";
+            star.AccessibleName=star.Text=Ui.Text(row != null && Favorites.Contains(row.Name) ? "取消收藏" : "收藏");
             refs.Enabled = row != null && !scanning && catalog != null;
         }
         void AfterChange(string name)

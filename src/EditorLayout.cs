@@ -80,18 +80,22 @@ namespace ThreeRealms
             header.Controls.Add(subtitle);
             var switcher=ReferenceUi.Table(2);
             switcher.RowCount=2;
-            switcher.Width=294;
+            switcher.Width=340;
             switcher.Dock=DockStyle.Right;
-            switcher.Padding=new Padding(0,21,17,0);
-            switcher.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,72));
+            switcher.Padding=new Padding(0,3,17,0);
+            switcher.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,92));
             switcher.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            switcher.RowStyles.Add(new RowStyle(SizeType.Absolute,30));
+            switcher.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
             switcher.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var label=ReferenceUi.Caption("切換遊戲");
             label.ForeColor=ReferenceUi.Gold;
             switcher.Controls.Add(label,0,0);
             games.AccessibleName="切換遊戲";
             switcher.Controls.Add(games,1,0);
+            var uiLabel=ReferenceUi.Caption("介面語言");
+            uiLabel.ForeColor=ReferenceUi.Gold;
+            switcher.Controls.Add(uiLabel,0,1);
+            switcher.Controls.Add(prefs.Ui.Picker(),1,1);
             header.Controls.Add(switcher);
             return header;
         }
@@ -135,7 +139,10 @@ namespace ThreeRealms
             paths.Controls.Add(ActionButton("自動尋找","AutoFind",AutoFind),2,1);
             paths.Controls.Add(ActionButton("選擇資料夾…","BrowseSave",()=>Browse(false)),3,1);
             var open=ActionButton("開啟 GAM…","OpenGam",OpenSpecific);
-            tips.SetToolTip(open,"直接開啟存檔槽的 BALDUR.GAM 或本機 Steam 雲端副本。");
+            prefs.Ui.Observe(open,delegate {
+                tips.SetToolTip(open,prefs.Ui.Text("直接開啟存檔槽的 BALDUR.GAM 或本機 Steam 雲端副本。"));
+                tips.SetToolTip(languages,prefs.Ui.Text("圖鑑語言"));
+            });
             paths.Controls.Add(open,4,1);
             return paths;
         }
