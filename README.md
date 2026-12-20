@@ -203,7 +203,7 @@ All 462 NPC profile titles have English labels. Many biographies, quest notes an
 | 從雙方履歷追查五組衝突，預覽蒂拉的回報前置，分辨崔斯特跨代紀錄及同名遭遇 | [第 29～31 輪 · 人物與分支](DevelopmentPlan.md#第二十九至三十一輪開發規格) · [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) |
 | 分開查同值的寫入與讀取，從履歷回到跨篇前的節點，核對兩種語系的備份還原 | [第 32～34 輪 · 進度診斷與相容性](DevelopmentPlan.md#第三十二至三十四輪開發規格) · [PR #40](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/40) |
 | 切換繁中與英文，保留草稿、人物、任務節點和攻略來源 | [第 35～37 輪 · 雙語介面](DevelopmentPlan.md#第三十五至三十七輪開發規格) · [PR #41](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/41) |
-| 英文存檔對照、角色及物品編輯、NPC 標題與英文搜尋、漏譯檢查 | [第 38～40 輪 · 編輯與英文資料](DevelopmentPlan.md#第三十八至四十輪開發規格) |
+| 英文存檔對照、角色及物品編輯、NPC 標題與英文搜尋、漏譯檢查 | [第 38～40 輪 · 編輯與英文資料](DevelopmentPlan.md#第三十八至四十輪開發規格) · [PR #42](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/42) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 
