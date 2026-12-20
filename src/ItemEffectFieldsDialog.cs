@@ -26,6 +26,12 @@ namespace ThreeRealms
         {
             return showValue ? Label + "  [#" + Value.ToString(CultureInfo.InvariantCulture) + "]" : Label;
         }
+
+        internal EffectValueChoice Localize(UiLanguage ui)
+        {
+            if (!ui.English) return this;
+            return new EffectValueChoice(Value, ui.EffectOption(this), ui.Text(Help), showValue);
+        }
     }
 
     internal sealed partial class ItemDesignEditor
@@ -269,7 +275,7 @@ namespace ThreeRealms
                      (query == "指定生物" || query == "對指定生物") && EffectCreaturePresentation.Applies((ushort)info.Code)))
                     .OrderBy(info => !searchByCode || info.Code != exactCode)
                     .ThenBy(info => info.Name, StringComparer.CurrentCulture)
-                    .Select(info => new EffectValueChoice(info.Code, ui.Text(info.Name), info.Description,
+                    .Select(info => new EffectValueChoice(info.Code, ui.Text(info.Name), ui.Text(info.Description),
                         query.Length != 0 && Char.IsDigit(query[0]))).ToList();
                 directSearchMatch = searchByCode && options.Any(choice => choice.Value == exactCode) ? (ushort?)exactCode
                     : options.Count == 1 ? (ushort?)options[0].Value : null;
@@ -278,20 +284,20 @@ namespace ThreeRealms
                     var current = EffectOpcodeCatalog.Find(gameId, previous);
                     options.Add(new EffectValueChoice(previous,
                         current == null ? ui.Text("原有效果（無已知對照）") : ui.Text(current.Name),
-                        current == null ? null : current.Description, true));
+                        current == null ? null : ui.Text(current.Description), true));
                 }
                 changing = true;
                 try { FillChoices(opcode, options, previous); }
                 finally { changing = false; }
             }
 
-            private static void FillChoices(ComboBox input, IEnumerable<EffectValueChoice> choices, long value)
+            private void FillChoices(ComboBox input, IEnumerable<EffectValueChoice> choices, long value)
             {
                 var rows = choices.ToList();
                 var selected = rows.FirstOrDefault(choice => choice.Value == value);
                 if (selected == null)
                 {
-                    selected = new EffectValueChoice(value, "原有值（" + value.ToString(CultureInfo.InvariantCulture) + "）",
+                    selected = new EffectValueChoice(value, ui.Text("原有值（") + value.ToString(CultureInfo.InvariantCulture) + (ui.English ? ")" : "）"),
                         input.AccessibleDescription);
                     rows.Insert(0, selected);
                 }
@@ -319,7 +325,7 @@ namespace ThreeRealms
 
             private void SetHelp(Control input, string explanation)
             {
-                input.AccessibleDescription = explanation;
+                input.AccessibleDescription = ui.Text(explanation);
                 input.Enter += delegate { ShowHelp(input); };
             }
 
@@ -353,6 +359,7 @@ namespace ThreeRealms
             {
                 long maximum = width == 1 ? Byte.MaxValue : width == 2 ? UInt16.MaxValue : (long)UInt32.MaxValue;
                 var input = Number(signed ? Int32.MinValue : 0, maximum, label);
+                input.IsEnglish = ui.English;
                 input.ThousandsSeparator = false;
                 input.Value = ReadOriginal(offset, width, signed);
                 PutField(index, label, input, explanation);
@@ -370,6 +377,7 @@ namespace ThreeRealms
                 string label = new[] { "參數一", "參數二", "特殊欄位" }[parameter];
                 var panel = parameterPanels[parameter] = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
                 var number = parameterNumbers[parameter] = Number(Int32.MinValue, UInt32.MaxValue, label);
+                number.IsEnglish = ui.English;
                 number.Value = ReadOriginal(offset, 4, parameter < 2);
                 number.ThousandsSeparator = false;
                 var menu = parameterMenus[parameter] = Choices(label + "選單");
@@ -527,23 +535,24 @@ namespace ThreeRealms
                     EffectSemantics.ParameterLabel(currentOpcode, index + 1);
                 string description = field != null ? field.Help : index == 2 ? GenericParameterHelp :
                     EffectSemantics.ParameterHelp(currentOpcode, index + 1);
+                name = ui.EffectFieldName(name);
                 parameterCaptions[index].Text = UsesCreatureAmountRow && index != 1
                     ? index == 0 ? ui.Text("參數一（生物）") : currentOpcode == 179 ? ui.Text("參數二（傷害）") : ui.Text("參數二（附魔）")
-                    : ui.Text(name);
-                menu.AccessibleName = number.AccessibleName = ui.Text(name);
-                menu.AccessibleDescription = number.AccessibleDescription = description;
+                    : name;
+                menu.AccessibleName = number.AccessibleName = name;
+                menu.AccessibleDescription = number.AccessibleDescription = ui.EffectHint(description);
                 number.Minimum = Int32.MinValue;
                 number.Maximum = UInt32.MaxValue;
                 number.Minimum = Math.Min(value, field == null ? (index == 2 ? 0 : Int32.MinValue) : field.Minimum);
                 number.Maximum = Math.Max(value, field == null ? (long)UInt32.MaxValue : field.Maximum);
                 number.Value = value;
-                if (useMenu) FillChoices(menu, options, value);
+                if (useMenu) FillChoices(menu, options.Select(choice => choice.Localize(ui)), value);
                 parameterHasMenu[index] = useMenu;
                 menu.Visible = useMenu;
                 number.Visible = !useMenu;
                 var picker = parameterPickers[index];
                 bool parameterPicker = useMenu && HasParameterPicker(index);
-                picker.AccessibleName = parameterPicker ? "搜尋" + name : "從遊戲文字選擇";
+                picker.AccessibleName = parameterPicker ? (ui.English ? "Search " : "搜尋") + name : ui.Text("從遊戲文字選擇");
                 picker.Visible = parameterPicker || resources != null && field != null && field.IsStringReference && !useMenu;
                 SetParameterVisibility(index);
             }
@@ -574,7 +583,7 @@ namespace ThreeRealms
             private void ConfigureResource()
             {
                 string kind = EffectEditorReferences.Kind(currentOpcode);
-                string resourceType = EffectEditorReferences.KindLabel(kind);
+                string resourceType = ui.Text(EffectEditorReferences.KindLabel(kind));
                 bool namedPicker = EffectEditorReferences.HasPicker(kind);
                 bool scriptName = currentOpcode == 319 && currentMode == 11;
                 bool protectedResource = kind == "SOURCE";
@@ -582,12 +591,13 @@ namespace ThreeRealms
                 bool variable = currentOpcode == 309;
                 resourceCaption.Text = resource.AccessibleName = currentOpcode == 206 ? ui.Text("免疫法術") :
                     protectedResource ? ui.Text("效果來源") : scriptName ? ui.Text("角色腳本名稱") :
-                    pairKey ? ui.Text("配對代碼") : variable ? ui.Text("局部變數名稱") : ui.Text("引用") + resourceType;
-                resource.AccessibleDescription = scriptName ? "輸入最多八個 ASCII 字元。留空比對玩家建立的角色。" :
-                    pairKey ? "可留空。停用與恢復按鈕時，可使用同一配對代碼。" :
+                    pairKey ? ui.Text("配對代碼") : variable ? ui.Text("局部變數名稱") :
+                    ui.English ? resourceType + " ID" : ui.Text("引用") + resourceType;
+                resource.AccessibleDescription = scriptName ? ui.Text("輸入最多八個 ASCII 字元。留空比對玩家建立的角色。") :
+                    pairKey ? ui.Text("可留空。停用與恢復按鈕時，可使用同一配對代碼。") :
                     namedPicker ? ui.Text("可按名稱或原始代碼搜尋目前遊戲的") + resourceType + ui.Text("，也可直接輸入代碼。") :
                     ui.Text("最多八個 ASCII 字元。");
-                chooseResource.AccessibleName = "從遊戲" + resourceType + "選擇";
+                chooseResource.AccessibleName = ui.English ? "Choose " + resourceType + " from game" : "從遊戲" + resourceType + "選擇";
                 chooseResource.Visible = resources != null && namedPicker;
                 var info = EffectOpcodeCatalog.Find(gameId, currentOpcode);
                 bool show = advanced.Checked || kind != null || variable || pairKey || scriptName || protectedResource ||
@@ -601,10 +611,11 @@ namespace ThreeRealms
             {
                 if (resources == null) return;
                 string resourceType = EffectEditorReferences.Kind(currentOpcode);
-                var entries = EffectEditorReferences.Choices(gameId, resources, resourceType, currentOpcode == 206).ToArray();
-                string kind = EffectEditorReferences.KindLabel(resourceType);
-                using (var picker = new EffectReferencePicker(Font, "選擇" + kind, resource.Text, "搜尋" + kind + "名稱或代碼",
-                    query => SearchResources(entries, query)))
+                var entries = EffectEditorReferences.Choices(gameId, resources, resourceType, currentOpcode == 206, ui).ToArray();
+                string kind = ui.Text(EffectEditorReferences.KindLabel(resourceType));
+                string prompt = ui.English ? "Search by name or ID" : "搜尋" + kind + "名稱或代碼";
+                using (var picker = new EffectReferencePicker(Font, (ui.English ? "Select " : "選擇") + kind, resource.Text,
+                    prompt, query => SearchResources(entries, query), ui))
                 {
                     if (picker.ShowDialog(this) == DialogResult.OK) resource.Text = picker.SelectedCode;
                 }
@@ -636,11 +647,17 @@ namespace ThreeRealms
                 }
 
                 var menu = parameterMenus[index];
-                var entries = parameterInfo[index].Choices;
+                var entries = menu.Items.Cast<EffectValueChoice>().ToArray();
                 var byCode = entries.ToDictionary(entry => entry.Value.ToString(CultureInfo.InvariantCulture));
-                string title = ui.Text("選擇") + parameterCaptions[index].Text;
+                string title = (ui.English ? "Select " : "選擇") + parameterCaptions[index].Text;
                 using (var picker = new EffectReferencePicker(Font, title, "",
-                    "輸入繁中名稱、原始名稱或代碼", query => SearchParameterChoices(entries, query)))
+                    ui.Text("輸入繁中名稱、原始名稱或代碼"), query => {
+                        var matches = SearchParameterChoices(entries, query);
+                        if (!ui.English || query.Length == 0) return matches;
+                        var aliases = SearchParameterChoices(parameterInfo[index].Choices, query)
+                            .Select(row => byCode[row.Key]);
+                        return matches.Concat(SearchParameterChoices(aliases, "")).Distinct();
+                    }, ui))
                 {
                     if (picker.ShowDialog(this) == DialogResult.OK) menu.SelectedItem = byCode[picker.SelectedCode];
                 }
@@ -672,9 +689,9 @@ namespace ThreeRealms
                 if (resources == null) return;
                 long value = ParameterValue(index, false);
                 string query = value == 0 || value > Int32.MaxValue ? "" : value.ToString(CultureInfo.InvariantCulture);
-                using (var picker = new EffectReferencePicker(Font, "選擇遊戲文字", query,
-                    "輸入文字編號或至少兩個字搜尋", text => resources.FindEffectTexts(text, 151)
-                        .Select(row => new KeyValuePair<string,string>(row.Key.ToString(CultureInfo.InvariantCulture), row.Value))))
+                using (var picker = new EffectReferencePicker(Font, ui.Text("選擇遊戲文字"), query,
+                    ui.Text("輸入文字編號或至少兩個字搜尋"), text => resources.FindEffectTexts(text, 151)
+                        .Select(row => new KeyValuePair<string,string>(row.Key.ToString(CultureInfo.InvariantCulture), row.Value)), ui))
                 {
                     if (picker.ShowDialog(this) == DialogResult.OK)
                         parameterNumbers[index].Value = Int32.Parse(picker.SelectedCode, CultureInfo.InvariantCulture);
@@ -692,7 +709,9 @@ namespace ThreeRealms
                 if (match != null) return match.Value;
                 long number;
                 if (TryParameterCode(menu.Text, out number)) return number;
-                if (strict) throw new ArgumentException("請從「" + parameterCaptions[index].Text + "」選擇項目，或輸入有效的整數。");
+                if (strict) throw new ArgumentException(ui.English ?
+                    "Choose a value for " + parameterCaptions[index].Text + " or enter a valid integer."
+                    : "請從「" + parameterCaptions[index].Text + "」選擇項目，或輸入有效的整數。");
                 return selected != null ? selected.Value : (long)parameterNumbers[index].Value;
             }
 
@@ -759,6 +778,12 @@ namespace ThreeRealms
                 var info = EffectOpcodeCatalog.Find(gameId, OpcodeValue);
                 Text = (adding ? ui.Text("新增效果") : ui.Text("編輯效果")) + (info == null ? "" : " · " + ui.Text(info.Name));
                 byte[] effect = ReadFields(false);
+                if (ui.English)
+                {
+                    preview.Text = ui.EffectPreview(gameId, resources, effect, advanced.Checked)
+                        .Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+                    return;
+                }
                 bool spellImmunity = OpcodeValue == 206;
                 string observed = EffectSemantics.Describe(gameId, effect, spellImmunity || info == null, resources);
                 if (advanced.Checked) observed += "  [#" + OpcodeValue.ToString(CultureInfo.InvariantCulture) + "]";
@@ -804,7 +829,7 @@ namespace ThreeRealms
 
             private void ShowFieldError(string message)
             {
-                MessageBox.Show(this, message, "請檢查效果參數", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, ui.Text(message), ui.Text("請檢查效果參數"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 

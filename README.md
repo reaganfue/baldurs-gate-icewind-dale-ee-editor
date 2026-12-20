@@ -1,6 +1,6 @@
 # 柏德之門與冰風之谷修改器
 
-**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查詢兩代 NPC 履歷及部分劇情。
+**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，可查兩代 462 筆 NPC 英文簡介、主線與同伴任務，也能讀進階效果預覽及警告。
 
 玩《柏德之門》時，如果只記得一句台詞、想找某位隊友的下一段劇情，或想知道一代的選擇怎麼影響二代，可以從中文名稱或對話開始查。修改器會把存檔裡的數值、任務分支和本機遊戲的腳本放在一起，讓你先看依據，再決定要不要改。
 
@@ -16,7 +16,10 @@
 4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress.
 5. In **Story & NPCs**, try `Rescuing Dynaheir` in BGEE or `Joining the fight against Bodhi` in BG2EE. **Apply to draft** stages an editable value. Reload the slot in the game after saving to check the result.
 
-All 462 NPC profile titles have English labels. Many biographies, quest notes and advanced effect descriptions still appear in Chinese. Changing **Interface** preserves your draft and the selected game text language. The editor remembers the setting when you close it normally.
+6. For a complete route example, search **Quest map…** for `The Rise of Sarevok` in BGEE or `Finding Irenicus in Hell` in BG2EE. In **Story & NPCs**, search `Jaheira · Romance eligibility` to distinguish eligibility from the current relationship.
+7. Under **Item design → Edit effects…**, open **Edit effect…** or **New effect…**. Search for `Armor Class modifier` or `#206`. **Advanced fields** shows the stored codes alongside the English preview. Spell names and descriptions follow the selected game data language.
+
+All 462 NPC profile titles and summaries are available in English. This update covers 46 quest routes, including linked conditions and choices. Other routes and some diagnostics still show Chinese. Changing **Interface** preserves your draft and game data language. The editor remembers the setting when you close it normally.
 
 ## 支援哪些遊戲
 
@@ -46,7 +49,9 @@ All 462 NPC profile titles have English labels. Many biographies, quest notes an
 - **編輯時換語**　英文版的 **Party、Inventory、Items、Item design、Bonuses** 對應角色與隊伍、角色背包、物品圖鑑、物品設計和屬性加成。物品類別會換語，原名和台詞跟隨圖鑑。自訂名稱、故事與要寫進遊戲的自動說明會保留原文。
 - **用英文找人或事件**　一代個人履歷搜尋 `Armored Figure` 可找到沙洛佛克。二代搜尋 `Drizzt (return journey)` 可和墓園的崔斯特分開看。劇情搜尋 `Joining the fight against Bodhi` 會定位到 `DRIZZTFIGHTBODHI`，代表協助承諾，實際到場還要看其他條件。
 
-兩代已收錄的 **462 筆 NPC 履歷標題**均有英文，其中 13 筆簡介有英譯。英文劇情加上了明斯克、戴娜黑、艾德溫、崔斯特與涅拉的部分遭遇。尚未翻譯的劇情、進階效果參數說明和部分提示仍顯示中文。[查看各欄位翻譯統計](DevelopmentPlan.md#翻譯覆蓋率)
+兩代 **462 筆 NPC 履歷的標題及簡介**均有英文。本次補齊 46 張主線、同伴和戀愛流程的英文標題、摘要、步驟、說明與關聯條件。一代任務圖可查 `The Rise of Sarevok`，二代可查 `Finding Irenicus in Hell` 或 `Romance Eligibility and Harper Events`。戀愛資格、交談進度和確認關係分開記錄。
+
+在 **Item design → Edit effects… → Edit effect…** 勾選 **Advanced fields**，可查參數、選值、引用資源和預覽。例子可用 `#206` 查法術免疫，或用 `#344` 查對指定生物的武器附魔。建議先看預覽的限制與警告，未知數值可保留。其他劇情、部分診斷及未辨識的模組文字仍可能顯示中文。[查看翻譯範圍與限制](DevelopmentPlan.md#第四十三輪翻譯覆蓋率)
 
 ## 第一次編輯
 
@@ -124,7 +129,7 @@ All 462 NPC profile titles have English labels. Many biographies, quest notes an
 
 ### 目前收錄範圍
 
-| 第 40 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
+| 第 43 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 一代與《龍矛圍城》 | 546 | 1,625 | 213 | 1,165 | 228 |
 | 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,045 | 234 |
@@ -132,7 +137,7 @@ All 462 NPC profile titles have English labels. Many biographies, quest notes an
 
 劇情條件含 6 項唯讀攻略。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
 
-第 40 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
+第 43 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
 發掘清單另計。同一筆線索可以同時有對話和腳本引用。只見生物檔表示本次掃描僅找到該類來源。清單可能包含一般旗標、怪物或多人共用代號。安裝版本、模組、獨立 DLC 封包、使用者目錄、動態名稱及尚未辨識的語法都會影響結果。
 
@@ -162,7 +167,7 @@ All 462 NPC profile titles have English labels. Many biographies, quest notes an
 
 ## 自製物品
 
-從「物品圖鑑」找一件攻擊方式接近的裝備，按「以此物品為範本」。在「物品設計」調整數值，用「檢視與編輯效果…」查看參數與效果預覽。編輯器提供 368 個效果的中文參數說明。舉例來說，搜尋「指定生物傷害」並選擇 `#179`，參數一選對象，參數二填傷害加值。
+從「物品圖鑑」找一件攻擊方式接近的裝備，按「以此物品為範本」。在「物品設計」調整數值，用「檢視與編輯效果…」查看參數與效果預覽。編輯器提供 368 個效果代碼的繁中與英文參數說明，包含未開放新增的保留代碼。舉例來說，搜尋「指定生物傷害」並選擇 `#179`，參數一選對象，參數二填傷害加值。
 
 要讓隊員拿到這件裝備，依序完成四步。
 
@@ -204,6 +209,7 @@ All 462 NPC profile titles have English labels. Many biographies, quest notes an
 | 分開查同值的寫入與讀取，從履歷回到跨篇前的節點，核對兩種語系的備份還原 | [第 32～34 輪 · 進度診斷與相容性](DevelopmentPlan.md#第三十二至三十四輪開發規格) · [PR #40](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/40) |
 | 切換繁中與英文，保留草稿、人物、任務節點和攻略來源 | [第 35～37 輪 · 雙語介面](DevelopmentPlan.md#第三十五至三十七輪開發規格) · [PR #41](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/41) |
 | 英文存檔對照、角色及物品編輯、NPC 標題與英文搜尋、漏譯檢查 | [第 38～40 輪 · 編輯與英文資料](DevelopmentPlan.md#第三十八至四十輪開發規格) · [PR #42](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/42) |
+| 兩代人物簡介、46 張流程、進階效果指南及動態提示 | [第 41～43 輪 · 英文劇情與效果](DevelopmentPlan.md#第四十一至四十三輪開發規格) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 

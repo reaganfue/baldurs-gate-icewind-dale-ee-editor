@@ -8,8 +8,14 @@ namespace ThreeRealms
     {
         private const string Unnamed = "未命名法術";
 
-        internal static string PickerTitle(string gameId, SpellInfo spell)
+        internal static string PickerTitle(string gameId, SpellInfo spell, UiLanguage language = null)
         {
+            if (language != null && language.English && !SpellPicker.HasTitle(spell))
+            {
+                if (IsBelhifetDisease(spell)) return "Disease (Strength and Constitution each -2)";
+                string names = String.Join(", ", EffectNames(gameId, spell).Take(2).Select(language.Text));
+                return names.Length == 0 ? "Unnamed spell" : "Unnamed spell (" + names + ")";
+            }
             string title = Title(spell);
             if (title != null) return title;
             string effects = String.Join("、", EffectNames(gameId, spell).Take(2));
@@ -51,7 +57,7 @@ namespace ThreeRealms
             return IsBelhifetDisease(spell) ? "疾病（力量、體質各 -2）" : null;
         }
 
-        private static bool IsBelhifetDisease(SpellInfo spell)
+        internal static bool IsBelhifetDisease(SpellInfo spell)
         {
             if (spell == null || !String.Equals(spell.Code, "BDBELDIS", StringComparison.OrdinalIgnoreCase)) return false;
             var disease = spell.Effects.Where(effect => effect.Opcode == 78 && effect.Target == 2 &&

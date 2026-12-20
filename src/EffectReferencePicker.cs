@@ -16,11 +16,14 @@ namespace ThreeRealms
         private readonly Timer filterDelay = new Timer { Interval = 180 };
         private readonly Func<string, IEnumerable<KeyValuePair<string,string>>> find;
         private readonly string guidance;
+        private readonly bool english;
         internal string SelectedCode { get; private set; }
 
         internal EffectReferencePicker(Font font, string title, string initial, string guidance,
-            Func<string, IEnumerable<KeyValuePair<string,string>>> find)
+            Func<string, IEnumerable<KeyValuePair<string,string>>> find, UiLanguage language = null)
         {
+            english = language != null && language.English;
+            if (english) use.Text = "Use";
             this.find = find;
             this.guidance = guidance;
             Text = title;
@@ -42,9 +45,9 @@ namespace ThreeRealms
             var caption = new Label { Text = guidance, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
             search.AccessibleName = guidance;
             search.Text = initial ?? "";
-            results.AccessibleName = "搜尋結果";
-            results.Columns.Add("名稱或文字", 460);
-            results.Columns.Add("代碼", 100);
+            results.AccessibleName = english ? "Search results" : "搜尋結果";
+            results.Columns.Add(english ? "Name or text" : "名稱或文字", 460);
+            results.Columns.Add(english ? "ID" : "代碼", 100);
             layout.Controls.Add(caption, 0, 0);
             layout.SetColumnSpan(caption, 3);
             layout.Controls.Add(search, 0, 1);
@@ -53,7 +56,7 @@ namespace ThreeRealms
             layout.SetColumnSpan(results, 3);
             layout.Controls.Add(status, 0, 3);
             layout.Controls.Add(use, 1, 3);
-            var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Dock = DockStyle.Fill };
+            var cancel = new Button { Text = english ? "Cancel" : "取消", DialogResult = DialogResult.Cancel, Dock = DockStyle.Fill };
             layout.Controls.Add(cancel, 2, 3);
             Controls.Add(layout);
             AcceptButton = use;
@@ -91,8 +94,10 @@ namespace ThreeRealms
                 if (results.Items.Count == 1) results.Items[0].Selected = true;
             }
             finally { results.EndUpdate(); }
-            status.Text = rows.Length > 150 ? "顯示前 150 筆，可縮小搜尋範圍" : rows.Length == 0 && query.Length == 0
-                ? guidance : "符合結果 " + rows.Length + " 筆";
+            status.Text = rows.Length > 150
+                ? (english ? "Showing the first 150 matches. Narrow your search." : "顯示前 150 筆，可縮小搜尋範圍")
+                : rows.Length == 0 && query.Length == 0 ? guidance
+                : english ? "Matches: " + rows.Length : "符合結果 " + rows.Length + " 筆";
             use.Enabled = results.SelectedItems.Count != 0;
         }
 

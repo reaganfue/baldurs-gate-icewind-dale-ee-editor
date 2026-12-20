@@ -40,22 +40,24 @@ namespace ThreeRealms
         }
 
         internal static IEnumerable<KeyValuePair<string, string>> Choices(string gameId, ResourceCatalog catalog, string kind,
-            bool spellImmunity)
+            bool spellImmunity, UiLanguage ui = null)
         {
+            bool english = ui != null && ui.English;
             if (kind == "SPL")
-                return catalog.Spells.Select(spell => Pair(spell.Code, spellImmunity ? SpellImmunityReference.PickerTitle(gameId, spell) :
-                    SpellPicker.HasTitle(spell) ? OneLine(spell.Name) : "未命名法術"));
+                return catalog.Spells.Select(spell => Pair(spell.Code, spellImmunity ? SpellImmunityReference.PickerTitle(gameId, spell, ui) :
+                    SpellPicker.HasTitle(spell) ? OneLine(spell.Name) : english ? "Unnamed spell" : "未命名法術"));
             if (kind == "ITM")
-                return catalog.Items.Select(item => Pair(item.Code, item.HasDisplayName ? OneLine(item.Name) : "未命名物品"));
+                return catalog.Items.Select(item => Pair(item.Code, item.HasDisplayName ? OneLine(item.Name) : english ? "Unnamed item" : "未命名物品"));
             if (kind == "CRE")
-                return catalog.EffectCreatures.Select(row => Pair(row.Key, row.Value.Length != 0 ? OneLine(row.Value) : "未命名生物"));
+                return catalog.EffectCreatures.Select(row => Pair(row.Key, row.Value.Length != 0 ? OneLine(row.Value) : english ? "Unnamed creature" : "未命名生物"));
             if (kind == "EFF")
-                return catalog.ExternalEffects.Select(row => Pair(row.Key, ExternalEffectName(gameId, row.Value)));
+                return catalog.ExternalEffects.Select(row => Pair(row.Key, english ? ui.EffectTitle(gameId, row.Value, true)
+                    : ExternalEffectName(gameId, row.Value)));
             if (kind == "SOURCE")
-                return new[] { "SPL", "ITM", "EFF" }.SelectMany(type => Choices(gameId, catalog, type, false)
-                    .Select(row => Pair(row.Key, KindLabel(type) + "「" + row.Value + "」")))
+                return new[] { "SPL", "ITM", "EFF" }.SelectMany(type => Choices(gameId, catalog, type, false, ui)
+                    .Select(row => Pair(row.Key, english ? type + " " + row.Value : KindLabel(type) + "「" + row.Value + "」")))
                     .GroupBy(row => row.Key, StringComparer.OrdinalIgnoreCase)
-                    .Select(group => Pair(group.Key, String.Join("／", group.Select(row => row.Value).Distinct())));
+                    .Select(group => Pair(group.Key, String.Join(english ? " / " : "／", group.Select(row => row.Value).Distinct())));
             return Enumerable.Empty<KeyValuePair<string, string>>();
         }
 
