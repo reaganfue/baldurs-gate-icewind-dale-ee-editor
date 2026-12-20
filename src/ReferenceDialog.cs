@@ -39,7 +39,7 @@ namespace ThreeRealms
         internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
             Func<string,WorldEntry> lookup,Func<Form,IWin32Window,DialogResult> inspect,
             Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit,ResourceCatalog catalog,
-            GlobalVariables variables,UiLanguage language=null)
+            GlobalVariables variables,UiLanguage language=null,IwdProgress progress=null)
         {
             this.index=index;
             this.field=field;
@@ -173,7 +173,7 @@ namespace ThreeRealms
                 if(current==null || DialogResult!=DialogResult.None || !Visible) return;
                 var focus=current.Instruction;
                 using(var report=new BranchDiagnosis(Font,index,field.Name,focus.Source,focus.Value,focus,
-                    language==null ? focus.Expression : language.Evidence(focus.Expression),slot,comparison,lookup,findRule,language))
+                    language==null ? focus.Expression : language.Evidence(focus.Expression),slot,comparison,lookup,findRule,language,progress))
                     inspect(report,this);
             };
             showSection.Click+=delegate {

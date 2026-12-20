@@ -101,7 +101,7 @@ namespace ThreeRealms
                 S(0, "Know_Luremaster", 1, "DLURE.DLG", "辨認四塔試煉的提示", "Understand the clues to the four towers", "從庭院上城牆。東北與西南互開暗梯，西北與東南互開暗梯。", "Climb to the battlements. The northeast and southwest stairs open each other, as do the northwest and southeast stairs."),
                 S(1, "AR9702_HIDDEN_DOOR_STATE", 1, "NETRIG1.BCS", "西南塔的心智試煉", "Southwest tower test of mind", "拉下東北塔拉桿，再下西南塔暗梯。回答「風」取得蓋爾爵士的事蹟。", "Pull the northeast tower lever, then descend in the southwest tower. Answer Wind to obtain the Tale of Sir Giles."),
                 S(1, "AR9704_HIDDEN_DOOR_STATE", 1, "SETRIG1.BCS", "西北塔的力量試煉", "Northwest tower test of strength", "拉下東南塔拉桿，再到西北塔地下室擊敗活化盔甲，取得伊里斯爵士的事蹟。", "Pull the southeast tower lever, then defeat the animated plate in the northwest basement to obtain the Tale of Sir Erris."),
-                S(1, "AR9706_HIDDEN_DOOR_STATE", 1, "SWTRIG1.BCS", "東北塔的勇氣試煉", "Northeast tower test of courage", "用西南塔拉桿打開東北塔的暗梯。下樓辨認左上方的箱子，取得蓋迪恩爵士的事蹟，旁邊的箱子有陷阱。", "Open the northeast stairs with the southwest lever. In the basement, open the upper-left chest for the Tale of Sir Geddian. The other chests are trapped."),
+                S(1, "AR9706_HIDDEN_DOOR_STATE", 1, "SWTRIG1.BCS", "東北塔的勇氣試煉", "Northeast tower test of courage", "用西南塔拉桿打開東北塔暗梯。下樓先檢查陷阱，再搜尋六個箱子。蓋迪恩爵士的事蹟會放入其中一箱，位置會變。", "Open the northeast stairs with the southwest lever. In the basement, check for traps and search the six chests. The Tale of Sir Geddian can be placed in any of them."),
                 S(1, "AR9708_HIDDEN_DOOR_STATE", 1, "NWTRIG1.BCS", "東南塔的毅力試煉", "Southeast tower test of perseverance", "拉下西北塔拉桿，進東南塔地下室迎戰怪物，取回基爾其爵士的事蹟。", "Pull the northwest tower lever, then defeat the creatures in the southeast basement to obtain the Tale of Sir Zierkki."),
                 S(1, "AR9714_visited", 1, "AR9714.BCS", "抵達守望騎士墓穴", "Arrival at the Watchknight Crypt", "在西北塔上層哈洛身旁找聖徽，放入庭院海姆神殿祭壇的奉獻碗。進墓穴後搜尋六把開門用的鑰匙。", "Find the holy symbol near Harald in the northwest tower and place it in the offering bowl in Helm's temple off the courtyard. Inside the crypt, search for the six keys."),
                 S(6, "SPIRITS_FREED", 1, "DWKNGHT.DLG", "讓第一位騎士安息", "Lay the first knight to rest", "把一卷事蹟放進同名騎士的石棺。等幽魂道別後再放下一卷。", "Put a tale into the sarcophagus of the knight it names. Wait for the ghost's farewell before placing the next tale."),
@@ -120,7 +120,7 @@ namespace ThreeRealms
                 T("主堡的謎語把隊伍引入舊地牢。修好洞窟傳送門才能回到王座廳，贏得真正的返程手段。", "The keep's riddle leads into the old dungeon. Repair the cave portal to reach the throne room and earn a way home."),
                 S(0, "MASTER_QUEST", 4, "DLURE.DLG", "主堡內接到新的謎語", "Hear the new riddle inside the keep", "跟著守衛旁的階梯上樓，找領主的房間、日誌和暗室。", "Take the stairs past the guards and look for the lord's quarters, journal, and secret room."),
                 S(1, "AR9712_visited", 1, "AR9712.BCS", "抵達主堡上層", "Arrival on the upper floor of the keep", "查領主房內的櫃子取日誌，在相鄰房間找暗門和地牢鑰匙，再回樓下開地牢門。", "Read the journal in the lord's cabinet, find the Dungeon Key behind the nearby secret door, and take it back downstairs to unlock the dungeon."),
-                S(2, "AR9717_visited", 1, "AR9717.BCS", "抵達地牢第二層的魔嘴區域", "Arrival on dungeon level two near the Magic Mouth", "搜尋東西兩側盡頭囚室的遺體，各取一顆頭骨，再和魔嘴交談開路。", "Search the bodies in the cells at the far ends of the east and west passages. Return to the Magic Mouth with both skulls."),
+                S(2, "AR9717_visited", 1, "AR9717.BCS", "抵達地牢第二層的魔嘴區域", "Arrival on dungeon level two near the Magic Mouth", "從東西兩側盡頭囚室的遺體各取得一顆頭骨。魔嘴（DMOUTH）要求隊伍同時持有兩顆不同頭骨（SKULL1、SKULL2）。進入這層只留下造訪紀錄，帶齊頭骨後回去與它交談才會交出頭骨並開路。", "Search the bodies in the cells at the far ends of the east and west passages. The Magic Mouth (DMOUTH) requires both distinct skulls (SKULL1 and SKULL2) in the party's inventory at once. Arrival only records the visit. Return with both and speak to the mouth to hand them over and open the passage."),
                 S(3, "MASTER_QUEST", 5, "DLURE.DLG", "地牢深處聽見最後的挑戰", "Hear the final challenge in the lower dungeon", "清除攔路的軟泥怪，找地牢第三層的祕密通道進豺狗人洞窟。", "Clear the slimes and find the secret passage on dungeon level three to the Jackalwere caves."),
                 S(4, "AR9800_visited", 1, "AR9800.BCS", "抵達傳送門所在的洞窟", "Arrival in the portal caves", "可先與瑞凱沙交談，另到召喚陣旁搜尋記載寶石用途的卷軸。", "Speak to Rikasha and search near the summoning circle for the scroll describing the gems."),
                 S(5, "AR9801_visited", 1, "AR9801.BCS", "抵達四季之箱與五座祭壇的洞窟", "Arrival in the cavern with the five altars and the Chest of Seasons", "把五顆瑕疵寶石放進四季之箱，再去五座祭壇收無瑕寶石。回上一層依序將星光藍寶石、日長石、鑽石、水星石、月長石放入天空、白晝、大地、海洋、夜晚的位置。", "Put the five flawed gems in the Chest of Seasons, then collect their flawless counterparts from the altars. Upstairs, place Star Sapphire, Sunstone, Diamond, Waterstar, and Moonstone into the Heaven, Day, Earth, Sea, and Night slots in that order."),
@@ -135,10 +135,12 @@ namespace ThreeRealms
                 S(2, "Know_Hobart_lackey", 1, "DRIKASHA.DLG", "問清霍巴的差事", "Find out what Hobart does", "談到試煉時追問霍巴的任務，再詢問洞窟中有沒有一條出路。", "When discussing the trials, ask about Hobart's role, then inquire about a way out of the caves."),
                 S(1, "Know_Portal", 1, "DRIKASHA.DLG", "問傳送門及豺狗人薩滿", "Ask about the portal and the Jackalwere shamans", "向瑞凱沙打聽能在哪裡找到薩滿，再用召喚陣附近的提示卷軸查明傳送門需要什麼。", "Ask Rikasha where to find a shaman, then consult the scroll near the summoning circle to learn what the portal requires."));
 
+            AddTrialsSidePaths();
+
             Person("HOBART", "霍巴·斷趾", "Hobart Stubbletoes",
                 "以半身人的模樣在獨林鎮哨音絞架旅店招募冒險者。幽靈英雄也共用 HOBART。另有同名的 HOGGLE、RAKSHASA，請分開查代號。他用財寶傳聞引隊伍同意同行，再把人傳送到安洛克沙漠的城堡。到庭院後他藏進屋裡交易。瑞凱沙知道他受誘惑大師差遣。",
                 "Appearing as a halfling, he recruits adventurers at Lonelywood's Whistling Gallows Inn. A spectral hero shares HOBART. HOGGLE and RAKSHASA can display the same name. Check their IDs separately. He offers a lead on treasure and transports those who accept to the castle in Anauroch. After arriving, he retreats to a house off the courtyard and trades there. Rikasha knows he serves the Luremaster.",
-                "Hobart_Told MASTER_QUEST Know_Hobart_Store Know_Hobart_lackey", "DHOBART.DLG、DRIKASHA.DLG");
+                "Hobart_Told MASTER_QUEST Know_Hobart_Store Know_Hobart_lackey Hobart_Keep", "DHOBART.DLG、DRIKASHA.DLG");
             Person("GBARD", "誘惑大師", "Luremaster",
                 "瑪路拉德領主生前的吟遊詩人。死後在城堡徘徊，請霍巴帶新訪客見他，測試他們是否能還四位騎士清白、查出領主的往事，最後讓幽魂不再受困。",
                 "Former bard to Lord Maluradek. His ghost lingers at the castle, using Hobart to bring new visitors. He tests whether they can restore the four knights' honor, uncover the lord's past, and finally release the shades.",
@@ -154,7 +156,7 @@ namespace ThreeRealms
             Person("GEDDIAN", "蓋迪恩爵士陰魂", "Shade of Sir Geddian",
                 "瑪路拉德城堡的守望騎士。他的事蹟藏在東北塔勇氣試煉的箱子之一，需送到墓穴東北方的石棺。",
                 "A Watchknight of Castle Maluradek. His tale lies in one of the test-of-courage chests in the northeast tower and belongs in the northeast sarcophagus.",
-                "AR9706_HIDDEN_DOOR_STATE SPIRITS_FREED", "GEDDIAN.CRE、CPGEDDIT.BCS、DWKNGHT.DLG");
+                "AR9706_HIDDEN_DOOR_STATE SPIRITS_FREED CHALLENGE_COURAGE", "GEDDIAN.CRE、CPGEDDIT.BCS、DWKNGHT.DLG");
             Person("GILES", "蓋爾爵士陰魂", "Shade of Sir Giles",
                 "瑪路拉德城堡的守望騎士。答對西南塔的謎語可取回他的事蹟，將其放回墓室西南方的石棺。",
                 "A Watchknight of Castle Maluradek. Solve the southwest tower riddle for his tale, then return it to the southwest sarcophagus.",
@@ -191,6 +193,32 @@ namespace ThreeRealms
                 "守在瑪路拉德城堡地牢第二層的會說話的魔法入口。它的謎語要求帶來兩顆頭骨。線索指向東西兩邊最深處的囚室。",
                 "A speaking magical doorway on the second dungeon level of Castle Maluradek. Its riddle calls for two skulls. Search the deepest cells on the east and west sides.",
                 "AR9717_visited MASTER_QUEST", "MOUTH.CRE、AR9717.BCS");
+        }
+
+        static void AddTrialsSidePaths()
+        {
+            Rule("Hobart_Keep", T("霍巴在主堡開門後吐露往事", "Hobart opens up after the keep opens"),
+                T("主堡開放後，在藏身處可聽到霍巴說溜嘴。紀錄在第一次追問時設定，想得知戒指與招募的來龍去脈，要在同一段對話繼續追問。", "Once the keep is open, Hobart lets something slip at his hideout. The first question sets the flag. To learn about the ring and his recruitment, keep asking in that conversation."),
+                "DHOBART.DLG", C(1, "追問霍巴知道的內情", "Questioned Hobart about what he knows"));
+            Flow(QuestBook.Trials, T("霍巴為何替誘惑大師帶路", "Why Hobart recruits for the Luremaster"),
+                T("安息四名守望騎士、開啟主堡後，可以折返庭院房舍追問霍巴。追問與收尾交易都是可選對話。", "After laying the four Watchknights to rest and opening the keep, you can return to the courtyard hideout to question Hobart. The conversation and any trade afterward are optional."),
+                S(0, "MASTER_QUEST", 3, "DWKNGHT.DLG", "主堡開啟後折返找霍巴", "Return to Hobart after the keep opens",
+                    "四位守望騎士安息後，回到霍巴躲藏的庭院房舍。聽到他說只有你們打開了主堡，再問誘惑大師對他說過什麼。", "Once all four Watchknights are at rest, return to Hobart's courtyard hideout. When he says you are the first to open the keep, ask what the Luremaster told him about you."),
+                S(1, "Hobart_Keep", 1, "DHOBART.DLG", "追問霍巴受困的經過", "Press Hobart about how he became trapped",
+                    "想聽完整往事，就在霍巴表示害怕時繼續追問。收手可以結束對話或交易。若一路問下去，他會說明受困後如何獲得戒指，以及為什麼得招募冒險者。", "If you want the full account, keep pressing when Hobart says he is afraid. You can also back off and leave or trade. If you keep asking, he explains how he acquired the ring and why he has to recruit adventurers."));
+
+            Rule("AR9705_visited", T("東北塔勇氣試煉的地窖", "Northeast tower courage trial basement"),
+                T("踏入東北塔地下室時留下造訪紀錄。六個箱子中會有一個放著蓋迪恩爵士的事蹟。", "Entering the northeast tower basement records a visit. One of the six chests holds the Tale of Sir Geddian."),
+                "AR9705.BCS", C(1, "進入過東北塔試煉地窖", "Visited the northeast tower trial basement"));
+            Rule("CHALLENGE_COURAGE", T("蓋迪恩事蹟的取得紀錄", "Record of recovering Geddian's tale"),
+                T("東北塔地窖腳本確認隊伍持有事蹟（TALE1）後才標記完成。若要確認事蹟去了哪裡，再查看背包和墓穴石棺。", "The northeast basement script records completion after the party gets the tale (TALE1). Check the inventory and the sarcophagus to see where the tale is now."),
+                "AR9705.BCS、NELURMST.BCS", C(2, "地窖腳本已確認隊伍取得事蹟", "The basement script confirmed the party took the tale"));
+            Flow(QuestBook.Trials, T("勇氣試煉的六個箱子", "The six chests of the test of courage"),
+                T("在東北塔地窖尋找蓋迪恩爵士的事蹟。地窖的造訪和拿到事蹟分別留下紀錄。", "Find the Tale of Sir Geddian in the northeast tower basement. Entering the room and taking the tale are recorded separately."),
+                S(0, "AR9705_visited", 1, "AR9705.BCS", "抵達東北塔試煉地窖", "Arrival in the northeast tower trial basement",
+                    "經西南塔拉桿打開東北塔暗梯後下樓。檢查陷阱並搜尋六個箱子，事蹟可能放在任何一箱。", "Open the northeast stairs with the southwest tower lever and descend. Check for traps and search all six chests as needed. Any one of them can contain the tale."),
+                S(1, "CHALLENGE_COURAGE", 2, "AR9705.BCS", "取走蓋迪恩爵士的事蹟", "Recover the Tale of Sir Geddian",
+                    "將蓋迪恩爵士的事蹟放進隊伍背包，等地窖腳本記錄後可帶去守望騎士墓穴，放回東北方的石棺。", "Take the Tale of Sir Geddian into the party's inventory. Once the basement records it, take the tale to the northeast sarcophagus in the Watchknight Crypt."));
         }
     }
 }

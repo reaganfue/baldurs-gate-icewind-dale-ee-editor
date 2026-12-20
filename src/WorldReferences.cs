@@ -142,12 +142,14 @@ namespace ThreeRealms
         internal readonly SectionCondition[] StateConditions, ReplyConditions;
         internal readonly bool PlainState, PlainReply, PlainIncrement, PlainSet;
         internal readonly string StateHint, ReplyHint;
+        internal readonly string StateTest, ReplyTest, ActionText;
         internal readonly SectionAction[] Actions;
 
         internal DialogueRoute(string source, int state, int transition, int actorText, int replyText, bool hasStateTrigger, uint flags,
             string nextDialog, int nextState, SectionCondition[] stateConditions, SectionCondition[] replyConditions,
             SectionAction[] actions, bool plainState=false, bool plainReply=false, bool plainIncrement=false,
-            string stateHint="", string replyHint="", bool plainSet=false)
+            string stateHint="", string replyHint="", bool plainSet=false, string stateTest=null, string replyTest=null,
+            string actionText=null)
         {
             Source = source;
             State = state;
@@ -169,6 +171,9 @@ namespace ThreeRealms
             PlainSet = plainSet;
             StateHint = stateHint;
             ReplyHint = replyHint;
+            StateTest = hasStateTrigger ? stateTest : "";
+            ReplyTest = HasReplyTrigger ? replyTest : "";
+            ActionText = HasAction ? actionText : "";
             Actions = actions;
         }
     }
@@ -678,7 +683,10 @@ namespace ThreeRealms
                     }
                     if (triggerTable)
                         found.AddSection(table == 0 ? "對話狀態條件" : "對話回應條件", row + 1, text.Conditions);
-                    bool hasReferences = triggerTable ? text.Conditions.Length > 0 || text.Hint.Length > 0 : text.Actions.Length > 0;
+                    bool hasReferences = triggerTable ? text.Conditions.Length > 0 || text.Hint.Length > 0 :
+                        text.Actions.Length > 0 || (text.Script!=null &&
+                            (text.Script.StartsWith("TakePartyItem(",StringComparison.OrdinalIgnoreCase) ||
+                             text.Script.StartsWith("AddJournalEntry(",StringComparison.OrdinalIgnoreCase)));
                     if (routeLayout && hasReferences && textPosition >= 48 &&
                         !states.Overlaps(textPosition, textLength) && !transitions.Overlaps(textPosition, textLength) &&
                         !tables.Any(metadata => metadata.Overlaps(textPosition, textLength))) rows[table].Add(row, text);
@@ -723,7 +731,7 @@ namespace ThreeRealms
                     routes.Add(new DialogueRoute(source, state, transition, actorText, reply, stateTrigger != -1, flags,
                         nextDialog, nextState, stateText.Conditions, replyText.Conditions, actionText.Actions,
                         stateText.PlainChecks, replyText.PlainChecks, actionText.PlainIncrement,
-                        stateText.Hint, replyText.Hint, actionText.PlainSet));
+                        stateText.Hint, replyText.Hint, actionText.PlainSet, stateText.Script, replyText.Script, actionText.Script));
                 }
             }
         }
@@ -1385,6 +1393,7 @@ namespace ThreeRealms
             private static readonly Regex Set = new Regex(@"\A\s*SetGlobal" + Literal + @"\z",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             internal readonly bool PlainChecks, PlainIncrement, PlainSet;
+            internal readonly string Script;
             internal readonly string Hint;
             internal static readonly DialogueText Empty = new DialogueText(new SectionCondition[0], new SectionAction[0]);
             internal readonly SectionCondition[] Conditions;
@@ -1397,6 +1406,9 @@ namespace ThreeRealms
                 PlainChecks = conditions.Length>0 && Checks.IsMatch(script);
                 PlainIncrement = actions.Length==1 && actions[0].Instruction.IsIncrement && Increment.IsMatch(script);
                 PlainSet = actions.Length==1 && Set.IsMatch(script);
+                // Long, unknown or unreadable blocks cannot confirm an exact dialogue path.
+                if(script.Length>0 && script.Length<=256)
+                    Script=script.Trim().Replace("\r\n","\n");
                 Hint = actions.Length==0 ? DialogueHint(script) : "";
             }
         }

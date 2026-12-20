@@ -69,7 +69,7 @@ namespace ThreeRealms
                                 "fixture",null,local,null,true,null,ui))
                             {
                                 profile.Show(host);
-                                Need(!Get<Button>(profile,"ProfileRelations").Enabled,"Empty BG relationship map enabled");
+                                Need(Get<Button>(profile,"ProfileRelations").Enabled,"Sourced IWDEE relationship map disabled for "+script);
                                 foreach(string q in new[]{script,bio.EnglishAlias,bio.Title})
                                 {
                                     Get<TextBox>(profile,"ProfileSearch").Text=q;
@@ -95,6 +95,33 @@ namespace ThreeRealms
                         }
                     }
                     RoundTrip(world,settings.Ui);
+                    RelationRoundTrip(world,settings.Ui);
+                    var histories=NpcHistory.For(roster,rules,bios,local,null);
+                    using(var shared=new NpcRelationDialog(host.Font,game.Id,"LARREL",histories,rules,local,null,
+                        "fixture",null,()=>true,"HearstoneGiven",new UiLanguage()))
+                    {
+                        shared.Show(host);
+                        var record=Get<ComboBox>(shared,"RelationRecord");
+                        Need(record.Text.StartsWith("HearstoneGiven"),"Shared relationship replaced the selected record");
+                        Get<ComboBox>(shared,"UiLanguage").SelectedIndex=1;
+                        Get<Button>(shared,"RelationPivot").PerformClick();
+                        Need(record.Text.StartsWith("HearstoneGiven"),"Shared record lost on language change or pivot");
+                        Need(Get<ComboBox>(shared,"RelationNode").Text.Contains("quest node"),"Related nodes mislabeled as evidence");
+                    }
+                    using(var empty=new NpcRelationDialog(host.Font,game.Id,"HARALD",histories,rules,local,null,
+                        "fixture",null,()=>true,null,new UiLanguage("en")))
+                    {
+                        Need(Get<ComboBox>(empty,"RelationTarget").Items.Count==0 &&
+                            !Get<Button>(empty,"RelationBiography").Enabled && !Get<Button>(empty,"RelationFlow").Enabled &&
+                            Get<TextBox>(empty,"RelationDetail").Text.Contains("No sourced relationships"),"Empty relation view was actionable");
+                    }
+                    var larrel=histories.Single(p=>p.Script=="LARREL");
+                    var arundel=histories.Single(p=>p.Script=="KUARUND");
+                    var referral=rules.Single(r=>r.Key=="Severed_Hand_Reveal");
+                    string extension=larrel.Association(referral,s=>s);
+                    Need(larrel.Records.Contains(referral) && extension.Contains("劇情頁相關紀錄") &&
+                        !extension.Contains("DLARREL.DLG") && arundel.Association(referral,s=>s).Contains("DARUNDEL.DLG"),
+                        "The relationship took ownership of the original dialogue");
                     Need(!local.HasChanges,"Navigation changed the fixture");
                     var hobart=bios.Single(p=>p.Script=="HOBART");
                     foreach(string other in new[]{"HOGGLE","RAKSHASA"})
@@ -195,6 +222,96 @@ namespace ThreeRealms
             if(failure!=null) throw failure;
             Need(stage==4,"Profile or map did not open");
             Console.WriteLine("PASS @HOBART -> Trials -> "+selected.Key+" -> profile -> same step across languages");
+        }
+
+        static void Choose(Form form,string name,string text)
+        {
+            var list=Get<ComboBox>(form,name);
+            var choice=list.Items.Cast<object>().Single(p=>p.ToString().Contains(text));
+            list.SelectedItem=choice;
+        }
+
+        static void RelationRoundTrip(WorldStateView world,UiLanguage ui)
+        {
+            const string key="Know_Luremaster";
+            Exception failure=null;
+            int stage=0;
+            var deadline=DateTime.UtcNow.AddSeconds(25);
+            using(var timer=new Timer {Interval=50})
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                    try
+                    {
+                        Need(DateTime.UtcNow<deadline,"Timed out at relation modal "+stage);
+                        if(form==null) return;
+                        switch(stage++)
+                        {
+                            case 0:
+                                Get<ComboBox>(form,"UiLanguage").SelectedIndex=0;
+                                Get<TextBox>(form,"ProfileSearch").Text="HOBART";
+                                var records=Get<DataGridView>(form,"ProfileRecords");
+                                records.CurrentCell=records.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Tag==key).Cells[0];
+                                Get<Button>(form,"ProfileRelations").PerformClick();
+                                break;
+                            case 1:
+                                Need(form is NpcRelationDialog && Get<ComboBox>(form,"RelationTarget").Text.Contains("GBARD") &&
+                                    Get<ComboBox>(form,"RelationRecord").Text.Contains(key),"Profile did not select the relevant pairing");
+                                Choose(form,"RelationNode","聽北門幽魂出題");
+                                var source=Get<ComboBox>(form,"RelationNode");
+                                int node=source.SelectedIndex;
+                                Need(Get<Label>(form,"RelationHint").Text.Contains("四座塔"),"Missing actionable Chinese hint");
+                                Get<ComboBox>(form,"UiLanguage").SelectedIndex=1;
+                                Need(ui.English && source.SelectedIndex==node && source.Text.Contains("Trials of the Luremaster") &&
+                                    Get<ComboBox>(form,"RelationCenter").Text.Contains("HOBART") &&
+                                    Get<ComboBox>(form,"RelationRecord").Text.Contains(key),"Language switch reset a relationship selection");
+                                English(Get<TextBox>(form,"RelationDetail").Text);
+                                English(Get<Label>(form,"RelationHint").Text);
+                                Get<Button>(form,"RelationPivot").PerformClick();
+                                Need(Get<ComboBox>(form,"RelationCenter").Text.Contains("GBARD") && source.SelectedIndex==node &&
+                                    Get<ComboBox>(form,"RelationTarget").Text.Contains("HOBART"),"Pivot dropped the relationship or source");
+                                Get<Button>(form,"RelationPivot").PerformClick();
+                                Get<Button>(form,"RelationBiography").PerformClick();
+                                break;
+                            case 2:
+                                Need(Get<TextBox>(form,"ProfileId").Text==StoryCatalog.Death+"GBARD" &&
+                                    Get<TextBox>(form,"ProfileKey").Text==key,"Other profile lost the related record");
+                                Get<Button>(form,"ProfileRelations").PerformClick();
+                                break;
+                            case 3:
+                                Need(Get<ComboBox>(form,"RelationTarget").Text.Contains("HOBART") &&
+                                    Get<ComboBox>(form,"RelationNode").Text.Contains("Hear the ghost's challenge at the north gate"),
+                                    "Reverse profile lost the person or exact source");
+                                Choose(form,"RelationNode","DHOBART.DLG");
+                                Get<Button>(form,"RelationFlow").PerformClick();
+                                break;
+                            case 4:
+                                var flow=(QuestFlowDialog)form;
+                                Need(flow.Selection!=null && flow.Selection.Key==key && flow.Selection.Source=="DHOBART.DLG" &&
+                                    flow.Selection.Value==2,"Relation opened the wrong event branch");
+                                Get<Button>(form,"FlowPeople").PerformClick();
+                                break;
+                            default:
+                                Need(Get<TextBox>(form,"ProfileId").Text==StoryCatalog.Death+"GBARD" &&
+                                    Get<TextBox>(form,"ProfileKey").Text==key,"Event did not return to the selected person and record");
+                                timer.Stop();
+                                Get<Button>(form,"CloseProfile").PerformClick();
+                                break;
+                        }
+                    }
+                    catch(Exception error)
+                    {
+                        failure=error;
+                        timer.Stop();
+                        foreach(var modal in Application.OpenForms.Cast<Form>().Where(f=>f.Visible && f.Modal).Reverse().ToArray()) modal.Close();
+                    }
+                };
+                timer.Start();
+                Get<Button>(world,"NpcProfile").PerformClick();
+            }
+            if(failure!=null) throw failure;
+            Need(stage==6,"Incomplete relationship navigation at "+stage);
+            Console.WriteLine("PASS HOBART -> GBARD -> exact Trials event -> GBARD, including language and graph pivot");
         }
 
         static void CheckAction(Form host,SaveSession slot,QuestFlow[] flows,StoryRule[] rules,WorldReferences index,

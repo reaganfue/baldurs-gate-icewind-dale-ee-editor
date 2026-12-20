@@ -269,16 +269,17 @@ namespace ThreeRealms
                             }
                             Func<string,WorldEntry> lookup=name=>new WorldEntry(name,before.Game.Globals.Find(name),
                                 other==null ? null : other.Find(name),game.Id!="IWDEE",resources);
+                            var progress=game.Id=="IWDEE" ? new IwdProgress(before.Game,snapshot) : null;
                             if(mode==QuestFlowDialog.Inspection.Guide)
                             {
                                 using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
-                                    before.Game.Globals,other,lookup,FindRule,resources,Ui,()=>active() && snapshot==index))
+                                    before.Game.Globals,other,lookup,FindRule,resources,Ui,()=>active() && snapshot==index,progress))
                                     if(Inspect(guide,dialog)==DialogResult.OK && active() && guide.Position>=0)
                                         dialog.JumpFromGuide(guide.Position,snapshot);
                                 return active() ? snapshot : null;
                             }
                             using(var report=new BranchDiagnosis(Font,snapshot,step.Key,step.Source,step.Value,null,
-                                Ui.Text(step.Title)+(step.Value.HasValue ? "　"+Ui.Text("參照")+" "+step.Value : ""),slot,otherSlot,lookup,FindRule,Ui))
+                                Ui.Text(step.Title)+(step.Value.HasValue ? "　"+Ui.Text("參照")+" "+step.Value : ""),slot,otherSlot,lookup,FindRule,Ui,progress))
                                 Inspect(report,dialog);
                             return active() ? snapshot : null;
                         };
@@ -955,7 +956,8 @@ namespace ThreeRealms
                     return Inspect(searchDialog,owner)==DialogResult.OK && current() ? searchDialog.SelectedName : null;
                 }
             }
-            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog,before.Game.Globals,Ui))
+            using (var dialog=new ReferenceDialog(Font,currentIndex,lookup(selected),slot,otherSlot,lookup,Inspect,FindRule,edit,catalog,before.Game.Globals,Ui,
+                game.Id=="IWDEE" ? new IwdProgress(before.Game,currentIndex) : null))
             {
                 dialog.StillCurrent=current;
                 return Inspect(dialog,owner)==DialogResult.OK && current() ? dialog.SelectedName : null;

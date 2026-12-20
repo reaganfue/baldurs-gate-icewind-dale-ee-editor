@@ -138,7 +138,7 @@ namespace ThreeRealms
             footer.Controls.Add(close,6,0);
             body.Controls.Add(footer,0,2);
             Controls.Add(body);
-            search.TextChanged+=delegate {Filter(null);};
+            search.TextChanged+=delegate {if(!busy) Filter(null);};
             scope.SelectedIndexChanged+=delegate {if(!busy) Filter(Current==null ? null : Current.Person.Key);};
             people.SelectedIndexChanged+=delegate {if(!busy) Display();};
             grid.CurrentCellChanged+=delegate {if(!busy) ShowRecord();};
@@ -146,14 +146,28 @@ namespace ThreeRealms
             sources.Click+=delegate {Finish(sources);};
             flow.Click+=delegate {Finish(flow);};
             allFlows.Click+=delegate {Finish(allFlows);};
+            string cameFrom=null, relatedPerson=null, relatedKey=null;
+            QuestFlowDialog.Bookmark relatedSource=null;
             relations.Click+=delegate {
                 var person=Current;
                 Func<bool> active=()=>!cancelled && !IsDisposed && Visible && DialogResult==DialogResult.None &&
                     SelectedName==null && person==Current;
                 if(person==null || !active() || InspectRelation==null) return;
-                using(var map=new NpcRelationDialog(Font,game,person.Script,all,story,local,other,slot,comparison,active,key.Text))
+                bool returning=person.Person.Key==relatedPerson && key.Text==relatedKey;
+                using(var map=new NpcRelationDialog(Font,game,person.Script,all,story,local,other,slot,comparison,active,key.Text,ui,
+                    returning ? cameFrom : null,returning ? relatedSource : null))
                 {
-                    if(InspectRelation(map)!=DialogResult.OK || !active() || map.LocationSelected==null) return;
+                    if(InspectRelation(map)!=DialogResult.OK || !active()) return;
+                    if(map.RelatedKey!=null)
+                    {
+                        cameFrom=map.PreviousPerson;
+                        relatedPerson=map.PersonKey;
+                        relatedKey=map.RelatedKey;
+                        relatedSource=map.RelatedSource;
+                        ShowRelatedPerson(map.PersonKey,map.RelatedKey);
+                        return;
+                    }
+                    if(map.LocationSelected==null) return;
                     RelationLocation=map.LocationSelected;
                     SelectedName=RelationLocation.Key;
                     SelectedPerson=map.PersonKey;
@@ -165,6 +179,7 @@ namespace ThreeRealms
             ui.Format(scope);
             ui.BindCaptions(this);
             ui.Observe(this,delegate {
+                if(game=="IWDEE") relations.Text=ui.English ? "Relations…" : "關係圖…";
                 header.Text=ui.English ? "   NPC profile · "+slot+(other==null ? "" : "   Compare: "+comparison) :
                     "   個人履歷　　　目前槽　"+slot+(other==null ? "" : "　　　同代對照　"+comparison);
                 busy=true;
@@ -174,6 +189,21 @@ namespace ThreeRealms
                 Display(true);
             });
             Filter(anchor);
+        }
+
+        void ShowRelatedPerson(string personKey,string recordKey)
+        {
+            busy=true;
+            try
+            {
+                scope.SelectedIndex=0;
+                search.Text=personKey.Substring(StoryCatalog.Death.Length);
+            }
+            finally {busy=false;}
+            Filter(personKey);
+            if(Current==null || Current.Person.Key!=personKey) return;
+            int pos=Array.FindIndex(Current.Records,r=>r.Key==recordKey);
+            if(pos>=0) grid.CurrentCell=grid[0,pos];
         }
         static TextBox Readout(string name,string caption)
         {

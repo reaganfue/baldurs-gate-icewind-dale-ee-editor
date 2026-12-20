@@ -4,16 +4,19 @@ namespace ThreeRealms
     internal sealed class NpcRelation
     {
         internal const string Player="@PLAYER", Romance="戀愛", Conflict="衝突", Bond="同行";
-        internal readonly string Left,Right,Kind,Note;
+        internal readonly string Left,Right,Kind,Note,EnglishNote;
         internal readonly string[] Keys;
+        internal readonly string Evidence;
 
-        NpcRelation(string a,string b,string kind,string keys,string note)
+        internal NpcRelation(string a,string b,string kind,string keys,string note,string englishNote=null,string evidence=null)
         {
             Left=a;
             Right=b;
             Kind=kind;
             Keys=keys.Split(' ');
             Note=note;
+            EnglishNote=englishNote;
+            Evidence=evidence;
         }
         internal string Other(string id) { return Left==id ? Right : Right==id ? Left : null; }
         static NpcRelation Love(string id,string keys,string note)
@@ -74,7 +77,7 @@ namespace ThreeRealms
         };
         internal static NpcRelation[] For(string game)
         {
-            return game=="BGEE" ? Coast : game=="BG2EE" ? AmnAndThrone : new NpcRelation[0];
+            return game=="BGEE" ? Coast : game=="BG2EE" ? AmnAndThrone : game=="IWDEE" ? IwdRelations.All : new NpcRelation[0];
         }
     }
 }

@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace ThreeRealms
+{
+    // A checkpoint supplements the selected node. Its rows are alternatives, not a reconstructed play history.
+    internal sealed class IwdProgress
+    {
+        readonly SaveData save;
+        readonly WorldReferences index;
+        readonly HashSet<string> items;
+        readonly bool unreadable;
+
+        internal IwdProgress(SaveData save,WorldReferences index)
+        {
+            this.save=save;
+            this.index=index;
+            items=InheritanceView.HeldItems(save,out unreadable);
+        }
+
+        int? Value(string name)
+        {
+            var row=save.Globals.Find(name);
+            return row==null || row.ReadOnlyReason!=null ? null : row.Value;
+        }
+
+        bool? Has(string code)
+        {
+            return items.Contains(code) ? true : unreadable ? (bool?)null : false;
+        }
+
+        // A modified, missing or ambiguous dialogue invalidates the claimed route, even if the ID still exists.
+        bool Route(string file,int state,int reply,int next,string opening,string response,string action="")
+        {
+            return index.DialogueState(file+".DLG",state).Any(r=>r.Transition==reply && r.NextState==next &&
+                (next<0 ? r.Ends : String.Equals(r.NextDialog,file,StringComparison.OrdinalIgnoreCase)) &&
+                String.Equals(r.StateTest,opening,StringComparison.OrdinalIgnoreCase) &&
+                String.Equals(r.ReplyTest,response,StringComparison.OrdinalIgnoreCase) &&
+                String.Equals(r.ActionText,action,StringComparison.OrdinalIgnoreCase));
+        }
+
+        static string Result(bool? value,bool en)
+        {
+            if(!value.HasValue) return en ? "Unknown" : "無法判定";
+            if(en) return value.Value ? "Met" : "Not met";
+            return value.Value ? "符合" : "不符合";
+        }
+
+        string Field(string name,bool en)
+        {
+            var n=Value(name);
+            return name+"="+(n.HasValue ? n.ToString() : Result(null,en));
+        }
+
+        string Item(string name,bool en)
+        {
+            var present=Has(name);
+            return name+" "+(!present.HasValue ? Result(null,en) :
+                present.Value ? (en ? "held" : "持有") : (en ? "not found" : "未見"));
+        }
+
+        string Areas(bool en,string destination)
+        {
+            var areas=save.SavedPartyAreas.Select(a=>Regex.IsMatch(a,@"\A[A-Za-z0-9_]{1,8}\z") ?
+                a.ToUpperInvariant() : Result(null,en)).Distinct().ToArray();
+            string text=(en ? "Saved party areas  " : "存檔隊員所在地　")+String.Join(" / ",areas);
+            if(destination==null || areas.Contains(destination) || areas.Contains(Result(null,en))) return text;
+            return text+"　"+(en ? "Travel to "+destination+" to check this route." : "要核對這條路線，請前往 "+destination+"。");
+        }
+
+        internal string Review(string key,int? selected,UiLanguage ui)
+        {
+            bool en=ui.English;
+            string text;
+            string destination=null;
+            key=key.ToUpperInvariant();
+            if(key=="CARAVAN_QUEST") text=Caravan(en);
+            else if((key=="HJOLLDER_QUEST" && (selected==10 || Value(key)==10)) || key=="FOUND_SEER")
+            {
+                int? stage=Value("HJOLLDER_QUEST");
+                if(stage>=11 && stage<=13)
+                    text=Field("HJOLLDER_QUEST",en)+(en ? " · Past the audience. Check the pursuit or departure dialogue. Earlier conditions below are for reference."
+                        : "　已記錄晉見後的階段。請查追擊或出航對話，以下入營條件供回顧。");
+                else { text=Camp(en); destination="AR9200"; }
+            }
+            else if(key=="AR9717_VISITED")
+            {
+                int? stage=Value("MASTER_QUEST");
+                if(stage>=5 && stage<=7)
+                    text=Field("MASTER_QUEST",en)+(en ? " · A later stage is recorded. Check the lower dungeon, throne room or return. The visit cannot prove the hand-in. Earlier conditions below are for reference."
+                        : "　已有後續進度，請查深層地牢、王座廳或返程。造訪不能證明曾交付頭骨，以下條件供回顧。");
+                else { text=Mouth(en); destination="AR9717"; }
+            }
+            else return "";
+            if(text==null)
+                return Unverified(en)+"\r\n"+Areas(en,null);
+            return text+"\r\n"+Areas(en,destination)+"\r\n"+(en
+                ? "Draft and equipped or carried items only. Check containers, area and dialogue in game. A match does not prove completion."
+                : "依草稿、裝備及隨身欄位核對。容器、地點與對話仍須在遊戲確認，符合不代表已完成。");
+        }
+
+        static string Unverified(bool en)
+        {
+            return en ? "Unknown. The local dialogue does not confirm this path. Check the installed version. The standard guide below may not apply."
+                : "無法判定。本機對話未能確認此路線，請核對安裝版本。下方原版說明可能不適用。";
+        }
+
+        bool ReportPath(bool wreck)
+        {
+            string reply="Global(\"Caravan_Quest\",\"GLOBAL\","+(wreck ? 2 : 3)+")";
+            const string repeat="Global(\"Join_Posse\",\"GLOBAL\",3)\nGlobalLT(\"Caravan_Quest\",\"GLOBAL\",4)";
+            int next=wreck ? 34 : 35;
+            const string journal=",QUEST_DONE)\nEraseJournalEntry(2331)";
+            const string report="SetGlobal(\"Caravan_Quest\",\"GLOBAL\",4)\nSetGlobal(\"Join_Posse\",\"GLOBAL\",3)";
+            return Route("DHROTH",33,wreck ? 64 : 65,next,"",reply,"AddJournalEntry("+(wreck ? 34231 : 22928)+journal) &&
+                Route("DHROTH",39,wreck ? 72 : 73,next,repeat,reply,"AddJournalEntry("+(wreck ? 351 : 349)+journal) &&
+                (wreck ? Route("DHROTH",34,66,37,"","","AddXP2DA(\"Level_1_Easy\")\nDisplayStringNoNameDlg(Myself,18529)\n"+report) :
+                    Route("DHROTH",35,67,36,"","") &&
+                    Route("DHROTH",36,68,37,"","","AddXP2DA(\"Level_1_Hard\")\nDisplayStringNoNameDlg(Myself,18528)\n"+report));
+        }
+
+        string Caravan(bool en)
+        {
+            int? stage=Value("Caravan_Quest"), joined=Value("Join_Posse");
+            string title=(en ? "Hrothgar · report in Easthaven" : "東避風港　向赫洛瑟加回報")+"　DHROTH.DLG\r\n"+
+                Field("Caravan_Quest",en)+"　"+Field("Join_Posse",en)+"\r\n";
+            if(stage==4) return !ReportPath(true) || !ReportPath(false) ? null :
+                title+(en ? "The report is recorded. Stages 2 and 3 both lead to 4. The cave visit cannot be inferred."
+                : "已記錄回報。2 和 3 都能進入 4，無法反推是否到過洞穴。");
+            if(stage!=2 && stage!=3)
+                return title+(stage!=0 && stage!=1 ? (en ? "Unknown. Check the caravan record." : "無法判定。請核對商隊紀錄。") :
+                    en ? "Check the wreck in AR1200 and the supplies in AR1201 before reporting." : "回報前可查 AR1200 的車隊殘骸與 AR1201 的物資。");
+            bool wreck=stage==2;
+            int first=wreck ? 64 : 65, again=wreck ? 72 : 73;
+            if(!ReportPath(wreck)) return null;
+            return title+(en ? "During the invitation " : "初談邀請時 ")+"S33/R"+first+" "+Result(true,en)+
+                (en ? " if already at S33" : "（須已談到 S33）")+"\r\n"+
+                (en ? "When returning " : "重談 ")+"S39/R"+again+" "+Result(joined.HasValue ? joined==3 : (bool?)null,en)+
+                "  (Join_Posse=3, Caravan_Quest<4)\r\n"+
+                (wreck ? (en ? "Report the wreck now or look for supplies in AR1201." : "可回報殘骸，或先到 AR1201 查看補給。") :
+                    en ? "Use the reply about recovering supplies." : "選擇可取回補給的回應。");
+        }
+
+        string Camp(bool en)
+        {
+            string title=(en ? "Angaar · audience at the camp" : "因加　入營求見")+"　AR9200　DANGAAR.DLG\r\n";
+            if(!Route("DANGAAR",30,58,31,"PartyHasItem(\"Mirror\")\nGlobalGT(\"Found_Seer\",\"GLOBAL\",0)","") ||
+               !Route("DANGAAR",38,69,31,"PartyHasItem(\"Mirror2\")\nGlobalGT(\"Found_Seer\",\"GLOBAL\",0)","") ||
+               !Route("DANGAAR",31,59,33,"","Global(\"Passed_Test\",\"GLOBAL\",1)") ||
+               !Route("DANGAAR",31,60,35,"","PartyHasItem(\"Wylfins\")","TakePartyItem(\"Wylfins\")\nDestroyItem(\"Wylfins\")")) return null;
+            int? seer=Value("FOUND_SEER"), test=Value("Passed_Test");
+            bool? mirror=Has("MIRROR") | Has("MIRROR2");
+            bool? opening=mirror & (seer.HasValue ? seer>0 : (bool?)null);
+            bool? passed=opening & (test.HasValue ? test==1 : (bool?)null);
+            bool? badge=opening & Has("WYLFINS");
+            return title+(en ? "S30 or S38 · Seer and either mirror  " : "S30 或 S38　先知與任一面冰鏡　")+
+                Result(opening,en)+"  "+Field("FOUND_SEER",en)+"  "+Item("MIRROR",en)+" / "+Item("MIRROR2",en)+"\r\n"+
+                "S31/R59 "+Result(passed,en)+(en ? " · passed the test  " : "　通過考驗　")+Field("Passed_Test",en)+"\r\n"+
+                "S31/R60 "+Result(badge,en)+(en ? " · surrender the insignia  " : "　交出勳章　")+Item("WYLFINS",en)+"\r\n"+
+                (opening!=true ? (en ? "First check FOUND_SEER > 0 and bring either mirror." : "先確認 FOUND_SEER > 0 並帶上其中一面冰鏡。") :
+                passed==true ? (en ? "Ask for an audience using the test reply. It does not consume the insignia." : "可先選考驗回應求見，該回應不收走勳章。") :
+                badge==true ? (en ? "You can offer the insignia to request an audience." : "可用勳章求見。") :
+                en ? "Check Passed_Test=1 or recover the insignia from Hjollder." : "核對 Passed_Test=1，或向約勒戴爾取回勳章。");
+        }
+
+        string Mouth(bool en)
+        {
+            string title=(en ? "Magic Mouth · dungeon level two" : "魔嘴　地牢第二層")+"　AR9717　DMOUTH.DLG\r\n";
+            if(!Route("DMOUTH",4,9,-1,"PartyHasItem(\"Skull1\")\nPartyHasItem(\"Skull2\")","",
+                "TakePartyItem(\"skull1\")\nTakePartyItem(\"skull2\")\nAddXP2DA(\"Level_12_Hard\")\nStartCutSceneMode()\nStartCutScene(\"duMMBye\")"))
+                return null;
+            bool? pair=Has("SKULL1") & Has("SKULL2");
+            return title+"S4/R9 "+Result(pair,en)+"　"+Item("SKULL1",en)+" + "+Item("SKULL2",en)+"\r\n"+
+                (pair==true ? (en ? "Talk to the mouth with both skulls. The hand-in takes both." : "帶著兩種頭骨與魔嘴交談，交付時會收走兩顆。") :
+                en ? "Check the bodies in the east and west cells. A visit or missing skulls cannot prove a hand-in."
+                   : "查東西兩側囚室的遺體。造訪過地牢或身上缺少頭骨都不能證明已交付。");
+        }
+    }
+}
