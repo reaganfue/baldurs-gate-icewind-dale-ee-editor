@@ -111,45 +111,49 @@ namespace ThreeRealms
                 throw new InvalidDataException("物品不是支援的 ITM V1 格式。");
         }
 
-        internal static string DescribeProficiency(byte[] data)
+        internal static string DescribeProficiency(byte[] data, UiLanguage language=null)
         {
+            var ui=language ?? new UiLanguage();
             int code = data[0x31];
             var proficiency = WeaponTypes.FirstOrDefault(p => p.Code == code);
-            return proficiency == null ? "代碼 " + code.ToString(CultureInfo.InvariantCulture) : proficiency.Label;
+            return proficiency == null ? ui.Text("代碼 ") + code.ToString(CultureInfo.InvariantCulture) : ui.Text(proficiency.Label);
         }
 
-        internal static string DescribeMinimums(byte[] data)
+        internal static string DescribeMinimums(byte[] data, UiLanguage language=null)
         {
+            var ui=language ?? new UiLanguage();
             var values = new List<string>();
             foreach (var stat in Minimums)
             {
                 int value = stat.Read(data);
                 if (value != 0)
-                    values.Add(stat.Label + " " + value.ToString(CultureInfo.InvariantCulture) +
+                    values.Add(ui.Text(stat.Label) + " " + value.ToString(CultureInfo.InvariantCulture) +
                         (stat == ExceptionalStrength ? "%" : ""));
             }
-            return values.Count == 0 ? "無" : String.Join("、", values);
+            return values.Count == 0 ? ui.Text("無") : String.Join(ui.English ? ", " : "、", values);
         }
 
-        internal static string Summary(byte[] data)
+        internal static string Summary(byte[] data, UiLanguage language=null)
         {
+            var ui=language ?? new UiLanguage();
             uint flags=BitConverter.ToUInt32(data,0x1E);
             Func<IEnumerable<Group>,string> names=groups=>{
                 var all=groups.ToArray();
-                var allow=all.Where(g=>(flags & g.Mask)==0).Select(g=>g.Label).ToArray();
-                return allow.Length==all.Length ? "全部" : allow.Length==0 ? "無" : String.Join("、",allow);
+                var allow=all.Where(g=>(flags & g.Mask)==0).Select(g=>ui.Text(g.Label)).ToArray();
+                return allow.Length==all.Length ? ui.Text("全部") : allow.Length==0 ? ui.Text("無") : String.Join(ui.English ? ", " : "、",allow);
             };
-            return "使用條件 " + DescribeMinimums(data) + "　｜　專擅 " + DescribeProficiency(data)
-                + "　｜　職業 " + names(Classes.Concat(Multiclasses)) + "　｜　陣營 " + names(Alignments);
+            return ui.Text("使用條件 ") + DescribeMinimums(data,ui) + ui.Text("　｜　專擅 ") + DescribeProficiency(data,ui)
+                + ui.Text("　｜　職業 ") + names(Classes.Concat(Multiclasses)) + ui.Text("　｜　陣營 ") + names(Alignments);
         }
-        internal static bool Edit(IWin32Window owner, ItemDesign design, string gameId)
+        internal static bool Edit(IWin32Window owner, ItemDesign design, string gameId,UiLanguage language=null)
         {
+            var ui=language ?? new UiLanguage();
             if (design == null || design.Game != gameId || (gameId != "BGEE" && gameId != "BG2EE" && gameId != "IWDEE"))
-                throw new InvalidDataException("請選擇目前遊戲的物品設計。");
+                throw new InvalidDataException(ui.Text("請選擇目前遊戲的物品設計。"));
             design.Inspect();
             uint original=BitConverter.ToUInt32(design.Data,0x1E);
             var ctrl=owner as Control;
-            using (var dialog=new Form {Text="使用條件與專擅 · "+design.Name, Font=ctrl==null?Control.DefaultFont:ctrl.Font,
+            using (var dialog=new Form {Text=ui.Text("使用條件與專擅 · ")+design.Name, Font=ctrl==null?Control.DefaultFont:ctrl.Font,
                 BackColor=Color.White, ClientSize=new Size(640,480), MinimumSize=new Size(540,440),
                 StartPosition=FormStartPosition.CenterParent, MaximizeBox=false, MinimizeBox=false, ShowInTaskbar=false})
             using (var hints = new ToolTip())
@@ -158,7 +162,7 @@ namespace ThreeRealms
                 for (int k=0;k<2;k++) body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
                 foreach(int h in new[]{30,128,30,26,0,36,38}) body.RowStyles.Add(new RowStyle(h==0?SizeType.Percent:SizeType.Absolute,h==0?100:h));
                 Func<string,Label> label=t=>new Label {Text=t,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
-                var minimumHeading = label("最低使用條件（0 表示無門檻）");
+                var minimumHeading = label(ui.Text("最低使用條件（0 表示無門檻）"));
                 body.Controls.Add(minimumHeading, 0, 0);
                 body.SetColumnSpan(minimumHeading, 2);
                 var fields = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=4, RowCount=4, Margin=Padding.Empty };
@@ -169,7 +173,7 @@ namespace ThreeRealms
                 {
                     var stat = Minimums[i];
                     int value = stat.Read(design.Data);
-                    string title = "最低" + stat.Label;
+                    string title = ui.Text("最低") + ui.Text(stat.Label);
                     minimumInputs[i] = new NumericUpDown { Dock=DockStyle.Fill, AccessibleName=title,
                         Maximum=stat == ExceptionalStrength ? Math.Max(100, value) : stat.Maximum,
                         Value=value, TextAlign=HorizontalAlignment.Right };
@@ -177,30 +181,34 @@ namespace ThreeRealms
                     fields.Controls.Add(label(title), column, i / 2);
                     fields.Controls.Add(minimumInputs[i], column + 1, i / 2);
                     if (stat == ExceptionalStrength)
-                        hints.SetToolTip(minimumInputs[i], "依卓越力量百分位檢查，100 表示 18/00。");
+                        hints.SetToolTip(minimumInputs[i], ui.Text("依卓越力量百分位檢查，100 表示 18/00。"));
                 }
                 body.Controls.Add(fields, 0, 1);
                 body.SetColumnSpan(fields, 2);
-                var note=label("勾選允許使用的職業與陣營。陣營的倫理與道德兩項都須符合。");
+                var note=label(ui.Text("勾選允許使用的職業與陣營。陣營的倫理與道德兩項都須符合。"));
                 body.Controls.Add(note,0,2);body.SetColumnSpan(note,2);
                 var sets=new[]{Classes.Concat(Multiclasses).ToArray(),Alignments};
                 var lists=new CheckedListBox[2];
                 for(int k=0;k<2;k++)
                 {
-                    string title=k==0?"允許的職業":"允許的陣營";
+                    string title=k==0?ui.Text("允許的職業"):ui.Text("允許的陣營");
                     body.Controls.Add(label(title),k,3);
                     lists[k]=new CheckedListBox{AccessibleName=title,CheckOnClick=true,Dock=DockStyle.Fill};
+                    lists[k].FormattingEnabled=true;
+                    lists[k].Format+=delegate(object sender,ListControlConvertEventArgs e){ e.Value=ui.Text(((Group)e.ListItem).Label); };
                     foreach (Group g in sets[k]) lists[k].Items.Add(g,(original & g.Mask)==0);
                     body.Controls.Add(lists[k],k,4);
                 }
-                var proficiencies = new ComboBox {Name="proficiency",AccessibleName="武器專擅",Dock=DockStyle.Fill,DropDownStyle=ComboBoxStyle.DropDownList};
+                var proficiencies = new ComboBox {Name="proficiency",AccessibleName=ui.Text("武器專擅"),Dock=DockStyle.Fill,DropDownStyle=ComboBoxStyle.DropDownList};
+                proficiencies.FormattingEnabled=true;
+                proficiencies.Format+=delegate(object sender,ListControlConvertEventArgs e){var p=(Proficiency)e.ListItem;e.Value=ui.Text(p.Label)+"  ["+p.Code+"]";};
                 proficiencies.Items.AddRange(WeaponTypes);
                 var current=WeaponTypes.FirstOrDefault(x=>x.Code==design.Data[0x31]);
-                if(current==null){current=new Proficiency(design.Data[0x31],"原有專擅代碼");proficiencies.Items.Add(current);}
+                if(current==null){current=new Proficiency(design.Data[0x31],ui.Text("原有專擅代碼"));proficiencies.Items.Add(current);}
                 proficiencies.SelectedItem=current;
-                body.Controls.Add(label("武器專擅"),0,5);body.Controls.Add(proficiencies,1,5);
-                var cancel=new Button{Text="取消",Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel};
-                var ok=new Button{Text="確認變更",Dock=DockStyle.Fill,DialogResult=DialogResult.OK,BackColor=Color.FromArgb(53,36,55),
+                body.Controls.Add(label(ui.Text("武器專擅")),0,5);body.Controls.Add(proficiencies,1,5);
+                var cancel=new Button{Text=ui.Text("取消"),Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel};
+                var ok=new Button{Text=ui.Text("確認變更"),Dock=DockStyle.Fill,DialogResult=DialogResult.OK,BackColor=Color.FromArgb(53,36,55),
                     FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
                 body.Controls.Add(cancel,0,6);body.Controls.Add(ok,1,6);
                 dialog.Controls.Add(body);dialog.AcceptButton=ok;dialog.CancelButton=cancel;

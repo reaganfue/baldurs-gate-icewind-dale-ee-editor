@@ -59,6 +59,51 @@ namespace ThreeRealms
         private IList<ItemAbility> attacks = new List<ItemAbility>();
         private string generatedDescription = "";
         private bool filling;
+        private UiLanguage ui=new UiLanguage();
+        private readonly Dictionary<Control,string> fieldHelp=new Dictionary<Control,string>();
+
+        internal void BindLanguage(UiLanguage language)
+        {
+            ui=language;
+            ui.BindCaptions(this);
+            var menus=new[]{weapons,baseDamageType,extraDamageType};
+            foreach(var menu in menus)
+            {
+                menu.FormattingEnabled=true;
+                menu.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                    string value=e.ListItem.ToString();
+                    int split=sender==weapons ? value.IndexOf(". ",StringComparison.Ordinal) : -1;
+                    e.Value=split<0 ? ui.Text(value) : value.Substring(0,split+2)+ui.Text(value.Substring(split+2));
+                };
+            }
+            ui.Observe(this,delegate {
+                filling=true;
+                try {foreach(var menu in menus) UiLanguage.RefreshLabels(menu);}
+                finally {filling=false;}
+                foreach(var field in fieldHelp)
+                {
+                    var number=field.Key as EditNumber;
+                    if(number!=null) number.IsEnglish=ui.English;
+                    field.Key.AccessibleDescription=ui.Text(field.Value);
+                    hints.SetToolTip(field.Key,ui.Text(field.Value));
+                }
+                RenderTitle();
+                RenderProjectile(Attack);
+                RefreshSummary();
+            });
+        }
+
+        private void RenderTitle()
+        {
+            designTitle.Text=design==null ? ui.Text("選擇物品範本後，按「新建物品」。") :
+                design.Code+ui.Text("　｜　範本 ")+design.Template;
+        }
+
+        private void RenderProjectile(ItemAbility attack)
+        {
+            attackProjectile.Text=attack==null ? "" : ItemDescriptionNumbers.DescribeAttackProjectile(design.Data,attack,ui);
+            hints.SetToolTip(attackProjectile,attackProjectile.Text);
+        }
         internal event EventHandler Changed;
         private const int AmmunitionRow = 8, FirstActionRow = 9, FirstAttackRow = 13,
             AttackProjectileRow = FirstAttackRow + 1, LastAttackRow = FirstAttackRow + 5;
@@ -105,7 +150,7 @@ namespace ThreeRealms
             ActionRow(FirstActionRow, "檢視與編輯效果…", EditEffects);
             ActionRow(FirstActionRow + 1, "使用條件與專擅…", delegate
             {
-                if (ItemRequirements.Edit(this, design, design.Game)) EffectsChanged();
+                if (ItemRequirements.Edit(this, design, design.Game,ui)) EffectsChanged();
             });
             ActionRow(FirstActionRow + 2, "編輯主動技能…", EditActive);
             ActionRow(FirstActionRow + 3, "編輯打擊觸發…", EditStrike);
@@ -248,7 +293,7 @@ namespace ThreeRealms
             filling = true;
             try
             {
-                designTitle.Text = draft == null ? "選擇物品範本後，按「新建物品」。" : draft.Code + "　｜　範本 " + draft.Template;
+                RenderTitle();
                 designName.Text = draft == null ? "" : draft.Name;
                 designDescription.Text = draft == null ? "" :
                     NormalizeDescription(draft.Story ?? draft.Description).Replace("\n",Environment.NewLine);
@@ -288,8 +333,7 @@ namespace ThreeRealms
                 bool ranged = weapon && (a.AttackType == 2 || a.AttackType == 4);
                 for (int row = FirstAttackRow; row <= LastAttackRow; row++)
                     VisibleRow(row, row == AttackProjectileRow ? ranged : weapon, row == FirstAttackRow || row == LastAttackRow ? 35 : 33);
-                attackProjectile.Text = ranged ? ItemDescriptionNumbers.DescribeAttackProjectile(design.Data, a) : "";
-                hints.SetToolTip(attackProjectile, attackProjectile.Text);
+                RenderProjectile(ranged ? a : null);
                 if (weapon)
                 {
                     int at = a.Offset;
@@ -317,20 +361,20 @@ namespace ThreeRealms
             if (ammo != null)
             {
                 int charges = ItemBytes.U16(design.Data,ammo.Offset+0x22);
-                ammunitionUsage.Text = "使用上限 " + (charges == 0 ? "0（無限）" : charges.ToString("N0")) +
-                    "　｜　耗盡時 " + DepletionLabel(ItemBytes.U16(design.Data,ammo.Offset+0x24));
+                ammunitionUsage.Text = ui.Text("使用上限 ") + (charges == 0 ? ui.Text("0（無限）") : charges.ToString("N0")) +
+                    ui.Text("　｜　耗盡時 ") + ui.Text(DepletionLabel(ItemBytes.U16(design.Data,ammo.Offset+0x24)));
             }
             for (int row = FirstActionRow; row < FirstAttackRow; row++)
                 VisibleRow(row, selected && (row != FirstAttackRow - 1 || Attack != null),38);
             if (!selected) return;
             var counts = EquipmentEffects.Count(design.Data);
-            summaries[0].Text = design.Inspect().Category + "　｜　穿戴 " + counts.Equipped + " 筆　｜　命中 " + counts.WeaponHit + " 筆";
-            summaries[1].Text = ItemRequirements.Summary(design.Data);
+            summaries[0].Text = ui.Text(design.Inspect().Category) + ui.Text("　｜　穿戴 ") + counts.Equipped + ui.Text(" 筆　｜　命中 ") + counts.WeaponHit + ui.Text(" 筆");
+            summaries[1].Text = ItemRequirements.Summary(design.Data,ui);
             hints.SetToolTip(summaries[1],summaries[1].Text);
             int skills = ItemActiveAbilities.Read(design.Data).Length;
-            summaries[2].Text = "主動技能　" + (skills == 0 ? "尚未設定" : skills + " 項");
-            summaries[3].Text = "打擊觸發　" + (Attack == null ? "" : AttackLabel(Attack) + "　｜　" +
-                EquipmentEffects.Read(design.Data,Attack.Offset).Count(e => StrikeEffectLabel(e,catalog,null) != null) + " 項");
+            summaries[2].Text = ui.Text("主動技能　") + (skills == 0 ? ui.Text("尚未設定") : skills + ui.Text(" 項"));
+            summaries[3].Text = ui.Text("打擊觸發　") + (Attack == null ? "" : ui.Text(AttackLabel(Attack)) + "　｜　" +
+                EquipmentEffects.Read(design.Data,Attack.Offset).Count(e => StrikeEffectLabel(e,catalog,null) != null) + ui.Text(" 項"));
         }
         private void WriteCommon()
         {
@@ -367,7 +411,7 @@ namespace ThreeRealms
             catch (Exception ex)
             {
                 RefreshAttack();
-                MessageBox.Show(this,ex.Message,"無法修改武器傷害",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                MessageBox.Show(this,ex.Message,ui.Text("無法修改武器傷害"),MessageBoxButtons.OK,MessageBoxIcon.Information);
             }
         }
         internal void Commit()
@@ -380,18 +424,18 @@ namespace ThreeRealms
         {
             var ammo = AmmunitionAttack;
             if (ammo == null) return;
-            byte[] result = EditAbilityUsage(this,design.Data,ammo.Offset,"彈藥使用設定 · " + design.Name);
+            byte[] result = EditAbilityUsage(this,design.Data,ammo.Offset,ui.Text("彈藥使用設定 · ") + design.Name,ui);
             if (ReferenceEquals(result,design.Data)) return;
             design.Data = result;
             EffectsChanged(refreshAttack: true);
         }
         private void EditEffects()
         {
-            var scopes = new List<EffectScope> { new EffectScope(-1,"穿戴效果",EquipmentEffectOptions.Equipped()) };
+            var scopes = new List<EffectScope> { new EffectScope(-1,ui.Text("穿戴效果"),EquipmentEffectOptions.Equipped()) };
             int i = 0;
             foreach (var a in design.Inspect().Abilities)
-                scopes.Add(new EffectScope(a.Offset,(IsWeapon(a) ? "命中效果 · " + AttackLabel(a) : "使用能力") + " " + (++i),EquipmentEffectOptions.ForWeaponHit()));
-            using (var dialog = new EquipmentEffectDialog(Font,design.Data,scopes,design.Name,design.Game,catalog))
+                scopes.Add(new EffectScope(a.Offset,(IsWeapon(a) ? ui.Text("命中效果 · ") + ui.Text(AttackLabel(a)) : ui.Text("使用能力")) + " " + (++i),EquipmentEffectOptions.ForWeaponHit()));
+            using (var dialog = new EquipmentEffectDialog(Font,design.Data,scopes,design.Name,design.Game,catalog,ui))
                 if (dialog.ShowDialog(this) == DialogResult.OK && !dialog.Data.SequenceEqual(design.Data))
                 { design.Data = dialog.Data; EffectsChanged(refreshAttack: true); }
         }
@@ -401,13 +445,13 @@ namespace ThreeRealms
             if (a==null) return;
             var records=EquipmentEffects.Read(design.Data,a.Offset);
             int capacity=Math.Min(EquipmentEffects.MaxAbilityEffects,EquipmentEffects.GetRangeCapacity(design.Data,a.Offset));
-            using (var dialog = new StrikeEffectsDialog(Font,design.Name,AttackLabel(a),records,null,capacity,catalog,s=>s))
+            using (var dialog = new StrikeEffectsDialog(Font,design.Name,ui.Text(AttackLabel(a)),records,null,capacity,catalog,s=>s,ui))
                 if (dialog.ShowDialog(this)==DialogResult.OK && dialog.Changed)
                 { design.Data=EquipmentEffects.Write(design.Data,dialog.Primary,a.Offset); EffectsChanged(refreshAttack: true); }
         }
         private void EditActive()
         {
-            using (var dialog = new DesignActiveDialog(Font,design,catalog))
+            using (var dialog = new DesignActiveDialog(Font,design,catalog,ui))
             {
                 if (dialog.ShowDialog(this)!=DialogResult.OK || dialog.Data.SequenceEqual(design.Data)) return;
                 design.Data=dialog.Data;
@@ -440,6 +484,7 @@ namespace ThreeRealms
             string help = DesignFieldHelp(label);
             if (!String.IsNullOrEmpty(help))
             {
+                fieldHelp[caption]=fieldHelp[input]=help;
                 hints.SetToolTip(caption, help);
                 hints.SetToolTip(input, help);
                 caption.AccessibleDescription = help;
@@ -496,8 +541,8 @@ namespace ThreeRealms
             string[] fields = { "價格（金幣）", "重量", "最大堆疊量", "附魔等級", "攻擊方式", "傷害類型", "射程", "武器速度",
                 "命中加值", "固定傷害加值", "傷害骰數", "傷害骰面數", "附魔傷害類型", "附魔特效傷害" };
             string text = String.Join(Environment.NewLine + Environment.NewLine,
-                fields.Select(field => field + Environment.NewLine + DesignFieldHelp(field)));
-            using (var dialog = new Form { Text = "物品數值說明", Font = Font, BackColor = Paper,
+                fields.Select(field => ui.Text(field) + Environment.NewLine + ui.Text(DesignFieldHelp(field))));
+            using (var dialog = new Form { Text = ui.Text("物品數值說明"), Font = Font, BackColor = Paper,
                 StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(570, 510), MinimumSize = new Size(430, 390),
                 ShowIcon = false, ShowInTaskbar = false, MinimizeBox = false, MaximizeBox = false })
             {
@@ -506,8 +551,8 @@ namespace ThreeRealms
                 body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                 body.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
                 body.Controls.Add(new TextBox { Text = text, Multiline = true, ReadOnly = true, Dock = DockStyle.Fill,
-                    ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = Ink, AccessibleName = "物品數值說明內容" }, 0, 0);
-                var close = new Button { Text = "關閉", DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right,
+                    ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = Ink, AccessibleName = ui.Text("物品數值說明內容") }, 0, 0);
+                var close = new Button { Text = ui.Text("關閉"), DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right,
                     Width = 88, Height = 29 };
                 body.Controls.Add(close, 0, 1);
                 dialog.AcceptButton = dialog.CancelButton = close;
@@ -544,21 +589,22 @@ namespace ThreeRealms
             button.Click += delegate
             {
                 try { action(); }
-                catch (InvalidDataException ex) { MessageBox.Show(button,ex.Message,text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
-                catch (ArgumentException ex) { MessageBox.Show(button,ex.Message,text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
+                catch (InvalidDataException ex) { MessageBox.Show(button,ex.Message,button.Text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
+                catch (ArgumentException ex) { MessageBox.Show(button,ex.Message,button.Text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
             };
             return button;
         }
 
         private sealed class EditNumber : NumericUpDown
         {
+            internal bool IsEnglish;
             internal void Commit()
             {
                 if (!UserEdit) return;
                 decimal value;
                 if (!Decimal.TryParse(Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.CurrentCulture,out value)
                     || value != Math.Truncate(value) || value < Minimum || value > Maximum)
-                    throw new System.IO.InvalidDataException(AccessibleName + " 須介於 " + Minimum + " 到 " + Maximum + "。");
+                    throw new System.IO.InvalidDataException(AccessibleName + (IsEnglish ? " must be between " + Minimum + " and " + Maximum + "." : " 須介於 " + Minimum + " 到 " + Maximum + "。"));
                 Value = value;
                 ValidateEditText();
             }

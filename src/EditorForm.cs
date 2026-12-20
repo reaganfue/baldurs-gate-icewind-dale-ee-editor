@@ -63,6 +63,9 @@ namespace ThreeRealms
                     : "變數已回復原值。" + (actorChanges ? "其他分頁仍有修改。" : ""));
             };
             MakeLayout();
+            bonuses.BindLanguage(prefs.Ui);
+            inventory.BindLanguage(prefs.Ui);
+            items.BindLanguage(prefs.Ui);
             inventory.BindActorSelector(actors); bonuses.BindActorSelector(actors);
             games.FormattingEnabled=true;
             games.Format+=delegate(object sender,ListControlConvertEventArgs e) {
@@ -98,7 +101,8 @@ namespace ThreeRealms
                 if(target==null || catalog==null || !ReferenceEquals(item,catalog.Find(item.Code))) throw new IOException("目前遊戲或隊員已變更，請重新選取物品。");
                 target.Creature=new Inventory(target.Creature).Add(item,count);
                 inventory.SetContext(session.Game,target,catalog);items.SetRecipient(actors.Text,target);MarkDirty();
-                SetNote("已加入「"+actors.Text+"」的背包："+item.Name+" × "+count+"。按儲存後寫入。");
+                SetNote("已加入「"+actors.Text+"」的背包："+item.Name+" × "+count+"。按儲存後寫入。",
+                    "Added "+item.Name+" × "+count+" to "+actors.Text+". Click Save to write changes.");
             };
             games.SelectedIndexChanged += delegate { if (!binding) SelectGame(); };
             slots.SelectedIndexChanged += delegate { if (!binding) SelectSlot(); };
@@ -117,7 +121,7 @@ namespace ThreeRealms
             FormClosing += delegate(object sender,FormClosingEventArgs e) {
                 if (!CanLeave() || !items.ConfirmLeaveDesign()) { e.Cancel = true; return; }
                 closing = true; monitor.Stop();
-                try { prefs.Save(); } catch (Exception ex) { MessageBox.Show(this,ex.Message,prefs.Ui.Text("無法儲存路徑設定")); }
+                try { prefs.Save(); } catch (Exception ex) { MessageBox.Show(this,prefs.Ui.Message(ex.Message),prefs.Ui.Text("無法儲存路徑設定")); }
             };
             FormClosed += delegate { monitor.Dispose(); tips.Dispose(); };
             Shown += delegate { Start(); };
@@ -227,11 +231,11 @@ namespace ThreeRealms
                 }
                 install=result.Install; roots=result.Roots;
                 installPath.Text=install;
-                tips.SetToolTip(installPath, install.Length==0 ? "尚未找到遊戲安裝。已找到的存檔仍可編輯角色數值。" : install);
+                tips.SetToolTip(installPath, install.Length==0 ? prefs.Ui.Text("尚未找到遊戲安裝。已找到的存檔仍可編輯角色數值。") : install);
                 if(!Paths.Equals(install,loadedCatalogPath) || (detect && !loadingCatalog && catalog==null && install.Length>0)) LoadCatalog();
                 ShowSlots(result.Slots,force,ReferenceEquals(observed,session) && result.ChangedOnDisk);
             }
-            catch(Exception e) { if(ticket==scanTicket && !closing) SetNote("尋找存檔時遇到問題：" + e.Message); }
+            catch(Exception e) { if(ticket==scanTicket && !closing) SetNote("尋找存檔時遇到問題：" + e.Message,"Save search failed. "+UiLanguage.EnglishMessage(e.Message)); }
             finally { if(ticket==scanTicket) scanning=false; }
         }
         private bool ModalEditorOpen()
@@ -265,7 +269,7 @@ namespace ThreeRealms
                 if(!changeText && catalog==null && !String.IsNullOrEmpty(externalText)) {
                     customText.Remove(game.Id); LoadCatalog("",true);
                 }
-                SetNote("物品資料讀取失敗：" + e.Message);
+                SetNote("物品資料讀取失敗：" + e.Message,"Could not load items. "+UiLanguage.EnglishMessage(e.Message));
             }
             finally { if(ticket==catalogTicket)loadingCatalog=false; }
         }
@@ -289,9 +293,11 @@ namespace ThreeRealms
             var selected=slots.SelectedItem as Slot;
             if(selected==null)
             {
-                string location=roots.FirstOrDefault(Directory.Exists) ?? "等待遊戲建立第一個存檔";
-                if(!force && session==null && openPath.Length==0 && Paths.Equals(sourcePath.Text,location))return;
-                ClearSession(); sourcePath.Text=location;
+                string location=roots.FirstOrDefault(Directory.Exists);
+                if(!force && session==null && openPath.Length==0 && (awaitingSave ? location==null : Paths.Equals(sourcePath.Text,location)))return;
+                ClearSession(); awaitingSave=location==null;
+                if(awaitingSave) DisplayEmptySource();
+                else sourcePath.Text=location;
                 sourcePath.AccessibleDescription=sourcePath.Text; tips.SetToolTip(sourcePath,sourcePath.Text);
                 SetNote("持續追蹤本機存檔。也可以按「選擇資料夾…」指定其他位置。"); return;
             }
@@ -320,13 +326,13 @@ namespace ThreeRealms
                 SetNote("已找到 "+slots.Items.Count+" 個存檔槽，已載入「"+slot.Label+"」。"+(session.Cloud ? "儲存時將另建本機槽位。" : ""),
                     slots.Items.Count+" slots. Loaded "+slot.Label+"."+(session.Cloud ? " Saving creates a local copy." : ""));
             }
-            catch(Exception e){ SetNote("無法讀取這個槽位：" + e.Message); }
+            catch(Exception e){ SetNote("無法讀取這個槽位：" + e.Message,"Cannot open this save. "+UiLanguage.EnglishMessage(e.Message)); }
             EnableState();
         }
         private void ClearSession()
         {
             session=null;openPath="";actorChanges=false;conflict=false;
-            BindActors(-1); sourcePath.Text="";EnableState();
+            BindActors(-1); awaitingSave=false; sourcePath.Text="";EnableState();
         }
         private void BindActors(int index)
         {
@@ -373,11 +379,7 @@ namespace ThreeRealms
                 world.SetContext(game, session, catalog);
                 actorTitle.Text=a==null ? "" : actors.Text;
                 items.SetRecipient(actorTitle.Text,a);
-                if(a==null)levelInfo.Text="";
-                else {
-                    var levels=a.Creature.Skip(0x234).Take(3).Where(n=>n>0);
-                    levelInfo.Text=String.Join(" / ",levels)+"　（唯讀）";
-                }
+                RenderCharacter();
             }
             finally {binding=false;}
         }
@@ -412,12 +414,19 @@ namespace ThreeRealms
             return !dirty || MessageBox.Show(this,prefs.Ui.Text("目前的存檔有尚未儲存的修改。要放棄這些修改嗎？"),prefs.Ui.Text("尚未儲存"),
                 MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
         }
+        private bool awaitingSave;
+        private void DisplayEmptySource()
+        {
+            sourcePath.Text=prefs.Ui.Text("等待遊戲建立第一個存檔");
+            sourcePath.AccessibleDescription=sourcePath.Text;
+            tips.SetToolTip(sourcePath,sourcePath.Text);
+        }
         private string noteSource="",noteEnglish;
         private void SetNote(string message) {SetNote(message,null);}
         private void SetNote(string message,string english)
         {
             noteSource=message; noteEnglish=english;
-            note.Text=prefs.Ui.English && english!=null ? english : prefs.Ui.Text(message);
+            note.Text=prefs.Ui.English && english!=null ? english : prefs.Ui.Message(message);
             note.AccessibleDescription=note.Text;
             tips.SetToolTip(note,note.Text);
         }
@@ -429,7 +438,10 @@ namespace ThreeRealms
             {
                 UiLanguage.RefreshLabels(games);
                 UiLanguage.RefreshLabels(slots);
+                RenderCharacter();
                 if(game!=null) gameTitle.Text=prefs.Ui.Game(game);
+                if(awaitingSave) DisplayEmptySource();
+                tips.SetToolTip(installPath,install.Length==0 ? prefs.Ui.Text("尚未找到遊戲安裝。已找到的存檔仍可編輯角色數值。") : install);
                 SetNote(noteSource,noteEnglish);
                 EnableState();
             }
@@ -451,20 +463,21 @@ namespace ThreeRealms
         private bool ConfirmSaveSource(string chosen)
         {
             if(roots.Any(r=>Paths.Equals(chosen,r) || chosen.StartsWith(r.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))) return true;
-            return MessageBox.Show(this,"存檔格式由多款遊戲共用。確認這個位置屬於「"+game.Title+"」？\n\n"+chosen,"確認存檔來源",
+            return MessageBox.Show(this,prefs.Ui.English ? "Games share this format. Does this save belong to "+prefs.Ui.Game(game)+"?\n\n"+chosen :
+                "存檔格式由多款遊戲共用。確認這個位置屬於「"+game.Title+"」？\n\n"+chosen,prefs.Ui.Text("確認存檔來源"),
                 MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
         }
         private void Browse(bool forGame)
         {
             if(game==null) return;
-            using(var dialog=new FolderBrowserDialog {Description=forGame ? "選擇含 chitin.key 的遊戲安裝資料夾" : "選擇這款遊戲的存檔資料夾、單一槽位或 Steam remote",ShowNewFolderButton=false})
+            using(var dialog=new FolderBrowserDialog {Description=forGame ? prefs.Ui.Text("選擇含 chitin.key 的遊戲安裝資料夾") : prefs.Ui.Text("選擇這款遊戲的存檔資料夾、單一槽位或 Steam remote"),ShowNewFolderButton=false})
             {
                 string start=forGame ? install : roots.FirstOrDefault(Directory.Exists);
                 if(!String.IsNullOrEmpty(start))dialog.SelectedPath=start;
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                 string chosen=dialog.SelectedPath;
-                if(forGame && !game.IsValidInstall(chosen)) {MessageBox.Show(this,"這個資料夾與選定的遊戲版本不符，請核對遊戲及路徑。","遊戲資料夾");return;}
-                if(!forGame && game.IsKnownOtherRoot(chosen)) { MessageBox.Show(this,"這個路徑屬於其他遊戲，請先切換上方的遊戲。","存檔資料夾");return;}
+                if(forGame && !game.IsValidInstall(chosen)) {MessageBox.Show(this,prefs.Ui.Text("這個資料夾與選定的遊戲版本不符，請核對遊戲及路徑。"),prefs.Ui.Text("遊戲資料夾"));return;}
+                if(!forGame && game.IsKnownOtherRoot(chosen)) { MessageBox.Show(this,prefs.Ui.Text("這個路徑屬於其他遊戲，請先切換上方的遊戲。"),prefs.Ui.Text("存檔資料夾"));return;}
                 if(forGame && Paths.Equals(install,chosen))return;
                 if(!forGame && !ConfirmSaveSource(chosen))return;
                 if(!CanLeave() || (forGame && !items.ConfirmLeaveDesign()))return;
@@ -489,8 +502,9 @@ namespace ThreeRealms
                 if(session.Cloud)
                 {
                     dest=game.DefaultLocalSaveRoot(install,openPath);
-                    if(MessageBox.Show(this,"將保留原始 Steam 雲端槽，並在下列資料夾另存完整的新槽位。\n\n"+dest+"\n\n確定另存？",
-                        "另存本機新槽",MessageBoxButtons.OKCancel,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+                    if(MessageBox.Show(this,prefs.Ui.English ? "Keep the original Steam Cloud slot and save a complete local copy here?\n\n"+dest :
+                        "將保留原始 Steam 雲端槽，並在下列資料夾另存完整的新槽位。\n\n"+dest+"\n\n確定另存？",
+                        prefs.Ui.Text("另存本機新槽"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
                 }
                 string target;string backup=session.Commit(game,backupRoot,dest,out target);
                 actorChanges=false;conflict=false;
@@ -503,7 +517,8 @@ namespace ThreeRealms
                 catch(IOException ex)
                 {
                     session=null;BindActors(-1);EnableState();Scan(true,true);
-                    SetNote("已儲存，正在等候重新讀取。原始備份：" + backup + "　" + ex.Message);return;
+                    SetNote("已儲存，正在等候重新讀取。原始備份：" + backup + "　" + ex.Message,
+                        "Saved. Waiting to reload. Backup: "+backup+"  "+UiLanguage.EnglishMessage(ex.Message));return;
                 }
                 BindActors(selectedActor);EnableState();Scan(true,true);
                 SetNote("已儲存。原始備份：" + backup,"Saved. Backup: "+backup);
@@ -511,7 +526,7 @@ namespace ThreeRealms
             catch(Exception e)
             {
                 if(session!=null && session.ContentChanged())conflict=true;
-                EnableState();SetNote(e.Message);MessageBox.Show(this,e.Message,prefs.Ui.Text("儲存時遇到問題"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                EnableState();SetNote(e.Message);MessageBox.Show(this,prefs.Ui.Message(e.Message),prefs.Ui.Text("儲存時遇到問題"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
             }
         }
     }

@@ -31,6 +31,48 @@ namespace ThreeRealms
         Actor actor;
         Inventory inventory;
         bool binding;
+        UiLanguage ui=new UiLanguage();
+        string capacityError;
+        internal void BindLanguage(UiLanguage language)
+        {
+            ui=language;
+            ui.BindCaptions(this);
+            ui.Format(category);
+            choices.FormattingEnabled=true;
+            choices.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                var custom=e.ListItem as CustomChoice;
+                if(ui.English && custom!=null && custom.status!=null)
+                    e.Value="["+ui.Text(custom.status)+"] "+custom.Design;
+            };
+            grid.CellFormatting+=delegate(object sender,DataGridViewCellFormattingEventArgs e) {
+                if(!ui.English || e.RowIndex<0 || !(e.Value is string)) return;
+                if(e.ColumnIndex==0) e.Value=DisplayPosition((string)e.Value);
+                else if(e.ColumnIndex==1 && grid.Rows[e.RowIndex].Tag==null) e.Value=ui.Text((string)e.Value);
+            };
+            ui.Observe(this,delegate {
+                binding=true;
+                try { UiLanguage.RefreshLabels(category); UiLanguage.RefreshLabels(choices); }
+                finally {binding=false;}
+                showEmpty.Text=ui.Text("顯示空欄");
+                hints.SetToolTip(grid,ui.Text("以滑鼠右鍵切換是否顯示空欄。"));
+                hints.SetToolTip(undo,ui.Text("復原這位隊員最近一次尚未儲存的物品刪除。"));
+                capacity.Text=actor==null ? ui.Text("請先開啟存檔。") :
+                    inventory==null ? ui.Text(capacityError) : ui.Text("  可用背包格 ")+inventory.FreeSpaces;
+                grid.Invalidate();
+                UpdateControls();
+            });
+        }
+
+        string DisplayPosition(string position)
+        {
+            if(!ui.English) return position;
+            return String.Join(", ",position.Split('、').Select(slot=>{
+                foreach(string prefix in new[]{"武器 ","彈藥 ","快捷 ","背包 "})
+                    if(slot.StartsWith(prefix,StringComparison.Ordinal))
+                        return ui.Text(prefix)+slot.Substring(prefix.Length).Replace("（已選用）",ui.Text("（已選用）"));
+                return ui.Text(slot);
+            }));
+        }
         public event EventHandler Changed;
         internal event Action<string> CustomDesignRequested;
 
@@ -143,7 +185,7 @@ namespace ThreeRealms
             internal readonly ItemDesign Design;
             internal readonly ItemInfo Item;
             internal readonly string Notice;
-            readonly string status;
+            internal readonly string status;
 
             internal CustomChoice(ItemDesign design,ResourceCatalog catalog)
             {
@@ -219,9 +261,9 @@ namespace ThreeRealms
             try
             {
                 grid.Rows.Clear();
-                if(actor==null) {capacity.Text="請先開啟存檔。"; return;}
+                if(actor==null) {capacity.Text=ui.Text("請先開啟存檔。"); return;}
                 inventory=new Inventory(actor.Creature);
-                capacity.Text="  可用背包格 "+inventory.FreeSpaces;
+                capacity.Text=ui.Text("  可用背包格 ")+inventory.FreeSpaces;
                 foreach (var e in inventory.Entries)
                 {
                     var item=Find(e); bool stack=item!=null && item.StackLimit>1;
@@ -236,7 +278,7 @@ namespace ThreeRealms
                     for(int i=0;i<inventory.Slots.Length;i++)
                         if(inventory.Slots[i]==65535) grid.Rows.Add(inventory.SlotName(i),"（空）","","","");
             }
-            catch(InvalidDataException ex){inventory=null; capacity.Text=ex.Message;}
+            catch(InvalidDataException ex){inventory=null; capacity.Text=ui.Text(capacityError=ex.Message);}
             finally {binding=false;UpdateControls();}
         }
         string ItemPosition(InventoryEntry entry)
@@ -258,44 +300,44 @@ namespace ThreeRealms
             int max=inventory.MaximumAdd(choice);
             add.Enabled=max>0; quantity.Maximum=Math.Max(1,max); quantity.Enabled=max>1;
             equipment.Enabled=inventory!=null;
-            notice.Text=custom!=null && custom.Notice!=null ? custom.Notice :
-                customCategory && designs.Length==0 ? "這款遊戲尚無已儲存的自製物品。" :
-                catalog==null ? "載入遊戲圖鑑後即可選擇物品。" :
-                actor==null ? "請先開啟存檔並選擇隊伍成員。" : choice==null ? "沒有符合條件的物品。" :
-                max==0 ? "此角色的背包沒有足夠空間。" :
-                choice.StackLimit>1 ? "每格最多 "+choice.StackLimit+" 件。優先補滿相同的堆疊，其餘放入空格。按「儲存存檔」寫入。" :
-                "每件物品占一格一般背包。加入後請按「儲存存檔」。";
-            hints.SetToolTip(choices,choices.SelectedItem==null ? "" : choices.SelectedItem.ToString());
+            notice.Text=custom!=null && custom.Notice!=null ? ui.Text(custom.Notice) :
+                customCategory && designs.Length==0 ? ui.Text("這款遊戲尚無已儲存的自製物品。") :
+                catalog==null ? ui.Text("載入遊戲圖鑑後即可選擇物品。") :
+                actor==null ? ui.Text("請先開啟存檔並選擇隊伍成員。") : choice==null ? ui.Text("沒有符合條件的物品。") :
+                max==0 ? ui.Text("此角色的背包沒有足夠空間。") :
+                choice.StackLimit>1 ? ui.Text("每格最多 ")+choice.StackLimit+ui.Text(" 件。優先補滿相同的堆疊，其餘放入空格。按「儲存存檔」寫入。") :
+                ui.Text("每件物品占一格一般背包。加入後請按「儲存存檔」。");
+            hints.SetToolTip(choices,choices.SelectedItem==null ? "" : choices.GetItemText(choices.SelectedItem));
             remove.Enabled=inventory!=null && Selected()!=null;
             undo.Enabled=UndoableRemoval()!=null;
-            reason.Text=inventory==null ? "開啟存檔後可編輯角色物品。" :
-                undo.Enabled ? "可復原最近一次刪除。按「儲存存檔」會寫入並建立備份。" :
-                remove.Enabled ? "按「刪除物品…」可移除此筆物品，包含已裝備的物品。" :
-                "請從左側選取物品。";
+            reason.Text=inventory==null ? ui.Text("開啟存檔後可編輯角色物品。") :
+                undo.Enabled ? ui.Text("可復原最近一次刪除。按「儲存存檔」會寫入並建立備份。") :
+                remove.Enabled ? ui.Text("按「刪除物品…」可移除此筆物品，包含已裝備的物品。") :
+                ui.Text("請從左側選取物品。");
             hints.SetToolTip(reason,reason.Text);
         }
         void ShowEquipment()
         {
             if(inventory==null) return;
-            using(var dialog=new Form {Text=members.Control.Text+"的裝備欄位",Font=Font,AutoScaleMode=AutoScaleMode.Font,
+            using(var dialog=new Form {Text=members.Control.Text+ui.Text("的裝備欄位"),Font=Font,AutoScaleMode=AutoScaleMode.Font,
                 ClientSize=new Size(590,385),MinimumSize=new Size(480,350),StartPosition=FormStartPosition.CenterParent,
                 MinimizeBox=false,ShowInTaskbar=false})
             {
                 var layout=ReferenceUi.Table();layout.Padding=new Padding(12);
                 layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                 layout.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
-                var note=ReferenceUi.Caption("以下為目前存檔的裝備、彈藥與快捷欄狀態。");note.ForeColor=ReferenceUi.Muted;
+                var note=ReferenceUi.Caption(ui.Text("以下為目前存檔的裝備、彈藥與快捷欄狀態。"));note.ForeColor=ReferenceUi.Muted;
                 layout.Controls.Add(note,0,0);
-                var wear=BagLayout.Grid("裝備欄位",new[]{"欄位","已配戴物品","代碼"},new[]{33,47,20});
+                var wear=BagLayout.Grid(ui.Text("裝備欄位"),new[]{ui.Text("欄位"),ui.Text("已配戴物品"),ui.Text("代碼")},new[]{33,47,20});
                 for(int s=0;s<inventory.Slots.Length;s++)
                 {
                     if(Inventory.IsBackpack(s))continue;
                     var e=inventory.Slots[s]==65535 ? null : inventory.Entries[inventory.Slots[s]];
                     var info=Find(e);
-                    wear.Rows.Add(inventory.SlotName(s),e==null ? "未配戴" : info==null ? e.Code : info.Name,e==null ? "" : e.Code);
+                    wear.Rows.Add(DisplayPosition(inventory.SlotName(s)),e==null ? ui.Text("未配戴") : info==null ? e.Code : info.Name,e==null ? "" : e.Code);
                 }
                 wear.ClearSelection();layout.Controls.Add(wear,0,1);
-                var close=new Button {Text="關閉",DialogResult=DialogResult.OK,Anchor=AnchorStyles.Right,Width=110};
+                var close=new Button {Text=ui.Text("關閉"),DialogResult=DialogResult.OK,Anchor=AnchorStyles.Right,Width=110};
                 layout.Controls.Add(close,0,2); dialog.AcceptButton=dialog.CancelButton=close; dialog.Controls.Add(layout);
                 dialog.ShowDialog(this);
             }
@@ -311,10 +353,10 @@ namespace ThreeRealms
             if(inventory==null || e==null) return;
             Actor target=actor;
             Inventory selection=inventory;
-            string position=ItemPosition(e);
-            string name=item!=null ? item.Name : String.IsNullOrWhiteSpace(e.Code) ? "未命名物品" : e.Code;
+            string position=DisplayPosition(ItemPosition(e));
+            string name=item!=null ? item.Name : String.IsNullOrWhiteSpace(e.Code) ? ui.Text("未命名物品") : e.Code;
             int available=Inventory.RemovalQuantity(e,item);
-            using(var dialog=new Form { Text="刪除背包物品",ClientSize=new Size(538,available>1 ? 180 : 144),
+            using(var dialog=new Form { Text=ui.Text("刪除背包物品"),ClientSize=new Size(538,available>1 ? 180 : 144),
                 Font=Font,BackColor=ReferenceUi.Paper,AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,
                 StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false })
             {
@@ -325,13 +367,13 @@ namespace ThreeRealms
                 var summary=ReferenceUi.Caption(members.Control.Text+"　"+position+Environment.NewLine+"「"+name+"」"+
                     (item==null ? "" : " ["+e.Code+"]"));
                 body.Controls.Add(summary,0,0);body.SetColumnSpan(summary,2);
-                var amount=BagLayout.Number("刪除數量",1,available);
-                if(available>1){ body.Controls.Add(ReferenceUi.Caption("刪除數量"),0,1);body.Controls.Add(amount,1,1); }
-                var note=ReferenceUi.Caption((available>1 ? "這筆堆疊共有 "+available+" 件。" : "")+"按「儲存存檔」時會備份並寫入。");
+                var amount=BagLayout.Number(ui.Text("刪除數量"),1,available);
+                if(available>1){ body.Controls.Add(ReferenceUi.Caption(ui.Text("刪除數量")),0,1);body.Controls.Add(amount,1,1); }
+                var note=ReferenceUi.Caption((available>1 ? ui.Text("這筆堆疊共有 ")+available+ui.Text(" 件。") : "")+ui.Text("按「儲存存檔」時會備份並寫入。"));
                 note.ForeColor=ReferenceUi.Muted;body.Controls.Add(note,0,2);body.SetColumnSpan(note,2);
                 var buttons=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
-                var confirm=new Button {Text="刪除",DialogResult=DialogResult.OK,Width=100,Height=29};
-                var cancel=new Button {Text="取消",DialogResult=DialogResult.Cancel,Width=100,Height=29};
+                var confirm=new Button {Text=ui.Text("刪除"),DialogResult=DialogResult.OK,Width=100,Height=29};
+                var cancel=new Button {Text=ui.Text("取消"),DialogResult=DialogResult.Cancel,Width=100,Height=29};
                 buttons.Controls.Add(confirm);buttons.Controls.Add(cancel);body.Controls.Add(buttons,0,3);body.SetColumnSpan(buttons,2);
                 dialog.CancelButton=cancel;dialog.Controls.Add(body);dialog.ActiveControl=cancel;
                 if(dialog.ShowDialog(this)==DialogResult.OK)
@@ -339,7 +381,7 @@ namespace ThreeRealms
                     int count=available==1 ? 1 : (int)amount.Value;
                     Apply(delegate {
                         if(!ReferenceEquals(actor,target) || !selection.IsCurrent(target.Creature))
-                            throw new InvalidOperationException("角色資料已更新，請重新選取物品。");
+                            throw new InvalidOperationException(ui.Text("角色資料已更新，請重新選取物品。"));
                         return selection.Remove(e.Index,item,count);
                     }, previous => {
                         removals[target]=new PendingRemoval(previous,target.Creature,target.ClearedInventorySlots);
@@ -387,7 +429,7 @@ namespace ThreeRealms
             {
                 if(actor==null || inventory==null || !inventory.IsCurrent(actor.Creature))
                 {
-                    RefreshContents();throw new InvalidOperationException("角色資料已更新，請重新選取物品。");
+                    RefreshContents();throw new InvalidOperationException(ui.Text("角色資料已更新，請重新選取物品。"));
                 }
                 byte[] previous=actor.Creature;
                 actor.Creature=change();
@@ -398,7 +440,7 @@ namespace ThreeRealms
             catch(Exception ex)
             {
                 if(!(ex is InvalidDataException || ex is InvalidOperationException || ex is ArgumentException || ex is OverflowException))throw;
-                MessageBox.Show(this,ex.Message,"角色背包",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                MessageBox.Show(this,ui.Message(ex.Message),ui.Text("角色背包"),MessageBoxButtons.OK,MessageBoxIcon.Information);
             }
         }
         protected override void Dispose(bool disposing)

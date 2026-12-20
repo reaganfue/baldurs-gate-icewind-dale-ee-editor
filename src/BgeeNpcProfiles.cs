@@ -113,7 +113,7 @@ namespace ThreeRealms
                 "TAMOKOMOVE RESCUEDELTAN"),
             new NpcPortrait("SAREVOK", "沙洛佛克",
                 "一代末段可查公爵宮殿的身份揭露、最後對決和結尾過場。龍矛另有談及他佩劍的線索。",
-                "SAREVOKBEHAVIOR ENDOFBG1 BD_SAREVOK_SWORD"),
+                "SAREVOKBEHAVIOR ENDOFBG1 BD_SAREVOK_SWORD",englishAlias:"Armored Figure"),
             new NpcPortrait("MENDAS", "曼達斯",
                 "在烏葛斯胡渣與曼達斯初談，可接下取得海圖的委託。交圖和準備出航有各自的條件。",
                 "METMENDAS CHARTQUEST TALKEDTOMENDAS READYTOSAIL"),

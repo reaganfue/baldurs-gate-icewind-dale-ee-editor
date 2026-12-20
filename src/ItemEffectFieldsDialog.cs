@@ -91,9 +91,11 @@ namespace ThreeRealms
             private Dictionary<uint, long> creatureSelections = new Dictionary<uint, long>();
             internal byte[] Data { get; private set; }
 
+            readonly UiLanguage ui;
             internal ItemEffectFieldsDialog(Font font, byte[] effect, string gameId, bool equipped,
-                ResourceCatalog resources, bool adding = false)
+                ResourceCatalog resources, bool adding = false,UiLanguage language=null)
             {
+                ui=language ?? new UiLanguage();
                 original = effect;
                 this.gameId = gameId;
                 this.resources = resources;
@@ -202,6 +204,7 @@ namespace ThreeRealms
                 grid.Controls.Add(footer, 0, 13);
                 grid.SetColumnSpan(footer, 4);
                 Controls.Add(grid);
+                ui.BindCaptions(this);
                 AcceptButton = accept;
                 CancelButton = cancel;
                 ActiveControl = adding ? (Control)search : opcode;
@@ -232,7 +235,7 @@ namespace ThreeRealms
                 return values.Select((name, index) => new EffectValueChoice(index, name)).ToArray();
             }
 
-            private static IEnumerable<EffectValueChoice> SavingChoices(uint original)
+            private IEnumerable<EffectValueChoice> SavingChoices(uint original)
             {
                 int mask = SaveBits.Aggregate(0, (combined, bit) => combined | bit);
                 uint additional = original & ~(uint)mask;
@@ -244,10 +247,10 @@ namespace ThreeRealms
                     {
                         if ((option & (1 << i)) == 0) continue;
                         flags |= SaveBits[i];
-                        names.Add(SaveNames[i]);
+                        names.Add(ui.Text(SaveNames[i]));
                     }
-                    string label = names.Count == 0 ? "無" : String.Join("＋", names);
-                    if (additional != 0) label += "，保留其他旗標";
+                    string label = names.Count == 0 ? ui.Text("無") : String.Join(ui.English ? " + " : "＋", names);
+                    if (additional != 0) label += ui.Text("，保留其他旗標");
                     yield return new EffectValueChoice(additional | (uint)flags, label);
                 }
             }
@@ -260,12 +263,13 @@ namespace ThreeRealms
                 var options = catalog.Where(info => info.IsSelectable &&
                     (query.Length == 0 || info.Code.ToString(CultureInfo.InvariantCulture).Contains(query) ||
                      (info.Name ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     (ui.Text(info.Name) ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                      (info.ReferenceName ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                      info.Code == 179 && (query == "指定生物傷害" || query == "對指定生物傷害") ||
                      (query == "指定生物" || query == "對指定生物") && EffectCreaturePresentation.Applies((ushort)info.Code)))
                     .OrderBy(info => !searchByCode || info.Code != exactCode)
                     .ThenBy(info => info.Name, StringComparer.CurrentCulture)
-                    .Select(info => new EffectValueChoice(info.Code, info.Name, info.Description,
+                    .Select(info => new EffectValueChoice(info.Code, ui.Text(info.Name), info.Description,
                         query.Length != 0 && Char.IsDigit(query[0]))).ToList();
                 directSearchMatch = searchByCode && options.Any(choice => choice.Value == exactCode) ? (ushort?)exactCode
                     : options.Count == 1 ? (ushort?)options[0].Value : null;
@@ -273,7 +277,7 @@ namespace ThreeRealms
                 {
                     var current = EffectOpcodeCatalog.Find(gameId, previous);
                     options.Add(new EffectValueChoice(previous,
-                        current == null ? "原有效果（無已知對照）" : current.Name,
+                        current == null ? ui.Text("原有效果（無已知對照）") : ui.Text(current.Name),
                         current == null ? null : current.Description, true));
                 }
                 changing = true;
@@ -331,6 +335,10 @@ namespace ThreeRealms
             {
                 var input = Choices(label);
                 input.DropDownWidth = 462;
+                input.FormattingEnabled=true;
+                input.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                    e.Value=ui.Text(e.ListItem.ToString());
+                };
                 FillChoices(input, values, ReadOriginal(offset, width, false));
                 PutField(index, label, input, explanation);
                 input.SelectedIndexChanged += delegate { ShowHelp(input); RefreshPreview(); };
@@ -520,9 +528,9 @@ namespace ThreeRealms
                 string description = field != null ? field.Help : index == 2 ? GenericParameterHelp :
                     EffectSemantics.ParameterHelp(currentOpcode, index + 1);
                 parameterCaptions[index].Text = UsesCreatureAmountRow && index != 1
-                    ? index == 0 ? "參數一（生物）" : currentOpcode == 179 ? "參數二（傷害）" : "參數二（附魔）"
-                    : name;
-                menu.AccessibleName = number.AccessibleName = name;
+                    ? index == 0 ? ui.Text("參數一（生物）") : currentOpcode == 179 ? ui.Text("參數二（傷害）") : ui.Text("參數二（附魔）")
+                    : ui.Text(name);
+                menu.AccessibleName = number.AccessibleName = ui.Text(name);
                 menu.AccessibleDescription = number.AccessibleDescription = description;
                 number.Minimum = Int32.MinValue;
                 number.Maximum = UInt32.MaxValue;
@@ -572,13 +580,13 @@ namespace ThreeRealms
                 bool protectedResource = kind == "SOURCE";
                 bool pairKey = currentOpcode == 144 || currentOpcode == 279;
                 bool variable = currentOpcode == 309;
-                resourceCaption.Text = resource.AccessibleName = currentOpcode == 206 ? "免疫法術" :
-                    protectedResource ? "效果來源" : scriptName ? "角色腳本名稱" :
-                    pairKey ? "配對代碼" : variable ? "局部變數名稱" : "引用" + resourceType;
+                resourceCaption.Text = resource.AccessibleName = currentOpcode == 206 ? ui.Text("免疫法術") :
+                    protectedResource ? ui.Text("效果來源") : scriptName ? ui.Text("角色腳本名稱") :
+                    pairKey ? ui.Text("配對代碼") : variable ? ui.Text("局部變數名稱") : ui.Text("引用") + resourceType;
                 resource.AccessibleDescription = scriptName ? "輸入最多八個 ASCII 字元。留空比對玩家建立的角色。" :
                     pairKey ? "可留空。停用與恢復按鈕時，可使用同一配對代碼。" :
-                    namedPicker ? "可按名稱或原始代碼搜尋目前遊戲的" + resourceType + "，也可直接輸入代碼。" :
-                    "最多八個 ASCII 字元。";
+                    namedPicker ? ui.Text("可按名稱或原始代碼搜尋目前遊戲的") + resourceType + ui.Text("，也可直接輸入代碼。") :
+                    ui.Text("最多八個 ASCII 字元。");
                 chooseResource.AccessibleName = "從遊戲" + resourceType + "選擇";
                 chooseResource.Visible = resources != null && namedPicker;
                 var info = EffectOpcodeCatalog.Find(gameId, currentOpcode);
@@ -630,7 +638,7 @@ namespace ThreeRealms
                 var menu = parameterMenus[index];
                 var entries = parameterInfo[index].Choices;
                 var byCode = entries.ToDictionary(entry => entry.Value.ToString(CultureInfo.InvariantCulture));
-                string title = "選擇" + parameterCaptions[index].Text;
+                string title = ui.Text("選擇") + parameterCaptions[index].Text;
                 using (var picker = new EffectReferencePicker(Font, title, "",
                     "輸入繁中名稱、原始名稱或代碼", query => SearchParameterChoices(entries, query)))
                 {
@@ -749,7 +757,7 @@ namespace ThreeRealms
             {
                 if (!ready || changing) return;
                 var info = EffectOpcodeCatalog.Find(gameId, OpcodeValue);
-                Text = (adding ? "新增效果" : "編輯效果") + (info == null ? "" : " · " + info.Name);
+                Text = (adding ? ui.Text("新增效果") : ui.Text("編輯效果")) + (info == null ? "" : " · " + ui.Text(info.Name));
                 byte[] effect = ReadFields(false);
                 bool spellImmunity = OpcodeValue == 206;
                 string observed = EffectSemantics.Describe(gameId, effect, spellImmunity || info == null, resources);

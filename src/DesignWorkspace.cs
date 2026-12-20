@@ -22,14 +22,14 @@ namespace ThreeRealms
         ToolStripMenuItem exportCommand;
         ItemDesign draft;
         bool changingDesign,dirtyDesign,deploying;
-        internal event Action<string> StatusMessage;
+        internal event Action<string,string> StatusMessage;
         internal event Action<string,IEnumerable<ItemDesign>> SavedDesignsChanged;
 
         void BuildDesignPage()
         {
             var body=ReferenceUi.Table(2);body.BackColor=Color.White;
             body.Padding=new Padding(16,12,16,9);Columns(body,-26,-74);Rows(body,44,-100,44);
-            var picker=ReferenceUi.Table(5);Columns(picker,52,147,91,-100,121);
+            var picker=ReferenceUi.Table(5);Columns(picker,84,147,91,-100,121);
             picker.Controls.Add(ReferenceUi.Caption("類別"),0,0);picker.Controls.Add(groups,1,0);
             picker.Controls.Add(ReferenceUi.Caption("物品範本"),2,0);picker.Controls.Add(templates,3,0);
             templates.MaxDropDownItems=17;
@@ -45,7 +45,7 @@ namespace ThreeRealms
             editor.Margin=new Padding(3,0,0,0);editor.Dock=DockStyle.Fill;body.Controls.Add(editor,1,1);
             var footer=ReferenceUi.Table(4);footer.Padding=new Padding(0,5,0,0);Columns(footer,-100,132,132,211);Rows(footer,-100);
             guide.AutoEllipsis=true;footer.Controls.Add(guide,0,0);
-            saveDesign=Command("儲存物品","SaveDesign",delegate{WithErrors(delegate {SaveActive();Report("已儲存「"+draft.Name+"」。");});});
+            saveDesign=Command(ui.Text("儲存物品"),"SaveDesign",delegate{WithErrors(delegate {SaveActive();Report("已儲存「"+draft.Name+"」。","Saved "+draft.Name+".");});});
             applyDesign=Command("套用到遊戲","ApplyDesign",delegate{WithErrors(InstallDesign);});
             addDesign=Command("加入存檔","DesignAdd",delegate{WithErrors(AddDesignToActor);},true);
             var addControls=ReferenceUi.Table(3);Columns(addControls,44,52,-100);Rows(addControls,-100);
@@ -76,9 +76,10 @@ namespace ThreeRealms
         {
             return item.IsDesignWeapon ? "武器" : item.Category;
         }
-        void Report(string message)
+        void Report(string original,string english)
         {
-            if(StatusMessage!=null)StatusMessage(message);
+            if(StatusMessage!=null)StatusMessage(original,english);
+            string message=ui.English ? english : original;
             guide.Text=message;tips.SetToolTip(guide,message);
         }
         void UpdateDesignContext(bool changed,bool keepPending)
@@ -156,15 +157,15 @@ namespace ThreeRealms
         internal bool ConfirmLeaveDesign()
         {
             if(deploying)return false;
-            return !HasUnsavedDesign || MessageBox.Show(FindForm(),"目前的物品設計尚未儲存。要放棄這次變更嗎？",
-                "未儲存的物品設計",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+            return !HasUnsavedDesign || MessageBox.Show(FindForm(),ui.Text("目前的物品設計尚未儲存。要放棄這次變更嗎？"),
+                ui.Text("未儲存的物品設計"),MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
         }
         void ChooseSavedDesign()
         {
             var selected=saved.SelectedItem as ItemDesign;
             if(selected==null)
             {
-                if(saved.SelectedItem!=null)Report("無法讀取設計："+saved.SelectedItem);
+                if(saved.SelectedItem!=null)Report("無法讀取設計："+saved.SelectedItem,"Cannot read design: "+saved.SelectedItem);
                 return;
             }
             if(draft!=null && selected.Code==draft.Code)return;
@@ -204,7 +205,7 @@ namespace ThreeRealms
             next.ImportTemplateStory(item.Description);
             BindDesign(next,true);
             if(DesignPageRequested!=null)DesignPageRequested(this,EventArgs.Empty);
-            Report("已帶入「"+item.Name+"」。功能說明會隨效果更新。");
+            Report("已帶入「"+item.Name+"」。功能說明會隨效果更新。","Loaded "+item.Name+". Details update with effects.");
         }
         void CreateFromCatalog() { BeginDesign(SelectedItem()); }
         void UpdateDesignButtons()
@@ -226,17 +227,17 @@ namespace ThreeRealms
             designQuantity.Enabled=maximum>1;
             addDesign.Enabled=maximum>0;
             exportCommand.Enabled=editing;
-            string hint=dirtyDesign ? "物品設計有尚未儲存的修改。" : "先儲存到自製清單。套用後，原本持有此物品的存檔也會讀取新定義。";
+            string hint=dirtyDesign ? ui.Text("物品設計有尚未儲存的修改。") : ui.Text("先儲存到自製清單。套用後，原本持有此物品的存檔也會讀取新定義。");
             if(editing && draft.NeedsBackpackFlag)
-                hint="此設計沿用範本的不可移動旗標。按「套用到遊戲」後即可加入背包。";
+                hint=ui.Text("此設計沿用範本的不可移動旗標。按「套用到遊戲」後即可加入背包。");
             else if(editing && draft.UseGameText)
-                hint="套用時沿用遊戲名稱與說明。自訂文字保留在設計中。";
-            if(maximum>0)hint="加入對象「"+recipient+"」　｜　"+hint;
+                hint=ui.Text("套用時沿用遊戲名稱與說明。自訂文字保留在設計中。");
+            if(maximum>0)hint=ui.Text("加入對象「")+recipient+"」　｜　"+hint;
             guide.Text=hint;tips.SetToolTip(guide,hint);
         }
         void SaveActive()
         {
-            if(draft==null)throw new InvalidOperationException("請先選取或新建一件物品。");
+            if(draft==null)throw new InvalidOperationException(ui.Text("請先選取或新建一件物品。"));
             editor.Commit();
             if(draft.EnableBackpackPickup())
             {
@@ -250,7 +251,7 @@ namespace ThreeRealms
             {
                 string path=Path.Combine(root,draft.Code+".xml");
                 if(!File.Exists(path) || ItemWorkshop.Digest(File.ReadAllBytes(path))!=draft.OriginalDigest)
-                    throw new IOException("設計已由其他來源變更，請重新載入再試。");
+                    throw new IOException(ui.Text("設計已由其他來源變更，請重新載入再試。"));
             }
             dirtyDesign=false;ReloadSaved(draft.Code);UpdateDesignButtons();
         }
@@ -258,18 +259,18 @@ namespace ThreeRealms
         {
             if(draft==null || draft.OriginalDigest==null)return;
             string name=draft.Name;
-            string warning="將「"+name+"」移入設計備份？已套用的遊戲物品仍可使用。"+
-                (dirtyDesign ? "\r\n尚未儲存的設計變更將一併放棄。" : "");
-            if(MessageBox.Show(FindForm(),warning,"刪除自製物品",MessageBoxButtons.YesNo,MessageBoxIcon.Question,
+            string warning=(ui.English ? "Move " : "將「")+name+ui.Text("」移入設計備份？已套用的遊戲物品仍可使用。")+
+                (dirtyDesign ? (ui.English ? "\r\nUnsaved edits will also be discarded." : "\r\n尚未儲存的設計變更將一併放棄。") : "");
+            if(MessageBox.Show(FindForm(),warning,ui.Text("刪除自製物品"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             string root=ItemWorkshop.DesignsRoot(game),source=Path.Combine(root,draft.Code+".xml");
             string backup=Path.Combine(root,"已移除",DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8));
             using(var guard=File.Open(source,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
             {
-                if(ItemWorkshop.Digest(File.ReadAllBytes(source))!=draft.OriginalDigest)throw new IOException("設計已由其他來源變更，請重新載入。");
+                if(ItemWorkshop.Digest(File.ReadAllBytes(source))!=draft.OriginalDigest)throw new IOException(ui.Text("設計已由其他來源變更，請重新載入。"));
                 Directory.CreateDirectory(backup);File.Move(source,Path.Combine(backup,draft.Code+".xml"));
             }
-            ReloadSaved(null);BindDesign(null,false);Report("已將「"+name+"」移入設計備份。");
+            ReloadSaved(null);BindDesign(null,false);Report("已將「"+name+"」移入設計備份。","Moved "+name+" to the design backup.");
         }
         sealed class BackupEntry
         {
@@ -298,26 +299,26 @@ namespace ThreeRealms
         {
             string root=ItemWorkshop.DesignsRoot(game);
             ItemDesign restored=null;
-            using(var dialog=new Form {Text="從備份取回單件",Font=Font,BackColor=ReferenceUi.Paper,ClientSize=new Size(580,300),
+            using(var dialog=new Form {Text=ui.Text("從備份取回單件"),Font=Font,BackColor=ReferenceUi.Paper,ClientSize=new Size(580,300),
                 StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false})
             {
                 var layout=ReferenceUi.Table(1);layout.Padding=new Padding(12);Rows(layout,38,-100,54,38);
-                layout.Controls.Add(ReferenceUi.Caption("選擇要取回的設計。清單顯示各件設計最近一次備份的版本。"),0,0);
-                var list=new ListBox {Dock=DockStyle.Fill,IntegralHeight=false,HorizontalScrollbar=true,AccessibleName="可取回的物品"};
+                layout.Controls.Add(ReferenceUi.Caption(ui.Text("選擇要取回的設計。清單顯示各件設計最近一次備份的版本。")),0,0);
+                var list=new ListBox {Dock=DockStyle.Fill,IntegralHeight=false,HorizontalScrollbar=true,AccessibleName=ui.Text("可取回的物品")};
                 var source=ReferenceUi.Caption("");
-                list.SelectedIndexChanged+=delegate {var row=list.SelectedItem as BackupEntry;if(row!=null)source.Text="範本 "+row.Design.Template+Environment.NewLine+Path.GetFileName(row.Path);};
+                list.SelectedIndexChanged+=delegate {var row=list.SelectedItem as BackupEntry;if(row!=null)source.Text=ui.Text("範本 ")+row.Design.Template+Environment.NewLine+Path.GetFileName(row.Path);};
                 list.Items.AddRange(BackupChoices(root).ToArray());if(list.Items.Count>0)list.SelectedIndex=0;
-                else source.Text="目前沒有遺失的設計。可選擇其他位置的設計備份。";
+                else source.Text=ui.Text("目前沒有遺失的設計。可選擇其他位置的設計備份。");
                 layout.Controls.Add(list,0,1);layout.Controls.Add(source,0,2);
                 var footer=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};
-                var cancel=new Button {Text="取消",DialogResult=DialogResult.Cancel,AutoSize=true};
-                var accept=new Button {Text="取回到專案",DialogResult=DialogResult.OK,Enabled=list.Items.Count>0,AutoSize=true};
-                var file=new Button {Text="選擇備份檔…",AutoSize=true};
+                var cancel=new Button {Text=ui.Text("取消"),DialogResult=DialogResult.Cancel,AutoSize=true};
+                var accept=new Button {Text=ui.Text("取回到專案"),DialogResult=DialogResult.OK,Enabled=list.Items.Count>0,AutoSize=true};
+                var file=new Button {Text=ui.Text("選擇備份檔…"),AutoSize=true};
                 file.Click+=delegate {
-                    using(var pick=new OpenFileDialog {Title="選擇本作的設計備份",Filter="設計與備份|*.xml;*.bak",InitialDirectory=root})
+                    using(var pick=new OpenFileDialog {Title=ui.Text("選擇本作的設計備份"),Filter=ui.English ? "Designs and backups|*.xml;*.bak" : "設計與備份|*.xml;*.bak",InitialDirectory=root})
                         if(pick.ShowDialog(dialog)==DialogResult.OK)
                             try {restored=ItemWorkshop.ReadBackup(pick.FileName,game);dialog.DialogResult=DialogResult.OK;}
-                            catch(Exception ex){MessageBox.Show(dialog,ex.Message,"無法讀取設計");}
+                            catch(Exception ex){MessageBox.Show(dialog,ex.Message,ui.Text("無法讀取設計"));}
                 };
                 footer.Controls.Add(accept);footer.Controls.Add(cancel);footer.Controls.Add(file);layout.Controls.Add(footer,0,3);
                 dialog.Controls.Add(layout);dialog.AcceptButton=accept;dialog.CancelButton=cancel;
@@ -325,17 +326,17 @@ namespace ThreeRealms
                 if(restored==null)restored=((BackupEntry)list.SelectedItem).Design;
             }
             if(!ConfirmLeaveDesign())return;
-            if(File.Exists(Path.Combine(root,restored.Code+".xml")))throw new IOException("目前已有相同代碼的設計。");
+            if(File.Exists(Path.Combine(root,restored.Code+".xml")))throw new IOException(ui.Text("目前已有相同代碼的設計。"));
             restored.OriginalDigest=null;ItemWorkshop.Save(root,restored);
-            ReloadSaved(restored.Code);BindDesign(restored,false);Report("已取回「"+restored.Name+"」。");
+            ReloadSaved(restored.Code);BindDesign(restored,false);Report("已取回「"+restored.Name+"」。","Restored "+restored.Name+".");
         }
         void ExportDesign()
         {
             if(draft==null)return;
-            using(var folder=new FolderBrowserDialog {Description="選取模組匯出位置（建立新的子資料夾）"})
+            using(var folder=new FolderBrowserDialog {Description=ui.Text("選取模組匯出位置（建立新的子資料夾）")})
                 if(folder.ShowDialog(FindForm())==DialogResult.OK)
                 {
-                    ExportDraft(folder.SelectedPath);Report("已匯出到 "+folder.SelectedPath);
+                    ExportDraft(folder.SelectedPath);Report("已匯出到 "+folder.SelectedPath,"Exported to "+folder.SelectedPath);
                 }
         }
         void ExportDraft(string folder)
@@ -371,22 +372,26 @@ namespace ThreeRealms
             string message=updated.Value
                 ? "已套用 "+id+"。"+(keepGameText ? "已沿用遊戲名稱與說明。" : "重新載入遊戲後即可使用。")
                 : id+" 已是最新版本。";
-            Report(backup==null ? message : "已整合《龍矛圍城》。"+message+" 整合前備份在 "+backup);
+            string english=updated.Value ? "Applied "+id+". "+(keepGameText ? "Kept game text." : "Reload the game to use it.") :
+                id+" is up to date.";
+            Report(backup==null ? message : "已整合《龍矛圍城》。"+message+" 整合前備份在 "+backup,
+                backup==null ? english : "Siege of Dragonspear merged. "+english+" Backup before merge: "+backup);
         }
         bool? ConfirmSodMergeAndApply(string root,string language,ItemDesign design,string exe,out string backup)
         {
             bool running=false,updated=false;
             string mergeBackup=null;
             Exception error=null;
-            using(var dialog=new Form {Name="SodMergeDialog",Text="整合《龍矛圍城》並套用物品",Font=Font,
+            using(var dialog=new Form {Name="SodMergeDialog",Text=ui.Text("整合《龍矛圍城》並套用物品"),Font=Font,
                 BackColor=ReferenceUi.Paper,ClientSize=new Size(650,248),FormBorderStyle=FormBorderStyle.FixedDialog,
                 StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false})
             {
                 var layout=ReferenceUi.Table(1);layout.Padding=new Padding(12);Rows(layout,24,32,-100,24,12,36);
-                layout.Controls.Add(ReferenceUi.Caption("遊戲資料夾　｜　語系 "+language),0,0);
-                layout.Controls.Add(new TextBox {Text=root,ReadOnly=true,Dock=DockStyle.Fill,AccessibleName="遊戲資料夾"},0,1);
+                layout.Controls.Add(ReferenceUi.Caption(ui.Text("遊戲資料夾　｜　語系 ")+language),0,0);
+                layout.Controls.Add(new TextBox {Text=root,ReadOnly=true,Dock=DockStyle.Fill,AccessibleName=ui.Text("遊戲資料夾")},0,1);
                 var explanation=ReferenceUi.Caption(
-                    "請先關閉遊戲。修改器會在遊戲資料夾旁備份整份安裝，自動安裝 DLC Merger，再套用物品。\r\n"+
+                    ui.English ? "Close the game. The editor backs up the full installation alongside the game folder, installs DLC Merger and applies the item.\r\nShared resources affect all saves after restarting. No save files are written.\r\n"+ui.Text("請預留約一份遊戲資料夾加上兩倍 DLC 封包大小的額外空間。") :
+                "請先關閉遊戲。修改器會在遊戲資料夾旁備份整份安裝，自動安裝 DLC Merger，再套用物品。\r\n"+
                     "整合會影響共用資源，重新開啟遊戲後適用於所有進度。此操作不改寫存檔。\r\n"+
                     "請預留約一份遊戲資料夾加上兩倍 DLC 封包大小的額外空間。");
                 layout.Controls.Add(explanation,0,2);
@@ -395,8 +400,8 @@ namespace ThreeRealms
                 layout.Controls.Add(status,0,3);
                 layout.Controls.Add(progress,0,4);
                 var buttons=ReferenceUi.Table(3);Columns(buttons,-100,132,96);
-                var accept=ReferenceUi.Button("整合並套用","MergeAndApply",true);
-                var cancel=ReferenceUi.Button("取消","CancelMerge");
+                var accept=ReferenceUi.Button(ui.Text("整合並套用"),"MergeAndApply",true);
+                var cancel=ReferenceUi.Button(ui.Text("取消"),"CancelMerge");
                 cancel.DialogResult=DialogResult.Cancel;
                 buttons.Controls.Add(accept,1,0);buttons.Controls.Add(cancel,2,0);
                 layout.Controls.Add(buttons,0,5);dialog.Controls.Add(layout);
@@ -405,17 +410,17 @@ namespace ThreeRealms
                 accept.Click+=async delegate {
                     if(running)return;
                     running=true;accept.Enabled=false;cancel.Enabled=false;dialog.CancelButton=null;
-                    status.Text="正在備份並整合《龍矛圍城》…";progress.Visible=true;
+                    status.Text=ui.Text("正在備份並整合《龍矛圍城》…");progress.Visible=true;
                     try
                     {
                         mergeBackup=await Task.Run(()=>ItemWorkshop.MergeSod(root,language,exe));
-                        status.Text="整合完成，正在套用物品…";
+                        status.Text=ui.Text("整合完成，正在套用物品…");
                         updated=await Task.Run(()=>ItemWorkshop.Apply(root,language,design,exe));
                     }
                     catch(Exception ex)
                     {
                         error=mergeBackup==null ? ex : new IOException(
-                            "《龍矛圍城》已整合，但物品套用失敗。\r\n整合前備份："+mergeBackup+"\r\n\r\n"+ex.Message,ex);
+                            (ui.English ? "Siege of Dragonspear merged, but item installation failed.\r\nBackup " : "《龍矛圍城》已整合，但物品套用失敗。\r\n整合前備份：")+mergeBackup+"\r\n\r\n"+ex.Message,ex);
                     }
                     finally
                     {
@@ -433,14 +438,15 @@ namespace ThreeRealms
         {
             if(draft==null || catalog==null || bag==null || AddRequested==null)return;
             editor.Commit();var item=catalog.Find(draft.Code);
-            if(item==null || !Inventory.CanAdd(item))throw new IOException("請先套用可加入背包的自製物品。");
+            if(item==null || !Inventory.CanAdd(item))throw new IOException(ui.Text("請先套用可加入背包的自製物品。"));
             if(!draft.MatchesInstalled(item))
-                throw new IOException("這項設計與遊戲內版本不同。請先套用最新設計，再加入存檔。");
+                throw new IOException(ui.Text("這項設計與遊戲內版本不同。請先套用最新設計，再加入存檔。"));
             int maximum=bag.MaximumAdd(item), count=(int)designQuantity.Value;
-            if(count>maximum)throw new IOException("目前隊員的背包空間不足。");
+            if(count>maximum)throw new IOException(ui.Text("目前隊員的背包空間不足。"));
             AddRequested(item,count);
             UpdateBag();
-            Report("已將「"+item.Name+"」× "+count+" 加入「"+recipient+"」。請按「儲存存檔」寫入目前槽位。");
+            Report("已將「"+item.Name+"」× "+count+" 加入「"+recipient+"」。請按「儲存存檔」寫入目前槽位。",
+                "Added "+item.Name+" × "+count+" to "+recipient+". Click Save to write to this slot.");
         }
     }
 }

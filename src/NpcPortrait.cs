@@ -6,7 +6,7 @@ namespace ThreeRealms
     // An editorial association by campaign and script, never a conclusion about a saved event.
     internal sealed class NpcPortrait
     {
-        internal readonly string Script,Title,Summary,Dialogue;
+        internal readonly string Script,Title,Summary,Dialogue,EnglishAlias;
         internal readonly string[] Keys;
 
         internal static NpcPortrait[] For(string game)
@@ -18,12 +18,13 @@ namespace ThreeRealms
             return new NpcPortrait[0];
         }
 
-        internal NpcPortrait(string script,string title,string summary,string keys,string dialogue=null)
+        internal NpcPortrait(string script,string title,string summary,string keys,string dialogue=null,string englishAlias=null)
         {
             Script=script;
             Title=title;
             Summary=summary;
             Dialogue=dialogue;
+            EnglishAlias=englishAlias;
             Keys=keys.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
         }
     }

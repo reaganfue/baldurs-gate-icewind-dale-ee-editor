@@ -89,6 +89,7 @@ namespace ThreeRealms
         {
             var label = ReferenceUi.Caption(title);
             var chooser = Picker("Character" + field);
+            prefs.Ui.Format(chooser);
             chooser.Margin = new Padding(4, 6, 4, 0);
             chooser.AccessibleName = title;
             identityFields.Add(field, chooser);
@@ -220,12 +221,32 @@ namespace ThreeRealms
             }
         }
 
+        private readonly Dictionary<Control,string> characterHelp=new Dictionary<Control,string>();
         private void CharacterHelp(Control control, string help)
         {
+            characterHelp[control]=help;
+            RenderHelp(control,help);
+        }
+        private void RenderHelp(Control control,string help)
+        {
+            if(prefs.Ui.English)
+                help=String.Join(Environment.NewLine,help.Split(new[]{Environment.NewLine},StringSplitOptions.None).Select(prefs.Ui.Text));
+            if(control==proficiencyNote) proficiencyNote.Text=help;
             control.AccessibleDescription = help;
             tips.SetToolTip(control, help);
             if (control is NumericUpDown)
                 foreach (Control child in control.Controls) tips.SetToolTip(child, help);
+        }
+
+        private void RenderCharacter()
+        {
+            foreach(var entry in characterHelp) RenderHelp(entry.Key,entry.Value);
+            foreach(var field in identityFields.Values) UiLanguage.RefreshLabels(field);
+            foreach(var skill in CharacterSkills.WeaponProficiencies)
+                oldProficiencies[skill.Code].AccessibleName=prefs.Ui.Text(skill.Label)+prefs.Ui.Text("（舊職）");
+            var actor=CurrentActor;
+            levelInfo.Text=actor==null ? "" : String.Join(" / ",actor.Creature.Skip(0x234).Take(3).Where(n=>n>0))+
+                (prefs.Ui.English ? " (read only)" : "　（唯讀）");
         }
 
         private void BindCharacterDetails(Actor actor)

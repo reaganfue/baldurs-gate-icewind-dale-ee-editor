@@ -28,9 +28,11 @@ namespace ThreeRealms
         internal Func<ComparisonBatch,string> Commit;
         internal ComparisonBatch Applied { get; private set; }
 
+        readonly UiLanguage ui;
         internal ComparisonDialog(Font font,SaveSession target,SaveSession source,IEnumerable<WorldEntry> rows,
-            StoryRule[] rules,string initialGroup,string focus)
+            StoryRule[] rules,string initialGroup,string focus,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             Font = font;
             Name = "ComparisonDialog";
             Text = "帶入同款遊戲的存檔差異";
@@ -60,7 +62,7 @@ namespace ThreeRealms
             {
                 paths.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
                 var slot = i==0 ? target : source;
-                var label = ReferenceUi.Caption((i==0 ? "  目前槽　" : "  唯讀對照　") +
+                var label = ReferenceUi.Caption((ui.English ? (i==0 ? "  Current  " : "  Source (read only)  ") : i==0 ? "  目前槽　" : "  唯讀對照　") +
                     Path.GetFileName(slot.Cloud ? slot.Target : Path.GetDirectoryName(slot.Target)));
                 label.BackColor = i==0 ? ReferenceUi.Plum : ReferenceUi.Paper;
                 label.ForeColor = i==0 ? Color.White : ReferenceUi.Ink;
@@ -72,10 +74,11 @@ namespace ThreeRealms
             var bar = ReferenceUi.Table(4);
             bar.Padding = new Padding(0,6,0,0);
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,156));
-            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,98));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,114));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,117));
             group.Name = "ComparisonGroup";
+            ui.Format(group);
             group.Items.AddRange(new[] { "全部差異","劇情與人物","NPC 死亡紀錄","其他變數","已勾選","僅供查閱" });
             group.SelectedIndex = Math.Max(0,group.Items.IndexOf(initialGroup));
             bar.Controls.Add(group,0,0);
@@ -114,6 +117,7 @@ namespace ThreeRealms
             footer.Controls.Add(cancel,2,0);
             body.Controls.Add(footer,0,5);
             Controls.Add(body);
+            ui.BindCaptions(this);
 
             search.TextChanged += delegate { Filter(search.Text.Trim()); };
             group.SelectedIndexChanged += delegate { Filter(null); };
@@ -150,7 +154,7 @@ namespace ThreeRealms
             bar.Visible = preview.Visible = !show;
             heading.Visible = back.Visible = apply.Visible = show;
             table.Columns[0].ReadOnly = true;
-            table.Columns[4].HeaderText = show ? "預計值" : "對照值";
+            table.Columns[4].HeaderText = show ? ui.Text("預計值") : ui.Text("對照值");
             Filter(key);
         }
 
@@ -172,16 +176,16 @@ namespace ThreeRealms
                     {
                         if (group.SelectedIndex>0 && category!=change.Group &&
                             !(category=="已勾選" && marked) && !(category=="僅供查閱" && change.Blocked!=null)) continue;
-                        if (!change.Entry.Matches(query,caption)) continue;
+                        if (!change.Entry.Matches(query,caption) && !UiLanguage.Matches(change.Entry.Caption,caption)) continue;
                     }
                     var item = change.Entry;
-                    int i = table.Rows.Add(marked,item.Caption,item.Name,item.ValueText,item.ComparisonText,change.ActionText);
+                    int i = table.Rows.Add(marked,ui.Text(item.Caption),item.Name,ui.Text(item.ValueText),ui.Text(item.ComparisonText),ui.Text(change.ActionText));
                     var row = table.Rows[i];
                     row.Tag = change;
                     if (change.Blocked!=null)
                     {
                         row.DefaultCellStyle.ForeColor = ReferenceUi.Muted;
-                        row.Cells[0] = new DataGridViewTextBoxCell { Value="—", ToolTipText=change.Blocked };
+                        row.Cells[0] = new DataGridViewTextBoxCell { Value="—", ToolTipText=ui.Message(change.Blocked) };
                     }
                     else if (change.Pending) row.Cells[5].Style.BackColor = ReferenceUi.Gold;
                     if (String.Equals(item.Name,focus,StringComparison.OrdinalIgnoreCase)) preferred=i;
@@ -197,21 +201,21 @@ namespace ThreeRealms
         {
             var change=Item;
             toggle.Enabled = change!=null && change.Blocked==null && !reviewing;
-            toggle.Text = change!=null && selected.Contains(change) ? "取消勾選" : "勾選此筆";
+            toggle.Text = change!=null && selected.Contains(change) ? ui.Text("取消勾選") : ui.Text("勾選此筆");
             if (change==null)
             {
-                detail.Text = changes.Count==0 ? "兩份進度沒有全域變數差異。" : "沒有符合的紀錄。請更換分類或搜尋條件。";
+                detail.Text = changes.Count==0 ? ui.Text("兩份進度沒有全域變數差異。") : ui.Text("沒有符合的紀錄。請更換分類或搜尋條件。");
                 return;
             }
-            string before = change.Entry.ValueText, after = change.Entry.ComparisonText;
+            string before = ui.Text(change.Entry.ValueText), after = ui.Text(change.Entry.ComparisonText);
             if (change.Rule!=null && change.Blocked==null)
             {
-                if (change.Before.HasValue) before=change.Rule.Describe(change.Before);
-                after=change.Rule.Describe(change.After);
+                if (change.Before.HasValue) before=ui.Describe(change.Rule,change.Before);
+                after=ui.Describe(change.Rule,change.After);
             }
-            detail.Text = change.Name + "　" + (change.Blocked ??
-                (before+" → "+after+(change.Pending ? "　將取代先前草稿，存檔原值 "+change.Entry.OriginalText : ""))) +
-                "\r\n" + change.Entry.Detail;
+            detail.Text = change.Name + "　" + (ui.Message(change.Blocked) ??
+                (before+" → "+after+(change.Pending ? (ui.English ? "  Replaces draft. Saved value: " : "　將取代先前草稿，存檔原值 ")+ui.Text(change.Entry.OriginalText) : ""))) +
+                "\r\n" + ui.Text(change.Entry.Detail);
         }
 
         void Toggle()
@@ -233,7 +237,11 @@ namespace ThreeRealms
             var warnings = selected.Select(c=>StoryCatalog.Overlap(c.Name,c.After,current,proposed))
                 .Where(s=>s!=null).Distinct().ToArray();
             status.ForeColor = warnings.Length==0 ? ReferenceUi.Ink : Color.Firebrick;
-            status.Text = "已選 "+selected.Count+" 筆　新增 "+selected.Count(c=>!c.Pending && !c.Before.HasValue)+
+            status.Text = ui.English ? "Selected "+selected.Count+" · New "+selected.Count(c=>!c.Pending && !c.Before.HasValue)+
+                " · Replacing "+selected.Count(c=>c.Pending)+" drafts. "+
+                ui.Text(reviewing ? "儲存前可復原最近一批。" : "切換篩選會保留勾選。")+
+                (warnings.Length==0 ? "" : "\r\nCheck: "+String.Join(" · ",warnings.Select(ui.Text))) :
+                "已選 "+selected.Count+" 筆　新增 "+selected.Count(c=>!c.Pending && !c.Before.HasValue)+
                 " 筆　取代 "+selected.Count(c=>c.Pending)+" 筆草稿　" +
                 (reviewing ? "儲存前可復原最近一批。" : "切換篩選會保留勾選。") +
                 (warnings.Length==0 ? "" : "\r\n請核對　"+String.Join("。",warnings));
@@ -246,7 +254,7 @@ namespace ThreeRealms
             string problem=Commit(batch);
             if (problem!=null)
             {
-                status.Text=problem;
+                status.Text=ui.Message(problem);
                 status.ForeColor=Color.Firebrick;
                 apply.Enabled=false;
                 return;

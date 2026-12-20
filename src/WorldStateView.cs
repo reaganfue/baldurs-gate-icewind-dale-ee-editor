@@ -680,7 +680,7 @@ namespace ThreeRealms
             var row = visible[e.RowIndex];
             switch (e.ColumnIndex)
             {
-                case 0: e.Value = (Favorites.Contains(row.Name) ? "★ " : "") + row.Caption; break;
+                case 0: e.Value = (Favorites.Contains(row.Name) ? "★ " : "") + Ui.Text(row.Caption); break;
                 case 1: e.Value = row.Name; break;
                 case 2: e.Value = Ui.Text(row.OriginalText); break;
                 case 3: e.Value = Ui.Text(row.ValueText); break;
@@ -696,15 +696,15 @@ namespace ThreeRealms
             bool writable = row != null && String.IsNullOrEmpty(reason);
             guided.Enabled = row != null && pages.TabPages.Contains(storyPage) &&
                 (rules.Any(r=>String.Equals(r.Key,row.Name,StringComparison.OrdinalIgnoreCase)) || npcs.HasRule(row.Name));
-            title.Text = row == null ? "變數說明" : row.Caption;
+            title.Text = Ui.Text(row == null ? "變數說明" : row.Caption);
             code.Text = row == null ? "" : row.Name;
-            values.Text = row == null ? "" : row.OriginalText + "  →  " + row.ValueText;
-            detail.Text = row == null ? (target == null ? "請先選擇存檔。" :
-                target.Game.Globals.InsertError ?? "這個分類沒有符合的紀錄。請更換分類或搜尋條件。") :
-                (comparison != null && !row.Comparable ? "無法可靠比較此筆。\r\n" : "") +
-                (reason == null ? "" : reason + "\r\n") +
-                (row.Compared == null || row.Compared.ReadOnlyReason == null ? "" : "對照檔：" + row.Compared.ReadOnlyReason + "\r\n") +
-                (row.Value == null && !row.Changed ? "目前槽未記錄此值，與 0 分開顯示。\r\n" : "") + row.Detail;
+            values.Text = row == null ? "" : Ui.Text(row.OriginalText) + "  →  " + Ui.Text(row.ValueText);
+            detail.Text = row == null ? (target == null ? Ui.Text("請先選擇存檔。") :
+                target.Game.Globals.InsertError ?? Ui.Text("這個分類沒有符合的紀錄。請更換分類或搜尋條件。")) :
+                (comparison != null && !row.Comparable ? Ui.English ? "Comparison unavailable.\r\n" : "無法可靠比較此筆。\r\n" : "") +
+                (reason == null ? "" : Ui.Message(reason) + "\r\n") +
+                (row.Compared == null || row.Compared.ReadOnlyReason == null ? "" : (Ui.English ? "Source: " : "對照檔：") + Ui.Message(row.Compared.ReadOnlyReason) + "\r\n") +
+                (row.Value == null && !row.Changed ? Ui.English ? "Absent from the current save. This differs from 0.\r\n" : "目前槽未記錄此值，與 0 分開顯示。\r\n" : "") + Ui.Text(row.Detail);
             edit.Enabled = writable;
             edit.AccessibleName=edit.Text=Ui.Text(row != null && row.Value == null ? "指定數值…" : "修改數值…");
             remove.Enabled = writable && row.Value.HasValue;
@@ -726,8 +726,8 @@ namespace ThreeRealms
         {
             var before = target;
             var row = Current;
-            if (row == null || MessageBox.Show(this,"要從這份草稿移除 " + row.Name +
-                " 嗎？刪除與設為 0 不同，儲存前可復原原有紀錄。","刪除變數",MessageBoxButtons.YesNo,
+            if (row == null || MessageBox.Show(this,Ui.English ? "Remove "+row.Name+" from the draft? Deletion differs from setting 0. You can undo before saving." : "要從這份草稿移除 " + row.Name +
+                " 嗎？刪除與設為 0 不同，儲存前可復原原有紀錄。",Ui.Text("刪除變數"),MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2) != DialogResult.Yes || before != target) return;
             target.Game.Globals.Remove(row.Name);
             AfterChange(row.Name);
@@ -737,7 +737,7 @@ namespace ThreeRealms
         {
             var before = target;
             if (before == null) return;
-            using (var dialog = new VariableDialog(row,Font))
+            using (var dialog = new VariableDialog(row,Font,Ui))
             {
                 dialog.ApplyValue = delegate(string name,int value) {
                     if (before != target) throw new InvalidOperationException("目前存檔已切換，請取消後重新選擇。");
@@ -758,7 +758,7 @@ namespace ThreeRealms
             {
                 if (picker.ShowDialog(this) != DialogResult.OK || target != before) return;
                 try { SetComparison(picker.SelectedPath); }
-                catch (Exception ex) { MessageBox.Show(this,ex.Message,"無法比較存檔",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+                catch (Exception ex) { MessageBox.Show(this,Ui.Message(ex.Message),Ui.Text("無法比較存檔"),MessageBoxButtons.OK,MessageBoxIcon.Warning); }
             }
         }
         internal void SetComparison(string path)
@@ -789,7 +789,7 @@ namespace ThreeRealms
             if (before == null || source == null) return;
             string category = pages.SelectedTab == storyPage ? "劇情與人物" :
                 pages.SelectedTab == npcPage ? "NPC 死亡紀錄" : "全部差異";
-            using (var dialog = new ComparisonDialog(Font,before,source,rows,rules,category,FocusedVariable()))
+            using (var dialog = new ComparisonDialog(Font,before,source,rows,rules,category,FocusedVariable(),Ui))
             {
                 dialog.Commit = delegate(ComparisonBatch batch) {
                     if (before != target || source != comparisonSession) return "目前槽或對照槽已切換，請重新比較。";
