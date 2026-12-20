@@ -1,6 +1,6 @@
 # 柏德之門與冰風之谷修改器
 
-**v1.0.0-rc.1 候選版**　[第 65～66 輪封版規格與驗收範圍](ReleaseSpecV1.md)。目前只建議使用隔離副本。三作在遊戲內讀槽、另存再讀和還原仍待實測。下方的 `main.zip` 隨主分支更新，核對候選版時請使用固定版本的 ZIP。
+**[下載 v1.0.0-rc.1 預發行版](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0-rc.1)**　選擇 `ThreeRealms-v1.0.0-rc.1.zip`。[封版規格](ReleaseSpecV1.md) · [第 65～66 輪驗收與 SHA-256](DevelopmentPlan.md#第六十五至六十六輪封版驗收)。目前只建議使用隔離副本。三作在遊戲內讀槽、另存再讀和還原仍待實測。下方的 `main.zip` 隨主分支更新。
 
 **編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查《柏德之門》的主線與同伴任務。《冰風之谷》本篇與兩部資料片可查 [53 張雙語任務圖、84 筆人物履歷與 41 段人物關係](#冰風之谷三篇攻略)。
 
@@ -12,7 +12,7 @@
 
 ## English quick start
 
-**v1.0.0-rc.1 is a release candidate.** Use isolated copies only. In-game loading, re-saving and recovery still need verification in all three games. The source link below follows the main branch. For a repeatable test, extract the named candidate ZIP into a fresh folder. Keep your previous editor folder, backups, designs and settings separate.
+**[Download the v1.0.0-rc.1 release candidate](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0-rc.1)** and select `ThreeRealms-v1.0.0-rc.1.zip`. Use isolated copies only. In-game loading, re-saving and recovery still need verification in all three games. The source link below follows the main branch. Extract the named candidate ZIP into a fresh folder. Keep your previous editor folder, backups, designs and settings separate.
 
 1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and verify the source. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
