@@ -11,6 +11,7 @@ namespace ThreeRealms
 
         internal static NpcPortrait[] For(string game)
         {
+            if(game=="IWDEE") return IwdStory.People;
             if(game=="BGEE") return BgeeNpcProfiles.All.Concat(BgeeStoryPeople.All)
                 .Concat(MoreStoryPeople.Siege).Concat(QuestSpeakers.Bgee).ToArray();
             if(game=="BG2EE") return Bg2NpcProfiles.All.Concat(Bg2StoryPeople.All)

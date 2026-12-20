@@ -196,8 +196,23 @@ namespace ThreeRealms
             }
             else if(matches.Length==1) advice+="\r\n\r\n"+ui.Text("相符線索")+"　"+matches[0].Text;
             var follow=flow.Steps.Where(s=>s.Parent>0 && same.Contains(flow.Steps[s.Parent-1])).ToArray();
-            if(follow.Length>0) advice+="\r\n\r\n"+ui.Text("可再查的分支（圖上連線不代表已解鎖）")+"\r\n"+
-                String.Join("\r\n",follow.Select(s=>ui.Text(s.Title)+"　"+s.Source+"\r\n"+ui.Text(s.Note)));
+            string group=rule(step.Key).Category;
+            bool ice=group==IwdStory.Main || group==IwdStory.Winter || group==IwdStory.Trials;
+            if(follow.Length>0)
+            {
+                string actions=String.Join("\r\n",follow.Select(s=>ui.Text(s.Title)+"　"+s.Source+"\r\n"+ui.Text(s.Note)));
+                advice+="\r\n\r\n"+ui.Text("可再查的分支（圖上連線不代表已解鎖）")+"\r\n"+actions;
+            }
+            if(ice && same.Length>0)
+            {
+                string lead=ui.English ? "Next check · draft "+field.Value+" (availability unconfirmed)" :
+                    "下一步核對　·　草稿 "+field.Value+"（尚未確認能否觸發）";
+                if(same.Length>1 || writers.Select(w=>w.Source).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
+                    lead+=ui.English ? " · multiple possible sources" : "　·　可能有多個來源";
+                if(same.Any(s=>!BranchEvidence.Locate(index,s.Key,s.Source,s.Value).Any(p=>p.Exact)))
+                    lead+=ui.English ? " · local evidence missing" : "　·　本機來源待查";
+                return lead+"\r\n"+String.Join("\r\n",same.Select(s=>s.Source+"　"+ui.Text(s.Note)))+"\r\n\r\n"+advice;
+            }
             return advice;
         }
 

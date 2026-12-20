@@ -182,15 +182,30 @@ namespace ThreeRealms
         internal string Evidence(string text)
         {
             if(!English || String.IsNullOrEmpty(text)) return text;
+            if(text.StartsWith("左 ",StringComparison.Ordinal) && text.Contains(Environment.NewLine+"右 "))
+            {
+                var sides=text.Split(new[]{Environment.NewLine+"右 "},StringSplitOptions.None);
+                return "Left "+Text(sides[0].Substring(2))+Environment.NewLine+"Right "+Text(sides[1]);
+            }
             if(text.StartsWith("狀態 ",StringComparison.Ordinal))
                 return text.Replace("狀態 ","State ").Replace("無回應","No reply").Replace("回應 ","Reply ").Replace("台詞 #","Line #");
+            if(text.StartsWith("檢查「",StringComparison.Ordinal))
+                return text.Replace("檢查「","Check death record for ").Replace("」的死亡紀錄","").Replace("，對結果取否定"," (negated)");
+            if(text.Contains("另須在遊戲中核對") || text.Contains("未解析的判斷") || text.Contains("部分判斷、物品參數"))
+                return text.Replace("狀態","State ").Replace("回應","Reply ")
+                    .Replace("另有未解析的判斷。","also has unparsed checks. ")
+                    .Replace("另須在遊戲中核對","Verify in game ").Replace("隊伍未持有 ","Party lacks ").Replace("隊伍持有 ","Party has ")
+                    .Replace("擇一〔","any of [").Replace(" 或 "," or ").Replace("〕","]")
+                    .Replace("未判明指令 #","Unknown instruction #")
+                    .Replace("部分判斷、物品參數或擇一範圍未判明，請核對原始條件。","Some checks, items or alternatives are unclear. Verify the source.")
+                    .Replace("；",", ").Replace("。",". ");
             foreach(var pair in evidencePrefixes)
                 if(text.StartsWith(pair.Key,StringComparison.Ordinal)) return pair.Value+text.Substring(pair.Key.Length);
             return Text(text);
         }
         static readonly Dictionary<string,string> evidencePrefixes=new Dictionary<string,string> {
             {"腳本條件 ","Script check "},{"對話狀態條件 ","State condition "},{"對話回應條件 ","Reply condition "},
-            {"判斷本值 ","Value "},{"將本值設為 ","Set value to "},{"將本值減少 ","Decrease value by "},
+            {"判斷本值 ","Value "},{"判斷 ","Compare "},{"將本值設為 ","Set value to "},{"將本值減少 ","Decrease value by "},
             {"將本值增加 ","Increase value by "},{"狀態　","State  "},{"回應　","Reply  "}
         };
         internal string Describe(StoryRule rule,int? value)
@@ -201,7 +216,7 @@ namespace ThreeRealms
         string Value(StoryRule rule,GlobalVariable row,bool saved=false)
         {
             if(row==null) return "Absent";
-            if(row.ReadOnlyReason!=null) return "Unreadable: "+row.ReadOnlyReason;
+            if(row.ReadOnlyReason!=null) return "Unreadable: "+Message(row.ReadOnlyReason);
             if(!saved && !row.Value.HasValue && row.Changed) return "Pending deletion";
             return Describe(rule,saved ? row.Original : row.Value);
         }

@@ -26,6 +26,8 @@ namespace ThreeRealms
         readonly ReferenceResult[] entries;
         readonly WorldReferences index;
         readonly WorldEntry field;
+        readonly UiLanguage ui;
+        readonly Func<string,StoryRule> story;
         readonly Func<string,WorldEntry> lookup;
         WorldEntry[] fields=new WorldEntry[0];
         string source, partner;
@@ -37,14 +39,16 @@ namespace ThreeRealms
         internal ReferenceDialog(Font font,WorldReferences index,WorldEntry field,string slot,string comparison,
             Func<string,WorldEntry> lookup,Func<Form,IWin32Window,DialogResult> inspect,
             Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit,ResourceCatalog catalog,
-            GlobalVariables variables)
+            GlobalVariables variables,UiLanguage language=null)
         {
             this.index=index;
             this.field=field;
             this.lookup=lookup;
+            ui=language ?? new UiLanguage();
+            story=findRule;
             Font=font;
             Name="ReferenceDialog";
-            Text="腳本與對話引用　｜　"+field.Name;
+            Text=(ui.English ? "Script and dialogue references" : "腳本與對話引用")+"　｜　"+field.Name;
             StartPosition=FormStartPosition.CenterParent;
             MinimizeBox=false;
             ClientSize=new Size(1008,630);
@@ -60,13 +64,16 @@ namespace ThreeRealms
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach(int height in new[]{34,30,36,-52,36,-48,57,38})
                 layout.RowStyles.Add(height<0 ? new RowStyle(SizeType.Percent,-height) : new RowStyle(SizeType.Absolute,height));
-            var heading=ReferenceUi.Caption("  "+field.Caption+"　｜　"+field.Name+"　　　已存 "+field.OriginalText+
+            var heading=ReferenceUi.Caption(ui.English ? "  "+Caption(field)+"  |  "+field.Name+"    Saved "+ui.Text(field.OriginalText)+
+                "  →  Draft "+ui.Text(field.ValueText)+(comparison==null ? "" : "    Comparison "+ui.Text(field.ComparisonText)) :
+                "  "+field.Caption+"　｜　"+field.Name+"　　　已存 "+field.OriginalText+
                 "　→　草稿 "+field.ValueText+(comparison==null ? "" : "　　　同代對照 "+field.ComparisonText));
             heading.AutoEllipsis=true;
             heading.BackColor=ReferenceUi.Plum;
             heading.ForeColor=Color.White;
             layout.Controls.Add(heading,0,0);
-            var slots=ReferenceUi.Caption("目前進度　"+slot+(comparison==null ? "" : "　　　唯讀對照　"+comparison));
+            var slots=ReferenceUi.Caption(ui.English ? "Slot  "+slot+(comparison==null ? "" : "    Read-only comparison  "+comparison) :
+                "目前進度　"+slot+(comparison==null ? "" : "　　　唯讀對照　"+comparison));
             slots.AutoEllipsis=true;
             layout.Controls.Add(slots,0,1);
             kind.Name="ReferenceKind";
@@ -78,6 +85,8 @@ namespace ThreeRealms
             result.Items.Add("條件有腳本動作");
             result.Items.Add("動作可反查條件");
             result.Items.Add("可查對話分支");
+            ui.Format(kind);
+            ui.Format(result);
             kind.SelectedIndex=result.SelectedIndex=0;
             var bar=ReferenceUi.Table(4);
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
@@ -111,7 +120,9 @@ namespace ThreeRealms
             sameFile.Controls.Add(sourceSearch,2,0);
             layout.Controls.Add(sameFile,0,4);
             layout.Controls.Add(linked,0,5);
-            guidance="僅核對單條整數判斷。雙變數依腳本左右順序比較。「—」表示無法直接判斷。符合一條不保證觸發。\r\n"+index.Warning;
+            guidance=ui.English ? "Each result covers one integer check. Pairs follow script order. A dash means unknown. A match cannot guarantee a trigger.\r\n"+
+                (index.Incomplete ? "Partial index. " : "")+"Direct BCS and DLG references in base archives and overrides only. Separate DLC, user files and dynamic names may be missing." :
+                "僅核對單條整數判斷。雙變數依腳本左右順序比較。「—」表示無法直接判斷。符合一條不保證觸發。\r\n"+index.Warning;
             limits=new TextBox {Name="ReferenceLimits",ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,
                 BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Muted,BorderStyle=BorderStyle.None,
                 Text=guidance};
@@ -137,6 +148,7 @@ namespace ThreeRealms
             footer.Controls.Add(close,5,0);
             layout.Controls.Add(footer,0,7);
             Controls.Add(layout);
+            ui.BindCaptions(this);
             search.TextChanged+=delegate { Filter(); };
             kind.SelectedIndexChanged+=delegate { Filter(); };
             result.SelectedIndexChanged+=delegate { Filter(); };
@@ -161,7 +173,7 @@ namespace ThreeRealms
                 if(current==null || DialogResult!=DialogResult.None || !Visible) return;
                 var focus=current.Instruction;
                 using(var report=new BranchDiagnosis(Font,index,field.Name,focus.Source,focus.Value,focus,
-                    focus.Expression,slot,comparison,lookup,findRule))
+                    language==null ? focus.Expression : language.Evidence(focus.Expression),slot,comparison,lookup,findRule,language))
                     inspect(report,this);
             };
             showSection.Click+=delegate {
@@ -188,13 +200,20 @@ namespace ThreeRealms
         }
 
         WorldEntry Current { get { return linked.CurrentRow==null ? null : linked.CurrentRow.Tag as WorldEntry; } }
+        string Caption(WorldEntry entry)
+        {
+            if(!ui.English) return entry.Caption;
+            var rule=story==null ? null : story(entry.Name);
+            return rule==null ? entry.Name : ui.Text(rule.Title);
+        }
         bool Includes(ReferenceResult entry)
         {
-            if (result.Text=="雙變數判斷") return entry.Instruction.IsPair;
-            if (result.Text=="可查對話分支") return index.DialogueRoutes(entry.Instruction).Length>0;
-            if (result.Text=="條件有腳本動作")
+            string selected=result.SelectedItem as string;
+            if (selected=="雙變數判斷") return entry.Instruction.IsPair;
+            if (selected=="可查對話分支") return index.DialogueRoutes(entry.Instruction).Length>0;
+            if (selected=="條件有腳本動作")
                 return index.Sections(entry.Instruction).Any(section=>section.Actions.Length>0);
-            if (result.Text=="動作可反查條件")
+            if (selected=="動作可反查條件")
                 return index.WritingSections(entry.Instruction).Length>0;
             switch(result.SelectedIndex)
             {
@@ -219,12 +238,13 @@ namespace ThreeRealms
                 {
                     var rule=entry.Instruction;
                     if (kind.SelectedIndex>0 && (string)kind.SelectedItem!=rule.Kind) continue;
-                    if (rule.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0 &&
+                    string expression=ui.Evidence(rule.Expression);
+                    if (rule.Source.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0 && expression.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0 &&
                         rule.Expression.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0) continue;
                     if (!Includes(entry)) continue;
-                    var row=list.Rows[list.Rows.Add(rule.Kind,rule.Source,rule.Expression,
-                        rule.IsPair ? "雙變數" : rule.Value.HasValue ? WorldEntry.Format(rule.Value) : "—",
-                        entry.SavedText,entry.DraftText,entry.OtherText)];
+                    var row=list.Rows[list.Rows.Add(ui.Text(rule.Kind),rule.Source,expression,
+                        rule.IsPair ? ui.Text("雙變數") : rule.Value.HasValue ? WorldEntry.Format(rule.Value) : "—",
+                        ui.Evidence(entry.SavedText),ui.Evidence(entry.DraftText),ui.Evidence(entry.OtherText))];
                     row.Tag=entry;
                     if (rule.IsPair && (!entry.Draft.HasValue || list.Columns[6].Visible && !entry.Other.HasValue))
                     {
@@ -239,15 +259,17 @@ namespace ThreeRealms
                 if(list.RowCount>0) list.CurrentCell=list[0,selected];
             }
             finally {binding=false;}
-            count.Text=entries.Length==0 ? "未找到可辨認的引用，仍可能由遊戲引擎或其他腳本處理。" :
+            count.Text=ui.English ? (entries.Length==0 ? "No recognized references." :
+                list.RowCount+" / "+entries.Length+" references · "+entries.Count(e=>e.Changed)+" changed checks · repeats grouped by file") :
+                entries.Length==0 ? "未找到可辨認的引用，仍可能由遊戲引擎或其他腳本處理。" :
                 "顯示 "+list.RowCount+" / "+entries.Length+" 條引用　草稿共改變 "+entries.Count(e=>e.Changed)+
                 " 條判斷　同檔重複指令已合併";
             SelectSource();
         }
-        static string Reasons(System.Collections.Generic.IEnumerable<GlobalVariable> variables,string slot)
+        string Reasons(System.Collections.Generic.IEnumerable<GlobalVariable> variables,string slot)
         {
             return String.Join("\r\n",variables.Where(v=>v!=null && v.ReadOnlyReason!=null)
-                .Select(v=>slot+"　"+v.Name+"　"+v.ReadOnlyReason));
+                .Select(v=>ui.Text(slot)+"　"+v.Name+"　"+ui.Message(v.ReadOnlyReason)));
         }
         void SelectSource()
         {
@@ -255,13 +277,15 @@ namespace ThreeRealms
             diagnose.Enabled=entry!=null;
             routes=index.DialogueRoutes(entry==null ? null : entry.Instruction);
             showDialogue.Enabled=routes.Length>0;
-            showDialogue.Text=showDialogue.AccessibleName=showDialogue.Enabled ?
+            showDialogue.Text=showDialogue.AccessibleName=ui.English ? (showDialogue.Enabled ?
+                "Dialogue ("+routes.Length+")…" : "No dialogue") : showDialogue.Enabled ?
                 "對話分支（"+routes.Length+"）…" : "無可追查分支";
             sections=index.Sections(entry==null ? null : entry.Instruction);
             bool reverse=entry!=null && sections.Length==0;
             if (reverse) sections=index.WritingSections(entry.Instruction);
             showSection.Enabled=sections.Length>0;
-            showSection.Text=showSection.AccessibleName=showSection.Enabled ?
+            showSection.Text=showSection.AccessibleName=ui.English ? (showSection.Enabled ?
+                (reverse ? "Write checks" : "Section")+" ("+sections.Length+")…" : "No section") : showSection.Enabled ?
                 (reverse ? "查寫入條件" : "同段條件")+"（"+sections.Length+"）…" : "無可辨識條件段";
             var cells=list.CurrentRow==null ? null : list.CurrentRow.Cells;
             limits.Text=cells==null ? guidance : String.Join("\r\n",
@@ -285,16 +309,17 @@ namespace ThreeRealms
                 int selected=0;
                 foreach(var entry in fields)
                 {
-                    if (!entry.Matches(query,caption)) continue;
+                    string name=Caption(entry);
+                    if (!entry.Matches(query,caption) && name.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0) continue;
                     var kinds=index.Details(entry.Name).Where(r=>String.Equals(r.Source,source,StringComparison.OrdinalIgnoreCase))
-                        .Select(r=>r.Kind).Distinct();
-                    var row=linked.Rows[linked.Rows.Add(entry.Caption,entry.Name,entry.OriginalText,
-                        entry.ValueText,entry.ComparisonText,String.Join("、",kinds))];
+                        .Select(r=>ui.Text(r.Kind)).Distinct();
+                    var row=linked.Rows[linked.Rows.Add(name,entry.Name,ui.Text(entry.OriginalText),
+                        ui.Text(entry.ValueText),ui.Text(entry.ComparisonText),String.Join(ui.English ? ", " : "、",kinds))];
                     row.Tag=entry;
                     if (entry.Local!=null && entry.Local.ReadOnlyReason!=null)
-                        row.Cells[2].ToolTipText=row.Cells[3].ToolTipText=entry.Local.ReadOnlyReason;
+                        row.Cells[2].ToolTipText=row.Cells[3].ToolTipText=ui.Message(entry.Local.ReadOnlyReason);
                     if (entry.Compared!=null && entry.Compared.ReadOnlyReason!=null)
-                        row.Cells[4].ToolTipText=entry.Compared.ReadOnlyReason;
+                        row.Cells[4].ToolTipText=ui.Message(entry.Compared.ReadOnlyReason);
                     if (entry.Changed) row.Cells[3].Style.BackColor=ReferenceUi.Gold;
                     if (String.Equals(entry.Name,query.Length==0 ? partner ?? field.Name : query,StringComparison.OrdinalIgnoreCase))
                         selected=row.Index;
@@ -302,7 +327,8 @@ namespace ThreeRealms
                 if(linked.RowCount>0) linked.CurrentCell=linked[0,selected];
             }
             finally {binding=false;}
-            file.Text=source==null ? "  沒有符合的引用" :
+            file.Text=ui.English ? (source==null ? "  No references found" :
+                "  Variables in "+source+"   "+linked.RowCount+" / "+fields.Length) : source==null ? "  沒有符合的引用" :
                 "  同檔變數　"+source+"　"+linked.RowCount+" / "+fields.Length+" 筆";
             open.Enabled=Current!=null;
         }

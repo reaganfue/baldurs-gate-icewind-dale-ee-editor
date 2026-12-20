@@ -111,6 +111,11 @@ namespace ThreeRealms
         }
         internal static IEnumerable<StoryRule> Story(string id)
         {
+            if (id == "IWDEE")
+            {
+                foreach(var rule in IwdStory.Rules) yield return rule;
+                yield break;
+            }
             if (id != "BGEE" && id != "BG2EE") yield break;
             bool first = id == "BGEE";
             yield return Chapter(first);
@@ -145,6 +150,11 @@ namespace ThreeRealms
 
         internal static IEnumerable<StoryRule> Npcs(string game, SaveData data,ResourceCatalog catalog,GlobalVariables comparison)
         {
+            if(game=="IWDEE")
+            {
+                foreach(var person in IwdStory.Npcs()) yield return person;
+                yield break;
+            }
             var related = Story(game).SelectMany(rule=>rule.Related
                 .Where(key=>key.StartsWith(Death,StringComparison.OrdinalIgnoreCase) && key.Length>Death.Length)
                 .Select(key=>new { Script=key.Substring(Death.Length),rule.Key }))

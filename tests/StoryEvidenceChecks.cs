@@ -195,7 +195,10 @@ namespace ThreeRealms
                         else RoundTrip(game,rows,args[5]);
                     }
                 }
-                Need(!StoryCatalog.Story("IWDEE").Any(),"Leaked campaign");
+                var ice=StoryCatalog.Story("IWDEE").ToArray();
+                Need(ice.Length>0 && ice.All(r=>r.GuideOnly) &&
+                    !StoryCatalog.Story("BGEE").Concat(StoryCatalog.Story("BG2EE")).Any(b=>ice.Any(r=>r.Key==b.Key)) &&
+                    !StoryCatalog.Story("unknown").Any(),"Leaked campaign");
                 return 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
