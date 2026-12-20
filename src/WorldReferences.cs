@@ -286,6 +286,8 @@ namespace ThreeRealms
         private readonly List<string> failures = new List<string>();
         private int failureCount, resourcesRead;
         private bool emptyArchiveIndex;
+        private readonly HashSet<string> overrides=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal bool IsOverride(string source) {return overrides.Contains(source);}
 
         internal IEnumerable<string> Names { get { return index.Keys; } }
         // Dead("script") is evidence for discovery but is not a direct global variable reference.
@@ -339,6 +341,7 @@ namespace ThreeRealms
 
             foreach (var file in loose)
             {
+                result.overrides.Add(file.Key);
                 if(file.Key.EndsWith(".DLG",StringComparison.OrdinalIgnoreCase)) result.knownDialogues.Add(file.Key);
                 try
                 {

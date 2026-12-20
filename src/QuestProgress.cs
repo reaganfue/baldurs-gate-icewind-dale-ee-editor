@@ -5,13 +5,15 @@ using System.Linq;
 namespace ThreeRealms
 {
     // Historical evidence, resolution, and current eligibility are independent axes.
-    internal enum QuestResult { Active=1, Completed, Failed, Missed, Unknown }
+    internal enum QuestResult { Active=1, Completed, Failed, Missed, Unknown, Excluded }
     internal sealed class QuestFact
     {
         internal bool? Triggered,Eligible;
         internal QuestResult Result=QuestResult.Unknown;
         internal string Zh="",En="",Route;
-        internal bool Terminal;
+        internal bool Terminal,Conflict;
+        internal bool Excluded {get {return Result==QuestResult.Excluded;}}
+        internal bool Blocked {get {return !Terminal && !Conflict && Triggered!=true && Eligible==false;}}
         internal QuestFact Explain(string zh,string en) { Zh=zh;En=en;return this; }
         internal QuestFact Occurred(QuestResult result)
         {
@@ -22,12 +24,12 @@ namespace ThreeRealms
         internal static int Choice(bool? value) {return !value.HasValue ? 3 : value.Value ? 1 : 2;}
         internal bool Matches(int trigger,int outcome,int gate)
         {
-            return (trigger==0 || trigger==Choice(Triggered)) && (outcome==0 || outcome==(int)Result) &&
+            return (trigger==0 || trigger==Choice(Triggered)) && (outcome==0 || outcome==(int)Result || (outcome==7 && Blocked)) &&
                 (gate==0 || (!Terminal && gate==Choice(Eligible)));
         }
     }
 
-    internal sealed class QuestProgress
+    internal sealed partial class QuestProgress
     {
         readonly string game;
         readonly GlobalVariables globals;
@@ -56,7 +58,7 @@ namespace ThreeRealms
         }
         internal bool Aggregate(QuestFlow flow)
         {
-            return game=="IWDEE" && (flow.Steps.All(s=>s.Key.Equals("DAMIEN_QUEST",StringComparison.OrdinalIgnoreCase)) ||
+            return TaskKey(flow)!=null || game=="IWDEE" && (flow.Steps.All(s=>s.Key.Equals("DAMIEN_QUEST",StringComparison.OrdinalIgnoreCase)) ||
                 flow.Steps.All(s=>s.Key.Equals("DRUNK_QUEST",StringComparison.OrdinalIgnoreCase)));
         }
         internal QuestFact Read(QuestFlow flow,int position,int level)
@@ -65,14 +67,21 @@ namespace ThreeRealms
             {
                 QuestFact task;
                 if(!tasks.TryGetValue(flow,out task))
-                    tasks[flow]=task=Assess(flow.Steps[0],true);
+                {
+                    string key=TaskKey(flow);
+                    tasks[flow]=task=key==null ? Assess(flow.Steps[0],true) : TaskState(flow,key);
+                }
                 return task;
             }
             // Branches without an authored aggregate show evidence for each matching
             // step. Parent only controls navigation, never event history.
             var step=flow.Steps[position];
             QuestFact fact;
-            if(!facts.TryGetValue(step,out fact)) facts[step]=fact=Assess(step,false);
+            if(!facts.TryGetValue(step,out fact))
+            {
+                fact=Milestone(flow,step) ?? Assess(step,false);
+                facts[step]=fact=CheckChoice(flow,step,fact);
+            }
             return fact;
         }
         internal static bool IsBranch(QuestFlow flow,int position)
@@ -119,9 +128,6 @@ namespace ThreeRealms
                     case "BEATSHARTEEL": if(stage==1) f.Occurred(QuestResult.Failed); break;
                     case "HELPTREMAIN": if(stage==3) f.Occurred(QuestResult.Missed); else if(stage==1) f.Occurred(QuestResult.Active); break;
                     case "TREMAINMOVE": if(stage==4) f.Occurred(QuestResult.Completed); break;
-                    case "SAREVOKBEHAVIOR":
-                        if(stage==1 || stage==2 || stage==4 || stage==10) f.Occurred(QuestResult.Active);
-                        break;
                 }
             }
             else if(game=="BG2EE" && stage==step.Value &&
@@ -141,7 +147,7 @@ namespace ThreeRealms
         {
             bool done=data.SavedJournal(2).Contains(34119), active=data.SavedJournal(1).Contains(34144);
             if((done && (active || (stage.HasValue && stage!=2))) || (stage==2 && active))
-                return f.Explain("日誌與階段互相衝突，核對 #34119、#34144。","Conflicting stage or journal. Check #34119 and #34144.");
+                return new QuestFact {Conflict=true}.Explain("日誌與階段互相衝突，核對 #34119、#34144。","Conflicting stage or journal. Check #34119 and #34144.");
             if(stage==2 && !done)
                 return f.Explain("缺完成日誌 #34119。","Missing completion journal #34119.");
             if(stage==2 && done && (task || reference==2))
@@ -166,7 +172,7 @@ namespace ThreeRealms
             bool delivered=data.SavedJournal(2).Contains(34194), advised=data.SavedJournal(4).Contains(34189);
             if((delivered && (advised || data.SavedJournal(1).Contains(34187))) ||
                 ((delivered || advised) && stage!=3))
-                return f.Explain("請核對結算日誌與階段。","Check conflicting stage and journal entries.");
+                return new QuestFact {Conflict=true}.Explain("請核對結算日誌與階段。","Check conflicting stage and journal entries.");
             if(stage==3)
             {
                 if(!delivered && !advised)

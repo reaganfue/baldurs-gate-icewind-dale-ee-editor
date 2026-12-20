@@ -195,7 +195,7 @@ namespace ThreeRealms
             story.Add("分別由貝爾希菲特或凱拉在終戰前的對話寫入。地區腳本另看敵人是否死亡。數值只記選定分支，人物入隊與終戰結果仍依遊戲。","Belhifet or Caelar records the choice in dialogue before the final battle. The area script also checks enemy deaths. Recruitment and the battle outcome still depend on play.");
             story.Add("凱拉聽命於拜萊菲特","Caelar obeys Belhifet");
             story.Add("凱拉與玩家並肩作戰","Caelar fights beside you");
-            story.Add("凱拉反抗並遇害的過場","Caelar resists and dies in the cutscene");
+            story.Add("選定凱拉反抗的過場","Caelar’s defiance scene selected");
             story.Add("龍矛｜重遇明斯克與戴娜黑","Siege · Meeting Minsc and Dynaheir again");
             story.Add("明斯克初次招呼可寫 1，帶隊去見戴娜黑時可寫 2。完成引見或其他後續分支寫 3，該值也可能出現在未招募的路線。","Minsc's greeting can set 1. Leading you to Dynaheir can set 2. The introduction and other follow-ups can set 3 even without recruiting them.");
             story.Add("未記重遇","Reunion unmarked");

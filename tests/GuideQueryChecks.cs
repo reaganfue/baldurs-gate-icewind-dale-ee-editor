@@ -520,8 +520,14 @@ namespace ThreeRealms
                         Box(d,"Mode").SelectedIndex=n;
                         foreach(QuestFlow f in List(d).Items) Check(classified.Add(f),"duplicate category");
                     }
-                    int unknown=game=="BG2EE" ? 13 : 0;
-                    Check(classified.Count==all.Length-unknown,game+" classification "+classified.Count+"/"+all.Length);
+                    int imports=game=="BG2EE" ? 13 : 0;
+                    Check(classified.Count==all.Length-imports,game+" classification "+classified.Count+"/"+all.Length);
+                    if(imports>0)
+                    {
+                        Box(d,"Mode").SelectedIndex=6;
+                        foreach(QuestFlow f in List(d).Items) Check(classified.Add(f),"duplicate import");
+                    }
+                    Check(classified.SetEquals(all),game+" incomplete directory");
                     Console.WriteLine("COVERAGE "+game+" "+classified.Count+"/"+all.Length);
                 }
             });
@@ -783,12 +789,13 @@ namespace ThreeRealms
                             language.SelectedIndex=0;
                             Check(selected==d.Selection && Box(d,"Mode").Text=="全部任務","matrix Chinese");
                             var counts=new List<int>();
-                            foreach(int kind in new[]{1,2,4})
+                            foreach(int kind in game=="BG2EE" ? new[]{1,2,4,6} : new[]{1,2,4})
                             {
                                 Box(d,"Mode").SelectedIndex=kind;
                                 counts.Add(List(d).Items.Count);
                             }
-                            Console.WriteLine("BOOK "+game+" "+b+" total="+total+" main/side/companion="+String.Join("/",counts));
+                            Check(counts.Sum()==total,"missing category "+game+" "+b);
+                            Console.WriteLine("BOOK "+game+" "+b+" total="+total+" main/side/companion"+(game=="BG2EE" ? "/imports" : "")+"="+String.Join("/",counts));
                             Box(d,"Mode").SelectedIndex=0;
                         }
                         Console.WriteLine("MATRIX "+game+" ms "+elapsed.ElapsedMilliseconds);

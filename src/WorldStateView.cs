@@ -288,7 +288,7 @@ namespace ThreeRealms
                             if(mode==QuestFlowDialog.Inspection.Guide)
                             {
                                 using(var guide=new QuestGuideDialog(Font,QuestFlow.For(game.Id),flow,step,snapshot,slot,otherSlot,
-                                    observed.Game.Globals,other,lookup,FindRule,resources,Ui,()=>active() && snapshot==index,progress,dialog.SavedHeading,observed==before ? null : draft))
+                                    observed.Game.Globals,other,lookup,FindRule,resources,Ui,()=>active() && snapshot==index,progress,dialog.SavedHeading,observed==before ? null : draft,dialog.AllowPreview))
                                     if(InspectVersion(guide,dialog)==DialogResult.OK && active() && guide.Position>=0)
                                         dialog.JumpFromGuide(guide.Position,snapshot);
                                 return active() ? snapshot : null;

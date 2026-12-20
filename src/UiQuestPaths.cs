@@ -177,7 +177,7 @@ namespace ThreeRealms
             story.Add("拜萊菲特的對話記入凱拉留在他一方的結果。","Belhifet's dialogue records that Caelar stayed on his side.");
             story.Add("凱拉同意並肩作戰","Caelar Agrees to Fight Alongside You");
             story.Add("凱拉應允幫助主角。這筆值可供凱拉與終戰區域腳本讀取，實際隊伍成員另看當局。","Caelar agrees to help the protagonist. Her script and the final battle area can read this value. Check the current party roster for actual membership.");
-            story.Add("凱拉反抗並遇害","Caelar Defies Belhifet and Is Killed");
+            story.Add("進入凱拉反抗的過場","Start the scene where Caelar defies Belhifet");
             story.Add("凱拉對話選中反抗遇害的過場，敵人死亡及終戰結算還有獨立條件。","Caelar's dialogue selects the cutscene in which she defies Belhifet and dies. Enemy deaths and the final battle resolution have separate checks.");
 
             // BGEE 154
@@ -301,6 +301,12 @@ namespace ThreeRealms
             story.Add("蓋蘭可在合作付款對話寫入此值，後續要去見艾朗。","Gaelan can set this value during the payment dialogue. The next step is to meet Aran.");
             story.Add("艾朗交代碼頭差事","Aran Assigns the Docks Job");
             story.Add("艾朗安排見幕克並調查碼頭，對話可發戒指 RING07 和護符 AMUL21。","Aran sends you to meet Mook and investigate the Docks. His dialogue can award ring RING07 and amulet AMUL21.");
+            story.Add("艾朗派你追查背叛者","Aran Sends You After the Defectors");
+            story.Add("去尋找賈洛士與凱漢，回報後再向艾朗確認墓園任務。","Find Jaylos and Caehan. Report to Aran and ask about the Graveyard.");
+            story.Add("芭荻交代碼頭差事","Bodhi Assigns the Docks Job");
+            story.Add("到碼頭區取回走私貨物，交給芭荻後再選第二項差事。","Retrieve the smuggled goods in the Docks and return them to Bodhi before choosing a second job.");
+            story.Add("芭荻要你對付艾朗","Bodhi Sends You After Aran");
+            story.Add("向芭荻核對影賊據點的任務。單憑此階段無法分辨第二項差事的選擇。","Ask Bodhi about the Shadow Thieves' guildhall. This stage alone does not identify your second job.");
             story.Add("艾朗交代墓園差事","Aran Assigns the Graveyard Job");
             story.Add("追查背叛者的任務後，艾朗指示到墓園清除吸血鬼。","After the job investigating the defectors, Aran sends you to clear out the vampires in the Graveyard.");
             story.Add("答應與芭荻合作","Agree to Work with Bodhi");

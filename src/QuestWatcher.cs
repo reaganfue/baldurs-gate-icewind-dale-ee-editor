@@ -133,7 +133,12 @@ namespace ThreeRealms
             else if(wasStale!=stale)
             {
                 if(!verified || wasStale) SetEvidence(observed.Game,index);
-                else RenderSelection();
+                else
+                {
+                    chart.Translate(ui);
+                    MarkChart();
+                    RenderSelection();
+                }
             }
             SyncCaption();
         }

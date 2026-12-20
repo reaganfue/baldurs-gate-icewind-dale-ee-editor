@@ -84,6 +84,7 @@ namespace ThreeRealms
                 mode.Items.Clear();
                 mode.Items.AddRange(ui.English ? new[]{"All quests","Main quests","Side quests","People","Companion quests","Variables"} :
                     new[]{"全部任務","主線","支線","人物","夥伴任務","變數"});
+                if(gameId=="BG2EE") mode.Items.Add(T("跨代繼承","Cross-game imports"));
                 mode.SelectedIndex=selected;
                 mode.AccessibleName=T("查詢分類","Query type");
                 branch.AccessibleName=T("分支","Branch");
@@ -102,7 +103,7 @@ namespace ThreeRealms
             {
                 subject.Items.Clear(); subjects.Clear(); subjects.Add(null);
                 int type=mode.SelectedIndex;
-                subject.Enabled=type>=3;
+                subject.Enabled=type>=3 && type<=5;
                 subject.AccessibleName=type==5 ? T("變數代碼","Variable") : T("人物","Person");
                 if(type==5)
                 {

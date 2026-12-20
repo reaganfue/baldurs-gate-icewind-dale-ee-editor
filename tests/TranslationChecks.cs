@@ -212,7 +212,8 @@ namespace ThreeRealms
             if(args.Contains("--strict") && Missing.Count!=0) return 1;
             // IWDEE checks its own catalog in IwdStoryChecks. The shared zero-count label
             // removes exactly BGEE/choice XVARTSDEAD=0 from the previous gap list.
-            if(total!=13434 || Missing.Count!=8655 || English.Text("死亡計數為零")!="Death count is zero" ||
+            // Three guild assignments add nine translated fields (kind, title, note).
+            if(total!=13443 || Missing.Count!=8655 || English.Text("死亡計數為零")!="Death count is zero" ||
                 fingerprint!="4DBA61E78FFB80C6CA02863112CE0D582BB1DCEBFFFCD660B9E57CFF7EB04E04")
             {
                 Console.WriteLine("FAIL source field count or translation gaps changed. Review --list against the previous revision.");
