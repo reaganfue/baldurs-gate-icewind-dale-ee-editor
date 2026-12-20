@@ -276,11 +276,18 @@ namespace ThreeRealms
         }
         static void CheckCaptions(EditorForm editor,ComboBox language)
         {
+            // Render the selected game title before capturing the source controls.
             language.SelectedIndex=1;
-            var labels=Labels(editor).Where(s=>!String.IsNullOrWhiteSpace(s)).ToArray();
-            var gaps=labels.Where(s=>s.Any(c=>c>='\u3400' && c<='\u9fff')).ToArray();
-            Console.WriteLine("Editor captions {0}/{1}",labels.Length-gaps.Length,labels.Length);
-            Need(labels.Length>0 && gaps.Length==0,"Untranslated captions: "+String.Join(" / ",gaps));
+            language.SelectedIndex=0;
+            var original=Labels(editor).ToArray();
+            language.SelectedIndex=1;
+            var labels=Labels(editor).ToArray();
+            Need(original.Length==labels.Length,"Control count changed when switching language");
+            var fields=Enumerable.Range(0,original.Length).Where(i=>!String.IsNullOrWhiteSpace(original[i])).ToArray();
+            var gaps=fields.Where(i=>String.IsNullOrWhiteSpace(labels[i]) ||
+                labels[i].Any(c=>c>='\u3400' && c<='\u9fff')).Select(i=>original[i]).ToArray();
+            Console.WriteLine("Editor captions {0}/{1}",fields.Length-gaps.Length,fields.Length);
+            Need(fields.Length>0 && gaps.Length==0,"Untranslated captions: "+String.Join(" / ",gaps));
         }
 
         [STAThread]
