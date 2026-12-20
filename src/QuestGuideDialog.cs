@@ -10,10 +10,11 @@ namespace ThreeRealms
         readonly QuestFlow flow;
         readonly UiLanguage ui;
         readonly IwdProgress progress;
+        readonly Func<QuestFlow,QuestStep,string> savedHeading;
         readonly QuestFlow[] charts;
         readonly WorldReferences index;
         readonly ResourceCatalog catalog;
-        readonly GlobalVariables local,other;
+        readonly GlobalVariables local,other,draft;
         readonly Func<string,WorldEntry> lookup;
         readonly Func<string,StoryRule> rule;
         readonly ComboBox filter=BagLayout.Choices("篩選任務節點"),places=BagLayout.Choices("本機判斷位置");
@@ -31,8 +32,10 @@ namespace ThreeRealms
 
         internal QuestGuideDialog(Font font,QuestFlow[] charts,QuestFlow flow,QuestStep step,WorldReferences index,string slot,string comparison,
             GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,ResourceCatalog catalog,UiLanguage ui,Func<bool> current,
-            IwdProgress progress=null)
+            IwdProgress progress=null,Func<QuestFlow,QuestStep,string> savedHeading=null,GlobalVariables draft=null)
         {
+            this.draft=draft;
+            this.savedHeading=savedHeading;
             this.ui=ui;
             this.progress=progress;
             this.flow=flow;
@@ -241,8 +244,10 @@ namespace ThreeRealms
                 }
                 mode.SelectedIndex=sourceMode>=0 && sourceMode<mode.Items.Count ? sourceMode : 0;
                 string checkpoint=progress==null ? "" : progress.Review(s.Key,s.Value,ui);
-                detail.Text=(checkpoint.Length==0 ? "" : checkpoint+"\r\n\r\n")+Advice(s)+"\r\n\r\n"+ui.Text("選取節點")+"　"+ui.Text(s.Title)+"\r\n"+s.Key+"　"+s.Source+"\r\n"+
-                    ui.Compare(rule(s.Key),local,other)+"\r\n\r\n"+ui.Text(s.Note);
+                string preview=draft==null ? "" : ui.English ? "Draft preview and sources (previous editor revision)\r\n" :
+                    "草稿預覽與來源核對（編輯基準已變更）\r\n";
+                detail.Text=(savedHeading==null ? "" : savedHeading(flow,s))+(checkpoint.Length==0 ? "" : checkpoint+"\r\n\r\n")+preview+Advice(s)+"\r\n\r\n"+ui.Text("選取節點")+"　"+ui.Text(s.Title)+"\r\n"+s.Key+"　"+s.Source+"\r\n"+
+                    ui.Compare(rule(s.Key),local,other,draft)+"\r\n\r\n"+ui.Text(s.Note);
             }
             mode.Enabled=mode.Items.Count>1;
             ShowLocations(place);

@@ -43,6 +43,14 @@ namespace ThreeRealms
             if (Fingerprint() != quickStamp) throw new IOException(Conflict);
         }
 
+        internal bool ValidForGuide(SaveSession original)
+        {
+            if(!Names.Equals(Target,original.Target) || original.full && !full) return false;
+            // A standalone GAM is supported. Never downgrade a complete slot to one
+            // while the game is replacing its area archive.
+            return (!full && !Cloud) || IwdContainers.Read(this,null,null).ArchiveRead;
+        }
+
         internal bool ExternallyChanged()
         {
             try { return Fingerprint() != quickStamp; }

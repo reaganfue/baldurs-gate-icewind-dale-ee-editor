@@ -56,6 +56,13 @@ namespace ThreeRealms
             ForeColor = ReferenceUi.Ink;
             KeyPreview = true;
             world = new WorldStateView(prefs);
+            world.SlotChanged+=delegate(SaveSession changed) {
+                if(session!=changed) return;
+                conflict=true;
+                EnableState();
+                SetNote("偵測到存檔變動。已保留編輯內容，請先重新載入。",
+                    "Save changed. Your draft was preserved. Reload before saving.");
+            };
             world.Changed += delegate {
                 EnableState();
                 if (!conflict) SetNote(session != null && session.Game.Globals.HasChanges

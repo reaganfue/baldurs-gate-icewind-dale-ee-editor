@@ -19,9 +19,8 @@ namespace ThreeRealms
             }
         }
 
-        string Fish(bool en)
+        internal bool FishRoutes()
         {
-            const string key="DAMIEN_QUEST";
             const string fish="PartyHasItem(\"fish\")", take="TakePartyItem(\"fish\")";
             const string returning="NumTimesTalkedToGT(0)\nGlobal(\"Damien_Quest\",\"GLOBAL\",0)";
             const string handover="SetGlobal(\"Damien_Quest\",\"GLOBAL\",2)\nAddXP2DA(\"Level_1_Easy\")\n"+
@@ -32,7 +31,14 @@ namespace ThreeRealms
                 !PlayerReply("DDAMIEN",7,17,8,"","") || !PlayerReply("DDAMIEN",7,18,5,"","",take) ||
                 !PlayerReply("DDAMIEN",8,19,5,"","",take) ||
                 !PlayerReply("DDAMIEN",5,13,-1,"","",handover) ||
-                !PlayerReply("DDAMIEN",8,20,-1,"","","SetGlobal(\"Damien_Quest\",\"GLOBAL\",1)")) return null;
+                !PlayerReply("DDAMIEN",8,20,-1,"","","SetGlobal(\"Damien_Quest\",\"GLOBAL\",1)")) return false;
+            return true;
+        }
+
+        string Fish(bool en)
+        {
+            const string key="DAMIEN_QUEST";
+            if(!FishRoutes()) return null;
             int? stage=Value(key), saved=SavedSideStage(key);
             bool returned=save.SavedJournal(2).Contains(34119), active=save.SavedJournal(1).Contains(34144);
             bool conflict=(returned && (active || (saved.HasValue && saved!=2))) || (saved==2 && active);
@@ -60,9 +66,8 @@ namespace ThreeRealms
                     : "帶著魚可在初談 S2/R5 或重談 S6/R14 交還。S6/R15 要求報酬後，可在 S7/R17 或 R18 選擇，S8/R19 仍可改口歸還，最後在 S5/R13 道別。");
         }
 
-        string Wine(bool en)
+        internal bool WineRoutes()
         {
-            const string key="DRUNK_QUEST";
             const string delivery="SetGlobal(\"Drunk_Quest\",\"GLOBAL\",3)\nGivePartyGold(6)\nAddXP2DA(\"Level_1_Easy\")\n"+
                 "DisplayStringNoNameDlg(Myself,14968)\nTakePartyItem(\"Wine\")\nAddJournalEntry(34194,QUEST_DONE)\nEraseJournalEntry(34187)";
             const string advice="SetGlobal(\"Drunk_Quest\",\"GLOBAL\",3)\nAddXP2DA(\"Level_1_Easy\")\n"+
@@ -75,10 +80,17 @@ namespace ThreeRealms
                 !PlayerReply("DOLDJED",2,11,11,"",speaker) || !PlayerReply("DOLDJED",12,39,11,"",speaker) ||
                 !PlayerReply("DOLDJED",4,19,7,"",wine) || !PlayerReply("DOLDJED",6,24,7,"",wine) ||
                 !PlayerReply("DOLDJED",8,30,7,declined,wine) || !PlayerReply("DOLDJED",8,31,5,declined,"!"+wine) ||
-                !PlayerReply("DOLDJED",11,37,-1,"","",advice)) return null;
+                !PlayerReply("DOLDJED",11,37,-1,"","",advice)) return false;
             for(int reply=26;reply<=28;reply++)
                 if(!PlayerReply("DOLDJED",7,reply,-1,accepted+"\n"+wine,"",delivery))
-                    return null;
+                    return false;
+            return true;
+        }
+
+        string Wine(bool en)
+        {
+            const string key="DRUNK_QUEST";
+            if(!WineRoutes()) return null;
 
             int? stage=Value(key), saved=SavedSideStage(key);
             string head=Changes(key,en)+Field(key,en)+" · DOLDJED.DLG\r\n";

@@ -46,10 +46,10 @@ namespace ThreeRealms
                     "If you change your mind after declining, agree to get the wine. If you already have it, you can hand it over."),
                 S(2, "Drunk_Quest", 3, "DOLDJED.DLG", "把酒交給老傑德", "Give Old Jed the bottle",
                     "在身上有酒時回老傑德身邊，選擇交酒。他會收下瓶子，日誌另記完成。",
-                    "Take a bottle back to Old Jed and hand over the wine. He takes the bottle and the journal records the delivery."),
+                    "Take a bottle back to Old Jed and hand over the wine. He takes the bottle and the journal records the delivery.",journal:34194),
                 S(1, "Drunk_Quest", 3, "DOLDJED.DLG", "勸老傑德重新看待喝酒的習慣", "Advise Old Jed about his drinking",
                     "改由智力至少 16、魅力至少 15 的隊員說話。選擇酒只是他失去青春的象徵，聽完他的感謝再道別。這條路不用買酒。",
-                    "Use a speaker with at least 16 Intelligence and 15 Charisma. Explain that wine symbolizes his lost youth and let him finish thanking you. This route needs no bottle."));
+                    "Use a speaker with at least 16 Intelligence and 15 Charisma. Explain that wine symbolizes his lost youth and let him finish thanking you. This route needs no bottle.",journal:34189));
 
             Person("DAMIEN", "達米恩", "Damien",
                 "加斯帕的兒子。東避風港湖岸出現怪物時丟下漁獲逃跑，後來會向父親說明旅人怎麼處理找回的魚。",

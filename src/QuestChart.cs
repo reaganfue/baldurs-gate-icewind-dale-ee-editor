@@ -11,12 +11,12 @@ namespace ThreeRealms
         sealed class Node : Button
         {
             internal int ParentNumber,Depth;
-            internal bool Active,Match,Shared;
+            internal bool Active,Match,Shared,Dim;
             internal string Caption,ValueText,Number,Actual,Key;
             internal QuestStep Step;
             protected override void OnPaint(PaintEventArgs e)
             {
-                Color ink=Active ? Color.White : ReferenceUi.Ink;
+                Color ink=Active ? Color.White : Dim ? ReferenceUi.Muted : ReferenceUi.Ink;
                 Color accent=Active ? ReferenceUi.Gold : Match ? Color.FromArgb(28,108,87) : ReferenceUi.Muted;
                 e.Graphics.Clear(Active ? ReferenceUi.Plum : Match ? Color.FromArgb(232,246,239) : Color.White);
                 using(var pen=new Pen(Focused ? ReferenceUi.Gold : Active ? ReferenceUi.Plum : Color.FromArgb(211,203,211),Focused ? 2 : 1))
@@ -86,6 +86,17 @@ namespace ThreeRealms
                 node.AccessibleDescription=node.ParentNumber==0 ? (ui.English ? "Start" : "起始項") :
                     (ui.English ? "From step " : "來自節點 ")+node.ParentNumber;
                 node.Invalidate();
+            }
+        }
+        internal void Mark(Func<int,string> caption,Func<int,bool> included)
+        {
+            for(int i=0;i<nodes.Length;i++)
+            {
+                var n=nodes[i];
+                n.Dim=!included(i);
+                n.ValueText=caption(i)+" · "+n.ValueText;
+                n.AccessibleName=n.Number+" "+n.Caption+" "+n.Key+" "+n.ValueText;
+                n.Invalidate();
             }
         }
         internal void Highlight(int position)

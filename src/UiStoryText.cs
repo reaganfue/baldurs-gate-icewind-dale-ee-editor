@@ -223,11 +223,11 @@ namespace ThreeRealms
             if(!saved && !row.Value.HasValue && row.Changed) return "Pending deletion";
             return Describe(rule,saved ? row.Original : row.Value);
         }
-        internal string Compare(StoryRule rule,GlobalVariables local,GlobalVariables other)
+        internal string Compare(StoryRule rule,GlobalVariables local,GlobalVariables other,GlobalVariables draft=null)
         {
-            if(!English) return StoryValues.Compare(rule,local,other);
+            if(!English) return StoryValues.Compare(rule,local,other,draft);
             var row=local.Find(rule.Key);
-            return "Saved: "+Value(rule,row,true)+"\r\nDraft: "+Value(rule,row)+
+            return "Saved: "+Value(rule,row,true)+"\r\nDraft: "+Value(rule,draft==null ? row : draft.Find(rule.Key))+
                 "\r\nCompare: "+(other==null ? "None selected" : Value(rule,other.Find(rule.Key)));
         }
         internal string Draft(StoryRule rule,GlobalVariable row)

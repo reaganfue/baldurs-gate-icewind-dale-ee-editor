@@ -48,6 +48,8 @@ namespace ThreeRealms
             return new SaveData((byte[])raw.Clone());
         }
 
+        internal SaveData SavedCopy() { return Parse(original); }
+
         private SaveData(byte[] data)
         {
             original = data;

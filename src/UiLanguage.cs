@@ -169,6 +169,7 @@ namespace ThreeRealms
             {"數值相符","Matching value"},
             {"與對照有差異","Differences"},
             {"回原分支","Return"},
+            {"攻略查詢…","Quest lookup…"},
             {"跨篇查看","Switch campaign"},
             {"上一筆","Previous"},
             {"下一筆","Next"},

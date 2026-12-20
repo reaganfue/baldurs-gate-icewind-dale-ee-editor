@@ -122,7 +122,7 @@ namespace ThreeRealms
                 DlgText(r.ActionText, action, r.HasAction));
         }
 
-        private static bool LlewRoutes(WorldReferences index)
+        internal static bool LlewRoutes(WorldReferences index)
         {
             const string collect = "!GlobalTimerNotExpired(\"Llew_Timer\",\"GLOBAL\")\nGlobal(\"Llew_Shield\",\"GLOBAL\",1)";
             const string grant = "SetGlobal(\"Llew_Shield\",\"GLOBAL\",2)\nGiveItemCreate(\"BeetShld\",LastTalkedToBy,1,1,1)";

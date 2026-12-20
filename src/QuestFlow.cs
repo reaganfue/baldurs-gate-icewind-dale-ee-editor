@@ -7,13 +7,13 @@ namespace ThreeRealms
     // It groups evidence for reading, never implies automatic progression or a write.
     internal sealed class QuestStep
     {
-        internal readonly int Parent, Reply;
+        internal readonly int Parent, Reply, Journal;
         internal readonly int? Value;
         internal readonly string Kind,Title,Key,Source,Note;
-        internal QuestStep(int parent,string kind,string title,string key,int? value,string source,string note,int reply=-1)
+        internal QuestStep(int parent,string kind,string title,string key,int? value,string source,string note,int reply=-1,int journal=-1)
         {
             Parent=parent;
-            Reply=reply;
+            Reply=reply;Journal=journal;
             Kind=kind;
             Title=title;
             Key=key;
@@ -67,10 +67,10 @@ namespace ThreeRealms
             if(!original && !row.Value.HasValue && row.Changed) return "待刪除";
             return rule.Describe(original ? row.Original : row.Value);
         }
-        internal static string Compare(StoryRule rule,GlobalVariables current,GlobalVariables other)
+        internal static string Compare(StoryRule rule,GlobalVariables current,GlobalVariables other,GlobalVariables draft=null)
         {
             var row=current.Find(rule.Key);
-            return "已存　"+Describe(rule,row,true)+"\r\n草稿　"+Describe(rule,row)+
+            return "已存　"+Describe(rule,row,true)+"\r\n草稿　"+Describe(rule,draft==null ? row : draft.Find(rule.Key))+
                 "\r\n對照　"+(other==null ? "未選對照" : Describe(rule,other.Find(rule.Key)));
         }
     }

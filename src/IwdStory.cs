@@ -53,10 +53,10 @@ namespace ThreeRealms
         {
             maps.Add(new QuestFlow(book,title,summary,steps));
         }
-        static QuestStep S(int parent,string key,int value,string source,string zh,string en,string note,string hint,int reply=-1)
+        static QuestStep S(int parent,string key,int value,string source,string zh,string en,string note,string hint,int reply=-1,int journal=-1)
         {
             return new QuestStep(parent,parent==0 ? T("線索起點","Starting clue") : T("後續線索","Follow-up clue"),
-                T(zh,en),key,value,source,T(note,hint),reply);
+                T(zh,en),key,value,source,T(note,hint),reply,journal);
         }
         static void Person(string script,string name,string alias,string zh,string en,string keys,string dialogue)
         {
