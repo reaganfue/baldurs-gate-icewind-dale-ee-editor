@@ -279,7 +279,7 @@ namespace ThreeRealms
                                 return active() ? snapshot : null;
                             }
                             using(var report=new BranchDiagnosis(Font,snapshot,step.Key,step.Source,step.Value,null,
-                                Ui.Text(step.Title)+(step.Value.HasValue ? "　"+Ui.Text("參照")+" "+step.Value : ""),slot,otherSlot,lookup,FindRule,Ui,progress))
+                                Ui.Text(step.Title)+(step.Value.HasValue ? "　"+Ui.Text("參照")+" "+step.Value : ""),slot,otherSlot,lookup,FindRule,Ui,progress,game.Id=="IWDEE" ? step.Reply : -1))
                                 Inspect(report,dialog);
                             return active() ? snapshot : null;
                         };

@@ -21,7 +21,7 @@ namespace ThreeRealms
 
         internal BranchDiagnosis(Font font, WorldReferences index, string key, string source, int? value,
             WorldReference focus, string title, string slot, string comparison, Func<string,WorldEntry> lookup,
-            Func<string,StoryRule> findRule,UiLanguage language=null,IwdProgress progress=null)
+            Func<string,StoryRule> findRule,UiLanguage language=null,IwdProgress progress=null,int reply=-1)
         {
             ui=language ?? new UiLanguage();
             Name="BranchDiagnosis";
@@ -65,6 +65,7 @@ namespace ThreeRealms
             };
             filter.SelectedIndex=0;
             var options=BranchEvidence.Locate(index,key,source,value,focus);
+            if(reply>=0) options=BranchEvidence.ForReply(index,options,reply);
             foreach(var place in options) places.Items.Add(place);
             line.Controls.Add(ReferenceUi.Caption((ui.English ? "Locations (" : "候選位置（")+options.Length+(ui.English ? ")" : "）")),0,0);
             line.Controls.Add(places,1,0);

@@ -20,12 +20,15 @@ namespace ThreeRealms
             AddDale();
             AddDeep();
             AddDaleJourneys();
+            AddDaleEncounters();
             campaign=T(Winter,"Heart of Winter");
             AddWinter();
             AddWinterJourneys();
+            AddWinterEncounters();
             campaign=T(Trials,"Trials of the Luremaster");
             AddTrials();
             AddTrialsJourneys();
+            AddTrialsEncounters();
         }
 
         internal static StoryRule[] Rules { get { return rules.ToArray(); } }
@@ -50,10 +53,10 @@ namespace ThreeRealms
         {
             maps.Add(new QuestFlow(book,title,summary,steps));
         }
-        static QuestStep S(int parent,string key,int value,string source,string zh,string en,string note,string hint)
+        static QuestStep S(int parent,string key,int value,string source,string zh,string en,string note,string hint,int reply=-1)
         {
             return new QuestStep(parent,parent==0 ? T("線索起點","Starting clue") : T("後續線索","Follow-up clue"),
-                T(zh,en),key,value,source,T(note,hint));
+                T(zh,en),key,value,source,T(note,hint),reply);
         }
         static void Person(string script,string name,string alias,string zh,string en,string keys,string dialogue)
         {

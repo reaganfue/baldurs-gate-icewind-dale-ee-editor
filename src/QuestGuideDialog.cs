@@ -257,8 +257,8 @@ namespace ThreeRealms
             locations=step==null ? new BranchEvidence[0] : mode.SelectedIndex==1 ? writers : mode.SelectedIndex==2 ?
                 readers : BranchEvidence.Locate(index,step.Key,step.Source,step.Value);
             if(mode.SelectedIndex==0 && step.Reply>=0)
-                locations=locations.Where(p=>p.Exact && p.Route!=null && p.Route.Transition==step.Reply &&
-                    index.DialogueState(p.Source,p.State).Contains(p.Route)).ToArray();
+                locations=BranchEvidence.ForReply(index,locations,step.Reply);
+
             foreach(var p in locations) places.Items.Add(mode.SelectedIndex==0 ? p.Describe(ui.Evidence) : p.Source+"　"+ui.Evidence(p.Label));
             places.Enabled=locations.Length>0;
             if(places.Enabled) places.SelectedIndex=place>=0 && place<locations.Length ? place : 0;

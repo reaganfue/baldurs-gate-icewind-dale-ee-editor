@@ -32,13 +32,22 @@ namespace ThreeRealms
 
         static byte[] Store(string code,uint amount)
         {
-            var store=new byte[0x9c+28];
+            return Store(Tuple.Create(code,amount));
+        }
+
+        static byte[] Store(params Tuple<string,uint>[] rows)
+        {
+            var store=new byte[0x9c+28*rows.Length];
             Encoding.ASCII.GetBytes("STORV1.0").CopyTo(store,0);
             store[8]=5;
             store[0x34]=0x9c;
-            store[0x38]=1;
-            Encoding.ASCII.GetBytes(code).CopyTo(store,0x9c);
-            BitConverter.GetBytes(amount).CopyTo(store,0x9c+0x14);
+            BitConverter.GetBytes(rows.Length).CopyTo(store,0x38);
+            for(int i=0;i<rows.Length;i++)
+            {
+                int row=0x9c+28*i;
+                Encoding.ASCII.GetBytes(rows[i].Item1).CopyTo(store,row);
+                BitConverter.GetBytes(rows[i].Item2).CopyTo(store,row+0x14);
+            }
             return store;
         }
 
@@ -224,6 +233,109 @@ namespace ThreeRealms
                 "case-insensitive duplicate cloud SAV yields no evidence");
         }
 
+        static byte[] InjectBag(byte[] gam,ItemInfo placeholder,string bag)
+        {
+            // Containers cannot be added through the editor. Substitute the code in
+            // a newly added party inventory entry in the isolated fixture.
+            var draft=SaveData.Parse(gam);
+            var actor=draft.Actors.First(a=>new Inventory(a.Creature).FreeSpaces>0);
+            byte[] creature=new Inventory(actor.Creature).Add(placeholder,1);
+            var added=new Inventory(creature).Entries.Last();
+            int codeOffset=BitConverter.ToInt32(creature,0x2bc)+20*added.Index;
+            Array.Clear(creature,codeOffset,8);
+            Encoding.ASCII.GetBytes(bag).CopyTo(creature,codeOffset);
+            actor.Creature=creature;
+            return draft.Bytes;
+        }
+
+        static void NestedCases(string root,ResourceCatalog catalog,byte[] gam,byte[] gamWithoutBag,WorldReferences index)
+        {
+            const string quest="SKULL1";
+            const string inner="BAG04";
+            var area=Encoding.ASCII.GetBytes("AREAV1.0nested");
+            var rootBag=Member("BAGH01.STO",Store(inner,1));
+            var otherBag=Member("BAGH02.STO",Store());
+            var innerBag=Member(inner+".STO",Store(quest,1));
+            var archive=Sav(rootBag,otherBag,innerBag,Member("AR9717.ARE",area));
+            var session=new SaveSession(Local(root,"nested",gam,archive));
+            var result=Read(session,catalog);
+            Check(result.Find(quest)=="BAGH01 > BAG04",
+                "WV-221 unique nested path expected BAGH01 > BAG04, found ["+result.Find(quest)+"]");
+            Check(result.Find(inner)=="BAGH01" && result.DungeonArea!=null && result.DungeonArea.SequenceEqual(area),
+                "WV-221 parent stock and same-slot area are independent of nesting");
+            session.Game.Globals.Set("MASTER_QUEST",4);
+            var progress=new IwdProgress(session,index,catalog);
+            var review=progress.Review("AR9717_visited",1,new UiLanguage("en"));
+            Check(review.Contains("SKULL1 in BAGH01 > BAG04") && review.Contains("take it out") && !review.Contains("S4/R9 Met"),
+                "WV-221 nested path is an actionable clue without satisfying hand-in");
+
+            var deepBag=Member("GEMBG04.STO",Store(quest,1));
+            var deepParent=Member(inner+".STO",Store("GEMBG04",1));
+            string cloud=Path.Combine(root,"nested.cloud");
+            using(var zip=ZipFile.Open(cloud,ZipArchiveMode.Create))
+            {
+                Entry(zip,"BALDUR.GAM",gam);
+                Entry(zip,"BALDUR.SAV",Sav(rootBag,otherBag,deepParent,deepBag));
+            }
+            Check(Read(new SaveSession(cloud),catalog).Find(quest)=="BAGH01 > BAG04 > GEMBG04",
+                "WV-221 three containers in the same cloud slot");
+            Check(Read(new SaveSession(Local(root,"nested-unheld",gamWithoutBag,archive)),catalog).Find(quest)=="",
+                "WV-221 unheld root and its children are excluded");
+            Check(Read(new SaveSession(Local(root,"nested-zero",gam,
+                Sav(Member("BAGH01.STO",Store(inner,0)),otherBag,innerBag))),catalog).Find(quest)=="",
+                "WV-221 zero-count nested bag is not reachable");
+
+            var merchant=Store(quest,1);
+            merchant[8]=0;
+            var badInner=(byte[])innerBag.Clone();
+            badInner[badInner.Length-1]^=1;
+            var rejected=new Dictionary<string,byte[]> {
+                {"nested-merchant",Sav(rootBag,otherBag,Member(inner+".STO",merchant))},
+                {"nested-ordinary-item",Sav(Member("BAGH01.STO",Store("MIRROR",1)),otherBag,Member("MIRROR.STO",Store(quest,1)))},
+                {"nested-multiple-amount",Sav(Member("BAGH01.STO",Store(inner,2)),otherBag,innerBag)},
+                {"nested-repeated-row",Sav(Member("BAGH01.STO",Store(Tuple.Create(inner,1U),Tuple.Create(inner,1U))),otherBag,innerBag)},
+                {"nested-duplicate-stock",Sav(rootBag,otherBag,innerBag,Member("bag04.sto",Store(quest,1)))},
+                {"nested-shared",Sav(rootBag,Member("BAGH02.STO",Store(inner,1)),innerBag)},
+                {"nested-ambiguous-target",Sav(rootBag,Member("BAGH02.STO",Store(quest,1)),innerBag)},
+                {"nested-cycle",Sav(rootBag,otherBag,Member(inner+".STO",Store(Tuple.Create(quest,1U),Tuple.Create("BAGH01",1U))))},
+                {"nested-corrupt-member",Sav(rootBag,otherBag,badInner)},
+                {"nested-truncated",archive.Take(archive.Length-1).ToArray()}
+            };
+            foreach(var row in rejected)
+            {
+                var evidence=Read(new SaveSession(Local(root,row.Key,gam,row.Value)),catalog);
+                Check(evidence.Find(quest)=="" && (row.Key=="nested-ordinary-item" || evidence.Unknown),
+                    "WV-221 excludes "+row.Key);
+            }
+            var draft=SaveData.Parse(gam);
+            var actor=draft.Actors.First(a=>new Inventory(a.Creature).FreeSpaces>0);
+            actor.Creature=new Inventory(actor.Creature).Add(catalog.Find(quest),1);
+            var both=new SaveSession(Local(root,"nested-direct-item",draft.Bytes,archive));
+            both.Game.Globals.Set("MASTER_QUEST",4);
+            string separate=new IwdProgress(both,index,catalog).Review("AR9717_visited",1,new UiLanguage("en"));
+            Check(separate.Contains("SKULL1 held") && separate.Contains("SKULL1 in BAGH01 > BAG04") &&
+                separate.Contains("S4/R9 Not met"),
+                "WV-221 a directly held skull and a spare in a bag must show separately");
+            var duplicated=Read(new SaveSession(Local(root,"nested-direct-bag",InjectBag(gam,catalog.Find(quest),inner),Sav(rootBag,otherBag,
+                Member(inner+".STO",Store("MIRROR",1))))),catalog);
+            Check(duplicated.Unknown && duplicated.Find("MIRROR")=="","WV-221 same bag code is also directly held");
+            var ambiguousRoot=Read(new SaveSession(Local(root,"nested-duplicated-root",InjectBag(gam,catalog.Find(quest),"BAGH02"),
+                Sav(Member("BAGH01.STO",Store(Tuple.Create(inner,1U),Tuple.Create("MIRROR",1U))),
+                    Member("BAGH02.STO",Store(inner,1)),innerBag))),catalog);
+            Check(ambiguousRoot.Unknown && ambiguousRoot.Find(quest)=="" && ambiguousRoot.Find("MIRROR")=="BAGH01",
+                "WV-221 duplicated root may conflict with a nested path but leaves unrelated clues available");
+
+            string sav=Path.Combine(root,"nested","BALDUR.SAV");
+            var timestamp=File.GetLastWriteTimeUtc(sav);
+            var changed=(byte[])archive.Clone();
+            changed[changed.Length-1]^=1;
+            File.WriteAllBytes(sav,changed);
+            File.SetLastWriteTimeUtc(sav,timestamp);
+            Check(!session.ExternallyChanged() && Read(session,catalog).Find(quest)=="" &&
+                !progress.Review("AR9717_visited",1,new UiLanguage("en")).Contains("SKULL1 in BAGH01 > BAG04"),
+                "WV-221 same-size same-time external change invalidates nested clues");
+        }
+
         static int Main(string[] args)
         {
             if(args.Length!=3) throw new ArgumentException("Pass the isolated cloud directory, the IWDEE install and an isolated output directory.");
@@ -232,8 +344,11 @@ namespace ThreeRealms
             var catalog=ResourceCatalog.Open(args[1],"en_US");
             RealSlots(args[0],catalog);
             var gam=Slot.ReadGam(Path.Combine(args[0],"1.cloud"));
-            LocalCases(root,catalog,gam,Slot.ReadGam(Path.Combine(args[0],"11.cloud")),WorldReferences.Load(args[1],"en_US"));
+            var gamWithoutBag=Slot.ReadGam(Path.Combine(args[0],"11.cloud"));
+            var index=WorldReferences.Load(args[1],"en_US");
+            LocalCases(root,catalog,gam,gamWithoutBag,index);
             CloudCases(root,catalog,gam);
+            NestedCases(root,catalog,gam,gamWithoutBag,index);
             return failures==0 ? 0 : 1;
         }
     }

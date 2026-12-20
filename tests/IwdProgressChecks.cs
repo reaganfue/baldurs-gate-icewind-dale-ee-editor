@@ -68,6 +68,36 @@ namespace ThreeRealms
             });
         }
 
+        static void Pelts(WorldStateView world)
+        {
+            Get<TextBox>(world,"StorySearch").Text="CDPelts";
+            Open(world,"StoryFlow",form=>{
+                var map=(QuestFlowDialog)form;
+                Get<TextBox>(map,"FlowSearch").Text="CDPelts";
+                foreach(int reply in new[]{5,6})
+                {
+                    for(int n=0;n<4 && map.Selection.Reply!=reply;n++)
+                        Get<Button>(map,"FlowNextHit").PerformClick();
+                    Check(map.Selection.Reply==reply && map.Selection.Source=="DORRICK.DLG","selected pelt R"+reply);
+                    foreach(int language in new[]{0,1})
+                    {
+                        Get<ComboBox>(map,"UiLanguage").SelectedIndex=language;
+                        Open(map,"FlowGuide",guide=>{
+                            var places=Get<ComboBox>(guide,"GuidePlaces");
+                            Check(places.Items.Count==1 && places.Text.Contains(reply.ToString()),
+                                "guide keeps selected R"+reply+" language "+language);
+                        });
+                        Open(map,"FlowDiagnosis",report=>{
+                            var locations=Get<ComboBox>(report,"DiagnosisLocations");
+                            var current=locations.SelectedItem as BranchEvidence;
+                            Check(locations.Items.Count==1 && current!=null && current.Exact &&
+                                current.Route.Transition==reply,"diagnosis keeps selected R"+reply+" language "+language);
+                        });
+                    }
+                }
+            });
+        }
+
         // Replace item IDs in existing occupied slots. A second copy of one skull is not its counterpart.
         static void Equip(SaveData save,params string[] codes)
         {
@@ -122,9 +152,17 @@ namespace ThreeRealms
                     return failures==0 ? 0 : 1;
                 }
                 v.Set("Caravan_Quest",2);
+                Pelts(world);
                 v.Set("Llew_Shield",1);
                 v.Set("Llew_Timer",2000000000);
                 Route(world,"Llew_Shield",1,"存檔遊戲時間（刻度）","LLEW_TIMER (ticks) = 2000000000","DDIRTYLL.DLG");
+                v.Set("Llew_Shield",0);
+                Equip(save,"HIDEBEE");
+                save.Gold=9000;
+                Route(world,"Llew_Shield",1,"還差 1000","HIDEBEE held","S9/R30","short 1000");
+                v.Set("Nym_Shield",0);
+                Equip(save,"BEETSHLD");
+                Route(world,"Nym_Shield",1,"曾與尼姆交談","BEETSHLD held","S14/R54","S16/R58");
                 v.Set("Talk_Hailee",1);
                 v.Set("HAILEE_JOKE",2);
                 Route(world,"HAILEE_JOKE",2,"泰柏","S8/R19 Met","DHAILEE.DLG");

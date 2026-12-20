@@ -64,7 +64,10 @@ namespace ThreeRealms
                 save.Globals.Set(timer, -1);
                 Both(save, index, stage, "invalid timer", "計時器數值無效", prefix + " negative timer");
                 save.Globals.Set(stage, 2);
-                Both(save, index, stage, "collection is recorded", "已記錄領取", prefix + " collection takes priority over stale or invalid timer");
+                Both(save, index, stage, "Draft stage 2", "草稿階段 2", prefix + " preview cannot confirm collection");
+                Check(!Review(save,index,stage,true).Contains("collection is recorded") &&
+                    !Review(save,index,stage,false).Contains("已記錄領取"),prefix+" no collection verdict in a draft");
+                Both(SaveData.Parse(save.Bytes), index, stage, "collection is recorded", "已記錄領取", prefix + " collection takes priority over stale or invalid timer");
                 save.Globals.Set(stage, -1);
                 Both(save, index, stage, "unrecognized commission stage", "委託階段無法辨識", prefix + " negative stage");
                 save.Globals.Remove(stage);

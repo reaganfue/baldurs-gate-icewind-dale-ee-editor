@@ -55,6 +55,14 @@ namespace ThreeRealms
                 "貝翁委託隊伍到礦坑救桂洛。請回避難所確認桂洛是否抵達，守村後再和他交談。地區進度無法代替這兩次確認。",
                 "Beorn asks the party to rescue Guello from the mines. Check that Guello reaches the refuge, then speak to him again after defending the village. Area progress alone cannot verify either conversation.",
                 "DBEORN.DLG, DGUELLO.DLG"),
+            new NpcRelation("ORRICK", "CONLAN", Aid, "CDPelts",
+                "灰袍歐瑞克說他會和康蘭合作製作雪猿皮甲。先向米雷克問毛皮的用途，再帶 10 張雪猿皮和 2,500 金幣找歐瑞克。康蘭的毛皮收購是另一項交易。",
+                "Orrick the Gray says he will work with Conlan on the yeti hide armor. Ask Mirek about the pelts, then bring ten yeti pelts and 2,500 gold to Orrick. Selling pelts to Conlan is a separate transaction.",
+                "DMIREK.DLG, DORRICK.DLG, ORRICK.CRE, CONLAN.CRE"),
+            new NpcRelation("KUWEENOG", "ORRICK", Allegiance, "Know_Orrick Orrick_Help",
+                "維諾替灰袍歐瑞克打理塔樓。可向維諾問他的主人，或先在神殿聽古斯指路。進塔見到歐瑞克後，才由法師回答山口的問題。",
+                "Weenog tends Orrick the Gray's tower. Ask Weenog about his master or get directions from Gus at the temple. Orrick answers questions about the pass when you meet him in the tower.",
+                "DWEENOG.DLG, DORRICK.DLG, WEENOG.CRE"),
 
             new NpcRelation("HJOLLDER","WYLFDENE",NpcRelation.Conflict,"HJOLLDER_QUEST HJOLLDER_BANISHED Looked_Mirror",
                 "約勒戴爾反對威福丹出兵，遭放逐到埋骨島。回報古墓線索、取回部落勳章，再帶先知的冰鏡晉見威福丹。晉見、照鏡及揭穿各有條件。",
@@ -124,6 +132,14 @@ namespace ThreeRealms
                 "莫道夫會指路給想找祭司的人。問起獨林鎮的祭司後，到旅店對街的金色會所找昆恩。",
                 "Murdaugh gives directions to travelers who need a priest. Ask him where to find one, then visit Quinn at the Golden Lodge across from the inn.",
                 "DMURDAUG.DLG, DQUINN.DLG"),
+            new NpcRelation("SHAMGHO", "EDION", Lead, "Know_Edion Know_Edion_Wizard",
+                "先向漁人伊迪恩問身分，初次和斯卡達交談時就能問他為何容許伊迪恩留下。斯卡達知道伊迪恩是法師。想知道他的身世和病況，可另向伊迪恩追問。請用 DSKALD.DLG 辨認斯卡達，共用代號也見於其他幽靈薩滿。",
+                "Ask the fisherman Edion who he is before speaking to Skaldar for the first time. You can then ask why Skaldar lets him stay. Skaldar knows Edion is a wizard. Ask Edion himself about his past and illness. Identify Skaldar by DSKALD.DLG, since other ghost shamans share his script ID.",
+                "DSKALD.DLG, DEDION.DLG, SKALDAR.CRE, EDION.CRE"),
+            new NpcRelation("DIGBY", "EMMERICH", NpcRelation.Conflict, "Know_Emmerich",
+                "迪格比抱怨埃瑪奇反對獵人在森林設陷阱。可分別聽迪格比說他的生計和埃瑪奇說他的職責。這筆線索只關乎認識遊俠，獨林鎮命案和狼人調查另有紀錄。",
+                "Digby complains that Emmerich objects to the trappers' snares in the forest. Hear Digby's account of his livelihood and ask Emmerich about his duties. This clue identifies the ranger. The Lonelywood killings and the werewolf investigation have separate records.",
+                "DDIGBY.DLG, DEMMRCH.DLG, DIGBY.CRE"),
 
             new NpcRelation("HOBART","GBARD",Allegiance,"Know_Luremaster Know_Hobart_lackey",
                 "霍巴替誘惑大師把訪客帶到城堡。先與北門的幽魂交談，再向庭院藏身處的霍巴查問。深入洞窟後可向瑞凱沙查證霍巴的差事。這裡辨認的是 DHOBART.DLG 的招募者。",
@@ -152,7 +168,11 @@ namespace ThreeRealms
             new NpcRelation("CRIEK", "SHELHAI", NpcRelation.Bond, "AR9708_visited",
                 "剎海是喀力克在東南塔尋找出路的同伴。與喀力克交涉時，他會要求剎海攻擊。單憑入場紀錄無法確認發生過這段對話。",
                 "Shelhai is Criek's associate in his search for a way out. Criek can order her to attack during the southeast tower exchange. An area visit alone cannot establish whether that conversation occurred.",
-                "DCRIECK.DLG, SHELHAI.CRE, AR9708.BCS")
+                "DCRIECK.DLG, SHELHAI.CRE, AR9708.BCS"),
+            new NpcRelation("ADRAN", "SHELHAI", NpcRelation.Bond, "AR9711_visited",
+                "艾德蘭和剎海同在東南塔協助喀力克。進王座廳後分別查兩人的幽靈化身，兩者各有出現條件。塔中同伴與幽靈各有生物資源，造訪紀錄只代表隊伍進過王座廳。",
+                "Adran and Shelhai are Criek's companions in the southeast tower. In the throne room, check each of their Spectral Heroes separately. Each has its own conditions and creature resource. The visit flag only shows that the party entered the throne room.",
+                "DCRIECK.DLG, TRADRAN.CRE, TRSHELH.CRE, AR9711.BCS")
         };
     }
 }
