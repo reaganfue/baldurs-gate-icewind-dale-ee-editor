@@ -79,12 +79,14 @@ namespace ThreeRealms
                 }
             }
 
-            internal DesignActiveDialog(Font font, ItemDesign design, ResourceCatalog source)
+            readonly UiLanguage ui;
+            internal DesignActiveDialog(Font font, ItemDesign design, ResourceCatalog source,UiLanguage language)
             {
+                ui=language;
                 Data = design.Data;
                 resources = source;
                 catalog = Donors(source);
-                Text = "裝備主動技能 · " + design.Name;
+                Text = ui.Text("裝備主動技能 · ") + design.Name;
                 Font = font;
                 BackColor = Color.White;
                 StartPosition = FormStartPosition.CenterParent;
@@ -140,6 +142,7 @@ namespace ThreeRealms
                 body.Controls.Add(confirm, 3, 7);
                 CancelButton = cancel;
                 Controls.Add(body);
+                ui.BindCaptions(this);
 
                 current.SelectedIndexChanged += delegate { ShowSelectedSkill(); };
                 donors.SelectedIndexChanged += delegate { UpdateButtons(); };
@@ -206,14 +209,14 @@ namespace ThreeRealms
                 charges.Maximum = skill == null ? ItemActiveAbilities.MaxCharges : Math.Max(ItemActiveAbilities.MaxCharges, (int)skill.Charges);
                 charges.Value = skill == null ? 0 : skill.Charges;
                 depletion.Items.Clear();
-                depletion.Items.Add(new DepletionChoice(0, "保留裝備"));
-                depletion.Items.Add(new DepletionChoice(1, "裝備消失"));
-                depletion.Items.Add(new DepletionChoice(-1, "休息後充能"));
+                depletion.Items.Add(new DepletionChoice(0, ui.Text("保留裝備")));
+                depletion.Items.Add(new DepletionChoice(1, ui.Text("裝備消失")));
+                depletion.Items.Add(new DepletionChoice(-1, ui.Text("休息後充能")));
                 int selected = skill == null ? 0 : skill.Depletion;
                 bool recharge = skill != null && (ItemBytes.U32(Data,skill.Offset+0x26) & 0x800) != 0;
                 if (selected == 0 && recharge) selected = -1;
                 if (selected != 0 && selected != 1 && selected != -1)
-                    depletion.Items.Add(new DepletionChoice(selected, "沿用原設定（" + selected + "）"));
+                    depletion.Items.Add(new DepletionChoice(selected, ui.Text("沿用原設定（") + selected + "）"));
                 depletion.SelectedItem = depletion.Items.Cast<DepletionChoice>().First(x => x.Value == selected);
                 UpdateButtons();
             }
@@ -228,10 +231,10 @@ namespace ThreeRealms
                 replace.Enabled = editable && hasDonor;
                 charges.Enabled = depletion.Enabled = update.Enabled = editable;
                 remove.Enabled = skill != null && ItemActiveAbilities.CanRemove(Data, skill.Index);
-                capacity.Text = "現有主動技能 " + current.Items.Count + " 項　｜　"
-                    + (canAdd ? "尚有可用能力欄"
-                        : "裝備的前三個能力欄可各自記錄使用次數，攻擊方式也會佔欄");
-                if (skill != null && !remove.Enabled && editable) capacity.Text = "可取代所選技能，或從最後一欄開始移除。";
+                capacity.Text = ui.Text("現有主動技能 ") + current.Items.Count + ui.Text(" 項　｜　")
+                    + (canAdd ? ui.Text("尚有可用能力欄")
+                        : ui.Text("裝備的前三個能力欄可各自記錄使用次數，攻擊方式也會佔欄"));
+                if (skill != null && !remove.Enabled && editable) capacity.Text = ui.Text("可取代所選技能，或從最後一欄開始移除。");
             }
 
             private void AddSkill()
@@ -310,7 +313,7 @@ namespace ThreeRealms
 
             private void ReportError(Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "無法修改主動技能", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ui.Message(ex.Message), ui.Text("無法修改主動技能"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

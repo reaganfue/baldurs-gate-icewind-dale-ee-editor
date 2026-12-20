@@ -266,7 +266,129 @@ namespace ThreeRealms
             {"相符線索","Matching clue"},
             {"可再查的分支（圖上連線不代表已解鎖）","Follow-up branches (map links do not guarantee availability)"},
             {"選取節點","Selected step"},
+            {"兩方的效力標記都會是 1","Both allegiances would be set to 1"},
+            {"受封與落選標記都會是 1","Both knighthood outcomes would be set to 1"},
+            {"瑪茲與戈爾夫都標記為決鬥勝方","Mazzy and Gorf would both win the duel"},
+            {"守住與投降標記都會是 1","Both defense and surrender flags would be set to 1"},
+            {"答對及錯答或拒答的標記都會是 1","Both riddle outcomes would be set to 1"},
+            {"主角和同伴的靈魂都標記為賭注","Both the protagonist's and a companion's souls would be at stake"},
+            {"有多段確認關係的標記","Multiple committed romances"},
+            {"有多段繼續關係的標記","Multiple romances set to continue"},
+            {"存檔有同名變數，無法辨認要修改的紀錄。","Duplicate variable names. The intended record is ambiguous."},
+            // Save operations and comparisons
+            {"確認存檔來源","Confirm save source"},
+            {"選擇含 chitin.key 的遊戲安裝資料夾","Select the game folder containing chitin.key"},
+            {"選擇這款遊戲的存檔資料夾、單一槽位或 Steam remote","Select a save folder, an individual slot or the Steam remote folder for this game"},
+            {"這個資料夾與選定的遊戲版本不符，請核對遊戲及路徑。","This folder does not match the selected game. Check the game and folder."},
+            {"這個路徑屬於其他遊戲，請先切換上方的遊戲。","This folder belongs to a different game. Switch games first."},
+            {"另存本機新槽","Save a new local copy"},
+            {"開啟存檔","Open save"},
+            {"請先切換至這個存檔所屬的遊戲。","Switch to the game that owns this save first."},
+            {"無法辨識這個檔案中的加強版存檔。","This file does not contain a recognized Enhanced Edition save."},
+            {"等待遊戲建立第一個存檔","Waiting for the first save"},
+            {"遊戲安裝位置已變更。已保留物品草稿，儲存設計後可選擇新的遊戲資料夾。","The game folder changed. Your item draft is intact. Save the design before choosing a new folder."},
+            {"尚未找到遊戲安裝。已找到的存檔仍可編輯角色數值。","Game installation not found. You can still edit character stats in available saves."},
+            {"比較存檔","Compare saves"},
+            {"無法比較存檔","Cannot compare saves"},
+            {"請選擇另一份進度。","Select a different save."},
+            {"請選擇同一款遊戲的存檔。一代轉二代請用「跨代繼承」。","Choose a save from the same game. Use Import to bring BGEE progress into BG2EE."},
+            {"目前槽或對照槽已切換，請重新比較。","One of the saves changed. Compare again."},
+            {"來源存檔","Source save"},
+            {"正在尋找本機及 Steam 雲端副本…","Looking for local saves and Steam Cloud copies…"},
+            {"來源路徑","Source path"},
+            {"選用這個存檔","Use this save"},
+            {"另選 BALDUR.GAM 或 .cloud…","Browse for BALDUR.GAM or .cloud…"},
+            {"確認對照來源","Confirm source"},
+            {"選擇一代來源（唯讀）","Select a BGEE save (read only)"},
+            {"差異類別","Difference filter"},
+            {"搜尋名稱或代碼","Search by name or ID"},
+            {"兩槽差異","Save differences"},
+            {"項目","Entry"},
+            {"目前草稿","Draft"},
+            {"對照值","Source"},
+            {"動作","Action"},
+            {"勾選此筆","Select"},
+            {"取消勾選","Deselect"},
+            {"預覽已選","Preview selection"},
+            {"返回選取","Back"},
+            {"套用至草稿","Apply to draft"},
+            {"帶入同款遊戲的存檔差異","Import save differences"},
+            {"全部差異","All differences"},
+            {"其他變數","Other variables"},
+            {"已勾選","Selected"},
+            {"僅供查閱","Read only"},
+            {"逐筆核對下列變更。只更新目前槽的全域變數草稿，不會移轉角色、日誌或物品。","Review the draft changes to global variables. Characters, journals and items stay in their original saves."},
+            {"選取","Pick"},
+            {"預計值","Proposed"},
+            {"兩份進度沒有全域變數差異。","The global variables in these saves are identical."},
+            {"沒有符合的紀錄。請更換分類或搜尋條件。","No records match. Change the filter or search."},
+            {"取代草稿","Replace draft"},
+            {"更新","Update"},
+            {"新增","Add"},
+            {"儲存前可復原最近一批。","Undo the last batch before saving."},
+            {"切換篩選會保留勾選。","Changing filters keeps your selection."},
+            {"新增全域變數","Add global variable"},
+            {"調整全域變數","Edit global variable"},
+            {"新值","New value"},
+            {"更新草稿","Update draft"},
+            {"刪除變數","Delete variable"},
+            {"目前存檔已切換，請取消後重新選擇。","The current save changed. Cancel and select again."},
+            {"已有同名變數，請從清單修改或復原。","The variable already exists. Edit or restore it from the list."},
+            {"變數說明","Variable details"},
+            {"這個分類沒有符合的紀錄。請更換分類或搜尋條件。","No records match. Change the category or search."},
+            {"變數分類","Variable category"},
+            {"全域變數","Global variables"},
+            {"用途與限制","Use and restrictions"},
+            {"請選擇已對照且可編輯的條件。","Choose an editable mapped state."},
+            {"對照檔無法判讀，已停用新增。","The comparison record is unreadable. Adding is disabled."},
+            {"對照沒有紀錄，保留目前值","No source record. Keep the current value."},
+            {"對照無數值，保留目前值","No source value. Keep the current value."},
+            {"請先選擇目前槽與對照槽。","Choose a current save and a source."},
+            {"請先選擇目前槽。","Choose a current save."},
+            {"目前槽或對照槽已切換，請關閉視窗並重新比較。","A save changed. Close this window and compare again."},
+            {"請先選擇要調整的紀錄。","Select at least one record."},
+            {"對照槽已變更或被占用。請關閉視窗重新比較，草稿已保留。","The source changed or is in use. Close and compare again. Your draft is intact."},
+            {"目前槽已變更或被占用。請重新核對進度，草稿已保留。","The current save changed or is in use. Review it again. Your draft is intact."},
+            {"遊戲或其他程式已變更這個存檔。請重新載入，再套用修改。","The save changed on disk. Reload it before applying your changes again."},
+            {"另一個修改器正在儲存同一個槽位。","Another editor is saving this slot."},
+            {"備份位置不能在目前的存檔槽裡。","Choose a backup location outside the current slot."},
+            {"備份驗證失敗，請檢查可用空間。","Backup verification failed. Check available disk space."},
+            {"暫存檔驗證失敗。","Temporary file verification failed."},
+            {"存檔標頭不完整。","Incomplete save header."},
+            {"這個檔案不是支援的 GAME V2.0／V2.1 存檔。","Expected a GAME V2.0 or V2.1 save."},
+            {"此存檔屬於《異域鎮魂曲》，請改用對應修改器。","This is a Planescape: Torment save. Use an editor for that game."},
+            {"存檔的隊伍人數應介於 1 至 6 人。","A party must have 1 to 6 members."},
+            {"存檔中有重複的隊伍位置。","Duplicate party position."},
+            {"存檔的資料區段互相重疊。","Save sections overlap."},
+            {"存檔的數量或位置超出支援範圍。","The save count or offset exceeds the supported range."},
+            {"存檔含有超出檔案範圍的資料區段。","A save section is outside the file."},
+            {"隊伍角色的 CRE V1.0 資料不完整或格式不同。","Missing or incompatible CRE V1.0 party data."},
+            {"存檔的隊伍位置超過六個角色欄。","Invalid party position. Only six slots are available."},
+            {"存檔的區段指標落在其他資料內，無法安全調整資料大小。","Cannot resize safely. A section points inside other data."},
+            {"找不到要刪除的全域變數。","Variable to delete not found."},
+            {"找不到要復原的全域變數。","Variable to restore not found."},
+            {"存檔壓縮包缺少有效且唯一的 BALDUR.GAM。","Expected exactly one valid BALDUR.GAM in the archive."},
+            {"BALDUR.GAM 的大小超出可讀範圍。","BALDUR.GAM size is outside the supported range."},
+            {"存檔讀取不完整。","Incomplete save read."},
+            {"不支援這個 GAM 格式。","Unsupported GAM format."},
+            {"雲端存檔或 GAM 格式無效。","Invalid cloud save or GAM format."},
+            {"這份雲端存檔缺少 BALDUR.SAV，無法還原完整槽位。","BALDUR.SAV is missing. A complete slot cannot be restored."},
+            {"存檔壓縮包具有無法還原的名稱或大小。","The archive contains an unsupported file name or size."},
+            {"壓縮包資料不完整。","Incomplete archive."},
+            {"解壓縮長度與存檔記錄不符。","Extracted size differs from the recorded length."},
+            {"請輸入 1 至 32 個可列印的 ASCII 字元。新名稱轉為大寫，數值須為整數。","Use 1–32 printable ASCII characters. New names are uppercased. Enter an integer value."},
+            {"請輸入 −2147483648 至 2147483647 之間的整數。","Enter an integer from −2147483648 to 2147483647."},
+            {"名稱只接受可列印的 ASCII 字元。","Use only printable ASCII characters in the name."},
         };
+
+        static UiLanguage()
+        {
+            AddCharacterText();
+            AddItemText();
+            AddItemDialogText();
+            AddEffectText();
+            AddStoryProfiles();
+        }
 
         internal bool English {get;private set;}
         internal string Code {get {return English ? "en" : "zh-Hant";}}
@@ -279,6 +401,29 @@ namespace ThreeRealms
             return English && original!=null && (captions.TryGetValue(original,out localized) ||
                 story.TryGetValue(original,out localized)) ? localized : original;
         }
+
+        // Translate known editor diagnostics at the presentation boundary. Path and ID suffixes are literal.
+        internal string Message(string message)
+        {
+            return English ? EnglishMessage(message) : message;
+        }
+        internal static string EnglishMessage(string message)
+        {
+            if(String.IsNullOrEmpty(message)) return message;
+            const string prefix="變數型別 ",suffix=" 無法確認為整數，僅供查閱。";
+            if(message.StartsWith(prefix,StringComparison.Ordinal) && message.EndsWith(suffix,StringComparison.Ordinal))
+                return "Unrecognized variable type "+message.Substring(prefix.Length,message.Length-prefix.Length-suffix.Length)+". Read only.";
+            foreach(var pair in diagnosticPrefixes)
+                if(message.StartsWith(pair.Key,StringComparison.Ordinal)) return pair.Value+message.Substring(pair.Key.Length);
+            string english;
+            return captions.TryGetValue(message,out english) ? english : message;
+        }
+        static readonly Dictionary<string,string> diagnosticPrefixes=new Dictionary<string,string> {
+            {"遊戲或其他程式已變更這個存檔。請重新載入，再套用修改。 同時寫入的版本保存在 ","Save changed. Reload before editing. Concurrent version preserved at "},
+            {"寫入後槽位再次變更，原始備份位於 ","Save changed again after writing. Original backup: "},
+            {"存檔含有連至其他位置的檔案或資料夾，無法建立完整備份：","Cannot back up a link to an external location: "},
+            {"這筆資料與預覽不符，整批未套用。請重新核對 ","Preview changed. Nothing was applied. Review "},
+        };
 
         internal void Observe(Control owner,Action render)
         {
@@ -319,6 +464,9 @@ namespace ThreeRealms
 
         void Capture(Control c,List<Action> labels)
         {
+            string help=c.AccessibleDescription;
+            if(help!=null && captions.ContainsKey(help) && !(c is NumericUpDown))
+                labels.Add(()=>c.AccessibleDescription=Text(help));
             string name=c.AccessibleName;
             if(name!=null && captions.ContainsKey(name)) labels.Add(()=>c.AccessibleName=Text(name));
             if(c is Label || c is ButtonBase || c is TabPage || c is Form || c is GroupBox)
@@ -355,7 +503,11 @@ namespace ThreeRealms
             field.FormattingEnabled=true;
             field.Format+=delegate(object sender,ListControlConvertEventArgs e) {
                 var choice=e.ListItem as StoryChoice;
+                var identity=e.ListItem as CharacterIdentityChoice;
                 if(choice!=null && English) e.Value=choice.Value+"  ·  "+Text(choice.Label);
+                else if(identity!=null && English)
+                    e.Value=identity.Label.StartsWith("原始代碼 0x",StringComparison.Ordinal) ?
+                        "Raw ID 0x"+identity.Value.ToString("X") : Text(identity.Label);
                 else if(e.ListItem is string) e.Value=Text((string)e.ListItem);
             };
         }

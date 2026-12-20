@@ -1,6 +1,6 @@
 # 柏德之門與冰風之谷修改器
 
-**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋主要導覽和部分劇情查詢。
+**編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查詢兩代 NPC 履歷及部分劇情。
 
 玩《柏德之門》時，如果只記得一句台詞、想找某位隊友的下一段劇情，或想知道一代的選擇怎麼影響二代，可以從中文名稱或對話開始查。修改器會把存檔裡的數值、任務分支和本機遊戲的腳本放在一起，讓你先看依據，再決定要不要改。
 
@@ -12,10 +12,11 @@
 
 1. On Windows, [download the source ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) and extract it into a new writable folder. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
-3. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress.
-4. Browsing requires no save. To try an edit, close the guide and map, select a separate test slot, then return to **Story & NPCs**. Choose an editable record and a value. **Apply to draft** changes the pending value. **Save** backs up a complete local slot before writing it. Reload the slot in the game to check the result.
+3. To edit a test slot, select a member under **Party**. Use **Inventory** to add an item or **Items → Use template** to start a custom design. Check the selected slot and member before saving. **Save** writes a local slot after backup. **Save copy…** creates a new local slot for a complete Steam cloud copy.
+4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress.
+5. In **Story & NPCs**, try `Rescuing Dynaheir` in BGEE or `Joining the fight against Bodhi` in BG2EE. **Apply to draft** stages an editable value. Reload the slot in the game after saving to check the result.
 
-English coverage is partial. Some controls, messages and quest text remain in Chinese. **Interface** changes the editor display independently of the game dialogue. The editor remembers the choice when you close it normally.
+All 462 NPC profile titles have English labels. Many biographies, quest notes and advanced effect descriptions still appear in Chinese. Changing **Interface** preserves your draft and the selected game text language. The editor remembers the setting when you close it normally.
 
 ## 支援哪些遊戲
 
@@ -42,7 +43,10 @@ English coverage is partial. Some controls, messages and quest text remain in Ch
 - **改遊戲文字**　在「載入圖鑑」旁選擇已安裝的遊戲語系。這項設定按遊戲分開保存。要用英文介面查簡中台詞，只需切換介面，保留原本的簡中圖鑑。
 - **查到一半換語**　在個人履歷、任務流程、下一步攻略的標題列就能切換，保留選取的紀錄、搜尋及未儲存草稿。例子可用一代的多恩，在履歷搜尋 `Dorn – after captivity`，切回繁中仍會停在 `BD_DORN_JOIN`。切換本身不寫入存檔。
 
-本版先提供主視窗、分頁導覽與部分劇情、人物、任務圖及攻略的英文文字。首批內容以多恩和蒂拉為主。其他任務、角色與物品編輯細項、部分對話框和提示仍有中文，遊戲台詞沿用圖鑑原文。
+- **編輯時換語**　英文版的 **Party、Inventory、Items、Item design、Bonuses** 對應角色與隊伍、角色背包、物品圖鑑、物品設計和屬性加成。物品類別會換語，原名和台詞跟隨圖鑑。自訂名稱、故事與要寫進遊戲的自動說明會保留原文。
+- **用英文找人或事件**　一代個人履歷搜尋 `Armored Figure` 可找到沙洛佛克。二代搜尋 `Drizzt (return journey)` 可和墓園的崔斯特分開看。劇情搜尋 `Joining the fight against Bodhi` 會定位到 `DRIZZTFIGHTBODHI`，代表協助承諾，實際到場還要看其他條件。
+
+兩代已收錄的 **462 筆 NPC 履歷標題**均有英文，其中 13 筆簡介有英譯。英文劇情加上了明斯克、戴娜黑、艾德溫、崔斯特與涅拉的部分遭遇。尚未翻譯的劇情、進階效果參數說明和部分提示仍顯示中文。[查看各欄位翻譯統計](DevelopmentPlan.md#翻譯覆蓋率)
 
 ## 第一次編輯
 
@@ -50,8 +54,8 @@ English coverage is partial. Some controls, messages and quest text remain in Ch
 
 | 目前開啟的進度 | 按哪個按鈕 | 回到遊戲後 |
 | --- | --- | --- |
-| 本機完整存檔槽 | 「儲存存檔」或 `Ctrl+S`，先備份再寫回 | 重新讀取原槽，確認金幣和隊伍 |
-| Steam 已下載的 `.cloud` 副本 | 「另存本機新槽…」，保留原雲端副本 | 選有「編輯副本」字樣的本機槽 |
+| 本機完整存檔槽 | 「儲存存檔」（Save）或 `Ctrl+S`，先備份再寫回 | 重新讀取原槽，確認金幣和隊伍 |
+| Steam 已下載的 `.cloud` 副本 | 「另存本機新槽…」（Save copy…），保留原雲端副本 | 選有「編輯副本」字樣的本機槽 |
 
 若 Steam 副本缺少 `BALDUR.SAV`，就無法另存完整槽位，請改選完整的副本或本機槽。
 
@@ -120,7 +124,7 @@ English coverage is partial. Some controls, messages and quest text remain in Ch
 
 ### 目前收錄範圍
 
-| 第 37 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
+| 第 40 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 一代與《龍矛圍城》 | 546 | 1,625 | 213 | 1,165 | 228 |
 | 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,045 | 234 |
@@ -128,7 +132,7 @@ English coverage is partial. Some controls, messages and quest text remain in Ch
 
 劇情條件含 6 項唯讀攻略。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
 
-第 37 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
+第 40 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
 發掘清單另計。同一筆線索可以同時有對話和腳本引用。只見生物檔表示本次掃描僅找到該類來源。清單可能包含一般旗標、怪物或多人共用代號。安裝版本、模組、獨立 DLC 封包、使用者目錄、動態名稱及尚未辨識的語法都會影響結果。
 
@@ -199,6 +203,7 @@ English coverage is partial. Some controls, messages and quest text remain in Ch
 | 從雙方履歷追查五組衝突，預覽蒂拉的回報前置，分辨崔斯特跨代紀錄及同名遭遇 | [第 29～31 輪 · 人物與分支](DevelopmentPlan.md#第二十九至三十一輪開發規格) · [PR #39](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/39) |
 | 分開查同值的寫入與讀取，從履歷回到跨篇前的節點，核對兩種語系的備份還原 | [第 32～34 輪 · 進度診斷與相容性](DevelopmentPlan.md#第三十二至三十四輪開發規格) · [PR #40](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/40) |
 | 切換繁中與英文，保留草稿、人物、任務節點和攻略來源 | [第 35～37 輪 · 雙語介面](DevelopmentPlan.md#第三十五至三十七輪開發規格) · [PR #41](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/41) |
+| 英文存檔對照、角色及物品編輯、NPC 標題與英文搜尋、漏譯檢查 | [第 38～40 輪 · 編輯與英文資料](DevelopmentPlan.md#第三十八至四十輪開發規格) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 

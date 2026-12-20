@@ -73,6 +73,19 @@ namespace ThreeRealms
             SetContext(null);
         }
         internal void BindActorSelector(ComboBox source) {members.Bind(source);}
+        UiLanguage ui=new UiLanguage();
+        string notice;
+        bool changeFailed;
+        void RenderNotice()
+        {
+            message.Text=(changeFailed ? ui.Text("無法設定加值。") : "")+ui.Message(notice);
+        }
+        internal void BindLanguage(UiLanguage language)
+        {
+            ui=language;
+            ui.BindCaptions(this);
+            ui.Observe(this,RenderNotice);
+        }
 
         private int? Base(int field)
         {
@@ -104,7 +117,8 @@ namespace ThreeRealms
                 actor = selected; members.Refresh();
                 bool editable = false;
                 int[] amounts = new int[entries.Length];
-                message.Text = actor == null ? "請先開啟存檔。" :
+                changeFailed=false;
+                notice = actor == null ? "請先開啟存檔。" :
                     "六項屬性的加值上限為 25。合計預覽為基礎值加本頁加值，遊戲另計裝備與法術效果。";
                 if (actor != null)
                 {
@@ -114,8 +128,9 @@ namespace ThreeRealms
                         for (int i = 0; i < amounts.Length; i++) amounts[i] = effects.Get((ActorBonus)i);
                         editable = true;
                     }
-                    catch (InvalidDataException ex) { message.Text = ex.Message; }
+                    catch (InvalidDataException ex) { notice = ex.Message; }
                 }
+                RenderNotice();
                 for (int i = 0; i < entries.Length; i++)
                 {
                     int value = editable ? amounts[i] : 0;
@@ -149,7 +164,9 @@ namespace ThreeRealms
             catch (Exception ex)
             {
                 SetContext(actor);
-                message.Text = "無法設定加值。" + ex.Message;
+                notice=ex.Message;
+                changeFailed=true;
+                RenderNotice();
             }
         }
     }

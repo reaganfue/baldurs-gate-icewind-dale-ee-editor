@@ -84,6 +84,7 @@ namespace ThreeRealms
             Func<string,bool> contains=s=>s.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
                 translation(s).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0;
             if(text.Length==0 || contains(Name) || contains(Person.Title) ||
+                (Portrait!=null && Portrait.EnglishAlias!=null && contains(Portrait.EnglishAlias)) ||
                 Person.Key.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0) return 0;
             int exact=Array.FindIndex(Records,r=>String.Equals(r.Key,text,StringComparison.OrdinalIgnoreCase) ||
                 String.Equals(r.Title,text,StringComparison.OrdinalIgnoreCase) ||

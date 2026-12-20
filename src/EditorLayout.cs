@@ -256,6 +256,7 @@ namespace ThreeRealms
 
         private void DisplaySaveLocation(string file)
         {
+            awaitingSave=false;
             var dir=Directory.GetParent(file);
             if(dir!=null && dir.Parent!=null && GameProfile.Collections.Contains(dir.Parent.Name,StringComparer.OrdinalIgnoreCase))
                 dir=dir.Parent;
@@ -268,14 +269,14 @@ namespace ThreeRealms
         {
             if(game==null)return;
             using(var dialog=new OpenFileDialog {
-                Title="開啟存檔", Filter="遊戲存檔 (BALDUR.GAM、*.cloud)|BALDUR.GAM;*.cloud",
+                Title=prefs.Ui.Text("開啟存檔"), Filter=(prefs.Ui.English ? "Game saves (BALDUR.GAM, *.cloud)" : "遊戲存檔 (BALDUR.GAM、*.cloud)")+"|BALDUR.GAM;*.cloud",
                 InitialDirectory=Directory.Exists(sourcePath.Text) ? sourcePath.Text : "" })
             {
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                 string file=dialog.FileName;
-                if(game.IsKnownOtherRoot(file)) { MessageBox.Show(this,"請先切換至這個存檔所屬的遊戲。","開啟存檔"); return; }
+                if(game.IsKnownOtherRoot(file)) { MessageBox.Show(this,prefs.Ui.Text("請先切換至這個存檔所屬的遊戲。"),prefs.Ui.Text("開啟存檔")); return; }
                 var selected=GameProfile.DiscoverSlots(new[]{file}).FirstOrDefault();
-                if(selected==null) { MessageBox.Show(this,"無法辨識這個檔案中的加強版存檔。","開啟存檔"); return; }
+                if(selected==null) { MessageBox.Show(this,prefs.Ui.Text("無法辨識這個檔案中的加強版存檔。"),prefs.Ui.Text("開啟存檔")); return; }
                 if(!ConfirmSaveSource(file) || !CanLeave())return;
                 DisplaySaveLocation(file);
                 prefs.Folders[game.Id]=Directory.Exists(sourcePath.Text) && GameProfile.DiscoverSlots(new[]{sourcePath.Text}).Any(s=>Paths.Equals(s.GamPath,file)) ? sourcePath.Text : file;

@@ -123,7 +123,8 @@ namespace ThreeRealms
             using (var host=new Form { Font=new Font("Microsoft JhengHei UI",10), ClientSize=new Size(878,350),
                 ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,Location=new Point(-6000,-6000) })
             {
-                var world=new WorldStateView(new Preferences()) { Dock=DockStyle.Fill };
+                var prefs=new Preferences();
+                var world=new WorldStateView(prefs) { Dock=DockStyle.Fill };
                 host.Controls.Add(world);
                 host.Show();
                 world.SetContext(GameProfile.All[0],session,null);
@@ -132,6 +133,49 @@ namespace ThreeRealms
                 world.Changed+=delegate { events++; };
                 Need(!Button(host,"BringGlobals").Enabled,"Import without a source");
                 world.SetComparison(source);
+                using(var language=prefs.Ui.Picker())
+                {
+                    language.SelectedIndex=1;
+                    using(var picker=new ReadOnlySlotDialog(GameProfile.All[0],prefs,path,"比較存檔",host.Font))
+                        Need(picker.Text.Contains("Compare saves") && Button(picker,"UseSourceSlot").Text=="Use this save",
+                            "English source picker missing: "+picker.Text);
+                    Open(host,"BringGlobals",dialog=>{
+                        var group=Field<ComboBox>(dialog,"ComparisonGroup");
+                        var grid=Field<DataGridView>(dialog,"ComparisonList");
+                        Need(dialog.Text=="Import save differences" && group.Text=="All differences","English comparison missing");
+                        foreach(string name in new[]{"BAD_TYPE","DUPLICATE_A"})
+                        {
+                            string reason=Locate(dialog,name).Cells[0].ToolTipText;
+                            Need(!Button(dialog,"ToggleDifference").Enabled && reason.Contains(name=="BAD_TYPE" ? "type" : "Duplicate"),
+                                "Read-only reason: "+reason);
+                        }
+                        Select(dialog,"HELPDRIZZT");
+                        Select(dialog,"MOD_TEST");
+                        Field<TextBox>(dialog,"ComparisonSearch").Clear();
+                        group.SelectedIndex=4;
+                        Need(group.Text=="Selected" && grid.RowCount==2,"Display label broke the selected filter");
+                        Locate(dialog,"MOD_TEST");
+                        Button(dialog,"ToggleDifference").PerformClick();
+                        Need(grid.RowCount==0,"Unchecked entry still visible");
+                        Review(dialog,1);
+                        Need(grid.Columns[4].HeaderText=="Proposed" && (string)grid[2,0].Value=="HELPDRIZZT" &&
+                            Button(dialog,"ApplyDifferences").Text=="Apply to draft","Wrong English preview");
+                        Picture(dialog,args,"EnglishPreview");
+                        Button(dialog,"CancelDifferences").PerformClick();
+                    });
+                    Need(events==0 && initial.SequenceEqual(session.Game.Bytes) && imported.SequenceEqual(File.ReadAllBytes(source)),
+                        "English comparison wrote to the draft or source");
+                    Open(host,"BringGlobals",dialog=>{
+                        Select(dialog,"BD_BRIDGEFORT_SAVED");
+                        Select(dialog,"BD_BRIDGEFORT_SURRENDERED");
+                        Review(dialog,2);
+                        Need(Field<Label>(dialog,"ComparisonStatus").Text.Contains("surrender"),
+                            "Missing English Bridgefort warning");
+                        Button(dialog,"CancelDifferences").PerformClick();
+                    });
+                    language.SelectedIndex=0;
+                }
+                Console.WriteLine("PASS English source, selected filter, uncheck, preview and byte-identical cancellation");
                 Open(host,"BringGlobals",dialog=>{
                     Need(!Button(dialog,"PreviewDifferences").Enabled,"Preselected a difference");
                     foreach(string name in new[]{"LOCAL_ONLY","BAD_TYPE","DUPLICATE_A"})

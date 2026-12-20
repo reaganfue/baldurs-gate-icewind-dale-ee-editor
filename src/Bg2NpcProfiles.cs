@@ -83,7 +83,7 @@ namespace ThreeRealms
                 "BODHIDEAD SAREVOKTOLDPROPOSAL IMOENGIVESOUL IMOENSUMMONED IMOENSPAWNPLANE"),
             new NpcPortrait("WILSON", "威爾遜",
                 "威爾遜可隨拉薩德的支線獲釋。巴爾王座的召喚選項另查威爾遜的劇情條件和當前區域。",
-                "OHR_WILSON_PLOT OHR_WILSONSUMMONED"),
+                "OHR_WILSON_PLOT OHR_WILSONSUMMONED",englishAlias:"Grizzly Bear"),
 
             new NpcPortrait("BODHI", "芭荻・委託",
                 "芭荻可招攬隊伍並交辦走私貨物、影賊等差事。第六章墓園的角色及棺木結算請看 C6BODHI。",

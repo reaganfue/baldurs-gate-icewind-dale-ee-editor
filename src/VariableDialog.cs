@@ -10,8 +10,9 @@ namespace ThreeRealms
         internal Action<string,int> ApplyValue;
         internal string VariableName { get; private set; }
 
-        internal VariableDialog(WorldEntry entry, Font font)
+        internal VariableDialog(WorldEntry entry, Font font,UiLanguage language=null)
         {
+            var ui=language ?? new UiLanguage();
             bool adding = entry == null;
             Text = adding ? "新增全域變數" : "調整全域變數";
             Name = "VariableDialog";
@@ -33,6 +34,7 @@ namespace ThreeRealms
             warning.ForeColor = Color.Firebrick;
             var instructions = ReferenceUi.Caption(adding ?
                 "請輸入 1 至 32 個可列印的 ASCII 字元。新名稱轉為大寫，數值須為整數。" :
+                ui.English ? "Draft: "+ui.Text(WorldEntry.Format(entry.Value))+". Only this variable changes. Check related story conditions." :
                 "草稿現值 " + WorldEntry.Format(entry.Value) + "。只改這筆全域變數，請核對相關劇情條件。");
             var buttons = ReferenceUi.Table(2);
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
@@ -44,18 +46,18 @@ namespace ThreeRealms
                 int number;
                 if (!Int32.TryParse(value.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out number))
                 {
-                    warning.Text = "請輸入 −2147483648 至 2147483647 之間的整數。";
+                    warning.Text = ui.Text("請輸入 −2147483648 至 2147483647 之間的整數。");
                     value.Focus();
                     return;
                 }
                 if (adding && System.Linq.Enumerable.Any(name.Text,c => c < 32 || c > 126))
                 {
-                    warning.Text = "名稱只接受可列印的 ASCII 字元。";
+                    warning.Text = ui.Text("名稱只接受可列印的 ASCII 字元。");
                     return;
                 }
                 VariableName = adding || entry.Local == null ? name.Text.ToUpperInvariant() : name.Text;
                 try { ApplyValue(VariableName,number); }
-                catch (InvalidOperationException ex) { warning.Text = ex.Message; return; }
+                catch (InvalidOperationException ex) { warning.Text = ui.Message(ex.Message); return; }
                 DialogResult = DialogResult.OK;
             };
             buttons.Controls.Add(apply,0,0);
@@ -70,6 +72,7 @@ namespace ThreeRealms
             body.SetColumnSpan(warning,2);
             body.Controls.Add(buttons,1,4);
             Controls.Add(body);
+            ui.BindCaptions(this);
             AcceptButton = apply;
             CancelButton = cancel;
             ActiveControl = adding ? name : value;

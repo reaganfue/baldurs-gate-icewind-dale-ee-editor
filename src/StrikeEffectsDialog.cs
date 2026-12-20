@@ -64,15 +64,17 @@ namespace ThreeRealms
             private StrikeEntry Selection { get { return list.SelectedItem as StrikeEntry; } }
             private bool IsSpell { get { return kind.SelectedIndex == 0; } }
 
+            readonly UiLanguage ui;
             internal StrikeEffectsDialog(Font font, string itemName, string attack, byte[][] primary, byte[][] ranged,
-                int capacity, ResourceCatalog game, Func<string, string> display)
+                int capacity, ResourceCatalog game, Func<string, string> display,UiLanguage language)
             {
                 Primary = primary;
                 Ranged = ranged;
                 this.capacity = capacity;
                 this.game = game;
+                ui=language;
                 this.display = display;
-                Text = "打擊觸發 · " + itemName;
+                Text = ui.Text("打擊觸發 · ") + itemName;
                 Font = font;
                 BackColor = Color.White;
                 StartPosition = FormStartPosition.CenterParent;
@@ -134,6 +136,7 @@ namespace ThreeRealms
                 body.Controls.Add(confirm, 3, 9);
                 CancelButton = cancel;
                 Controls.Add(body);
+                ui.BindCaptions(this);
 
                 spell.MaxDropDownItems = 18;
                 spell.DropDownWidth = 560;
@@ -147,9 +150,9 @@ namespace ThreeRealms
                 FilterSpells();
                 spellSearch.TextChanged += delegate { FilterSpells(); };
                 includeUndocumented.CheckedChanged += delegate { FilterSpells(); };
-                kind.Items.Add("瞬發法術");
+                kind.Items.Add(ui.Text("瞬發法術"));
                 kind.Items.AddRange(WeaponStrikeEffects.Templates.Cast<object>().ToArray());
-                mode.Items.AddRange(ranged == null ? new[] { attack } : new[] { "佩戴後近戰命中", "佩戴後遠程命中" });
+                mode.Items.AddRange(ranged == null ? new[] { attack } : new[] { ui.Text("佩戴後近戰命中"), ui.Text("佩戴後遠程命中") });
                 mode.Enabled = ranged != null;
                 mode.SelectedIndexChanged += delegate { FillList(-1); };
                 list.SelectedIndexChanged += delegate { if (!refreshing) FillSelection(); };
@@ -200,7 +203,7 @@ namespace ThreeRealms
                     list.SelectedItem = list.Items.Cast<StrikeEntry>().FirstOrDefault(entry => entry.Index == select);
                 }
                 finally { list.EndUpdate(); refreshing = false; }
-                capacityLabel.Text = "目前顯示 " + list.Items.Count + " 筆打擊觸發　｜　效果容量 " + Effects.Length + "／" + capacity;
+                capacityLabel.Text = ui.Text("目前顯示 ") + list.Items.Count + ui.Text(" 筆打擊觸發　｜　效果容量 ") + Effects.Length + "／" + capacity;
                 FillSelection();
             }
 
@@ -267,10 +270,10 @@ namespace ThreeRealms
                 kind.AccessibleDescription = DescribeHover(kind.SelectedItem);
                 spell.AccessibleDescription = DescribeHover(chosen);
                 list.AccessibleDescription = DescribeHover(Selection);
-                detail.Text = IsSpell ? (chosen == null ? "找到 " + spell.Items.Count + " 個法術。可搜尋中文名、英文名或完整資源代碼。"
-                    : chosen.Help + (level.Value > 0 ? " 指定等級可能略過魔法抗性。" : ""))
-                    : template != null ? template.Help : "觸發後作用於命中目標。";
-                spellDescription.Text = chosen == null ? "選擇法術後，這裡會顯示遊戲說明或資源資訊。" : chosen.Description;
+                detail.Text = IsSpell ? (chosen == null ? ui.Text("找到 ") + spell.Items.Count + ui.Text(" 個法術。可搜尋中文名、英文名或完整資源代碼。")
+                    : chosen.Help + (level.Value > 0 ? ui.Text(" 指定等級可能略過魔法抗性。") : ""))
+                    : template != null ? template.Help : ui.Text("觸發後作用於命中目標。");
+                spellDescription.Text = chosen == null ? ui.Text("選擇法術後，這裡會顯示遊戲說明或資源資訊。") : chosen.Description;
             }
 
             private string DescribeHover(object entry)

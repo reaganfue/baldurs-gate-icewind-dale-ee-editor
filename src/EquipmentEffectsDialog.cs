@@ -17,7 +17,7 @@ namespace ThreeRealms
             return value < DepletionModes.Length ? DepletionModes[value] : "沿用原值（" + value + "）";
         }
 
-        private static byte[] EditAbilityUsage(Control owner, byte[] data, int offset, string title)
+        private static byte[] EditAbilityUsage(Control owner, byte[] data, int offset, string title, UiLanguage ui)
         {
             using (var form = new Form { Text = title, Font = owner.Font, BackColor = Color.White,
                 FormBorderStyle = FormBorderStyle.FixedDialog, ShowInTaskbar = false, MinimizeBox = false,
@@ -32,6 +32,7 @@ namespace ThreeRealms
                 int oldCharges = ItemBytes.U16(data,offset+0x22);
                 charges.Value = oldCharges;
                 var modes = Choices("耗盡時");
+                ui.Format(modes);
                 modes.Items.AddRange(DepletionModes);
                 int oldMode = ItemBytes.U16(data,offset+0x24);
                 if (oldMode >= DepletionModes.Length) modes.Items.Add(DepletionLabel(oldMode));
@@ -51,6 +52,7 @@ namespace ThreeRealms
                 form.CancelButton=cancel;
                 form.Controls.Add(body);
 
+                ui.BindCaptions(form);
                 if (form.ShowDialog(owner) != DialogResult.OK) return data;
                 int selectedMode = modes.SelectedIndex == DepletionModes.Length ? oldMode : modes.SelectedIndex;
                 if ((int)charges.Value == oldCharges && selectedMode == oldMode) return data;
@@ -102,13 +104,19 @@ namespace ThreeRealms
             internal byte[] Data { get; private set; }
             private EffectScope Scope { get { return trigger.SelectedItem as EffectScope; } }
 
+            readonly UiLanguage ui;
             internal EquipmentEffectDialog(Font font, byte[] data, List<EffectScope> scopes, string itemName,
                 string gameId, ResourceCatalog resources)
+                : this(font,data,scopes,itemName,gameId,resources,new UiLanguage()) {}
+
+            internal EquipmentEffectDialog(Font font, byte[] data, List<EffectScope> scopes, string itemName,
+                string gameId, ResourceCatalog resources,UiLanguage language)
             {
+                ui=language;
                 Data = data;
                 this.gameId = gameId;
                 this.resources = resources;
-                Text = "物品效果 · " + itemName;
+                Text = ui.Text("物品效果 · ") + itemName;
                 Font = font;
                 BackColor = Color.White;
                 StartPosition = FormStartPosition.CenterParent;
@@ -178,6 +186,7 @@ namespace ThreeRealms
                 body.Controls.Add(confirm, 4, 6);
                 CancelButton = cancel;
                 Controls.Add(body);
+                ui.BindCaptions(this);
 
                 trigger.SelectedIndexChanged += delegate { ReadScope(0); };
                 options.SelectedIndexChanged += delegate
@@ -239,10 +248,10 @@ namespace ThreeRealms
                 options.Enabled = options.Items.Count != 0;
                 add.Enabled = options.Enabled && records.Length < capacity;
                 addAdvanced.Enabled = records.Length < capacity;
-                summary.Text = "現有 " + records.Length.ToString("N0") + " 筆"
-                    + "　｜　常用效果 " + options.Items.Count + " 種　｜　"
-                    + (scope.Offset < 0 ? "格式容量 " : "新增上限 ") + capacity.ToString("N0") + " 筆"
-                    + Environment.NewLine + String.Join("　｜　",ItemDescriptionNumbers.InventoryFlags(ItemBytes.U32(Data,0x18)));
+                summary.Text = ui.Text("現有 ") + records.Length.ToString("N0") + ui.Text(" 筆")
+                    + ui.Text("　｜　常用效果 ") + options.Items.Count + ui.Text(" 種　｜　")
+                    + (scope.Offset < 0 ? ui.Text("格式容量 ") : ui.Text("新增上限 ")) + capacity.ToString("N0") + ui.Text(" 筆")
+                    + Environment.NewLine + String.Join("　｜　",ItemDescriptionNumbers.InventoryFlags(ItemBytes.U32(Data,0x18)).Select(ui.Text));
                 ShowSelection();
             }
 
@@ -261,7 +270,7 @@ namespace ThreeRealms
             private void EditUsage()
             {
                 if (Scope == null || Scope.Offset < 0) return;
-                Data = EditAbilityUsage(this, Data, Scope.Offset, "能力使用設定 · " + Scope.Label);
+                Data = EditAbilityUsage(this, Data, Scope.Offset, ui.Text("能力使用設定 · ") + Scope.Label,ui);
             }
 
             private void ShowSelection()
@@ -309,7 +318,7 @@ namespace ThreeRealms
                 effect[0x12]=100;
                 try
                 {
-                    using (var dialog=new ItemEffectFieldsDialog(Font,effect,gameId,equipped,resources,adding: true))
+                    using (var dialog=new ItemEffectFieldsDialog(Font,effect,gameId,equipped,resources,adding:true,language:ui))
                         if(dialog.ShowDialog(this)==DialogResult.OK)
                             Write(records.Concat(new[]{dialog.Data}),records.Length);
                 }
@@ -351,7 +360,7 @@ namespace ThreeRealms
                 if (selected < 0) return;
                 try
                 {
-                    using (var dialog = new ItemEffectFieldsDialog(Font, records[selected],gameId,Scope.Offset < 0,resources))
+                    using (var dialog = new ItemEffectFieldsDialog(Font, records[selected],gameId,Scope.Offset < 0,resources,language:ui))
                     {
                         if (dialog.ShowDialog(this) == DialogResult.OK)
                             Write(records.Select((record, index) => index == selected ? dialog.Data : record), selected);
@@ -376,7 +385,7 @@ namespace ThreeRealms
 
             private void ReportError(Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "無法修改效果", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ex.Message, ui.Text("無法修改效果"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
