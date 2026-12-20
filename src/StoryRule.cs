@@ -32,7 +32,13 @@ namespace ThreeRealms
         // A documented stage can identify a route without authorizing a draft change.
         internal static StoryRule Guide(string key,string category,string title,string description,string source,params StoryChoice[] stages)
         {
-            return new StoryRule(key,category,title,description,source,"",stages) {
+            return Guide(key,category,title,description,source,"",stages);
+        }
+
+        internal static StoryRule Guide(string key,string category,string title,string description,string source,
+            string related,params StoryChoice[] stages)
+        {
+            return new StoryRule(key,category,title,description,source,related,stages) {
                 EditableChoices=new StoryChoice[0]
             };
         }

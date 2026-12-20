@@ -9,6 +9,7 @@ namespace ThreeRealms
     {
         readonly QuestFlow flow;
         readonly UiLanguage ui;
+        readonly IwdProgress progress;
         readonly QuestFlow[] charts;
         readonly WorldReferences index;
         readonly ResourceCatalog catalog;
@@ -29,9 +30,11 @@ namespace ThreeRealms
         int At {get {return rows.CurrentRow==null || rows.CurrentRow.Tag==null ? -1 : (int)rows.CurrentRow.Tag;}}
 
         internal QuestGuideDialog(Font font,QuestFlow[] charts,QuestFlow flow,QuestStep step,WorldReferences index,string slot,string comparison,
-            GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,ResourceCatalog catalog,UiLanguage ui,Func<bool> current)
+            GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,ResourceCatalog catalog,UiLanguage ui,Func<bool> current,
+            IwdProgress progress=null)
         {
             this.ui=ui;
+            this.progress=progress;
             this.flow=flow;
             this.charts=charts;
             this.index=index;
@@ -237,7 +240,8 @@ namespace ThreeRealms
                         "草稿 "+field.Value+"　·　符合的讀取條件（"+readers.Length+" 處）");
                 }
                 mode.SelectedIndex=sourceMode>=0 && sourceMode<mode.Items.Count ? sourceMode : 0;
-                detail.Text=Advice(s)+"\r\n\r\n"+ui.Text("選取節點")+"　"+ui.Text(s.Title)+"\r\n"+s.Key+"　"+s.Source+"\r\n"+
+                string checkpoint=progress==null ? "" : progress.Review(s.Key,s.Value,ui);
+                detail.Text=(checkpoint.Length==0 ? "" : checkpoint+"\r\n\r\n")+Advice(s)+"\r\n\r\n"+ui.Text("選取節點")+"　"+ui.Text(s.Title)+"\r\n"+s.Key+"　"+s.Source+"\r\n"+
                     ui.Compare(rule(s.Key),local,other)+"\r\n\r\n"+ui.Text(s.Note);
             }
             mode.Enabled=mode.Items.Count>1;

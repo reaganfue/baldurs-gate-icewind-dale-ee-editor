@@ -35,6 +35,8 @@ namespace ThreeRealms
             Person("LEHLAND","葛拉瑞斯","Gelarith","負責修復星盤，會逐件接收隊伍找回的零件。雷蘭也使用此代號，請以對話檔辨認。",
                 "He fits the recovered pieces into the astrolabe. Lehland shares this script, so check the dialogue file.",parts,"DGELARIT.DLG");
 
+            AddKaylessa();
+
             Rule("ArborQuestGiveN",T("植物園的請託","The arboretum request"),T("維爾斯蒂盼望廳室重現生機。","Valestis hopes to see life in the halls again."),
                 "DVALESTI.DLG",C(1,"詢問如何協助植物園","Offered help with the arboretum"));
             string[] gifts={"SEEDS","WATER","BIRDS","SQUIRRELS"};
@@ -71,7 +73,120 @@ namespace ThreeRealms
                 "This wizard in Upper Dorn's Deep values the missing extract more than the apprentice. His response depends on how you approach him.","BANDOTH_QUEST Dorn_Door","DBANDOTH.DLG");
             Person("NORLINOR","諾里那","Norlinor","在矮人陵墓守望的亡魂，可向他打聽巫妖及熔爐。","A spirit in the dwarven tombs who can explain the lich and the forge.","FORGE_ON","DNORLINO.DLG");
             AddGlacier();
+            AddVoice();
+            AddBeetleShield();
             AddFinale();
+        }
+
+        static void AddKaylessa()
+        {
+            Rule("KaylessaQuest", T("凱勒莎談起受詛咒的士兵", "Kaylessa describes her cursed soldiers"),
+                T("凱勒莎握有星盤零件，希望隊伍先讓留在塔上的精靈士兵安息。這個值在她提出最後請求前就會設立。", "Kaylessa holds an astrolabe piece and wants the party to put her elven soldiers to rest. This record is set before she finishes making the request."),
+                "DKAYLESS.DLG", C(1, "聽到凱勒莎提及塔上的士兵", "Heard Kaylessa describe the soldiers in her tower"));
+            Rule("K_Done", T("回報凱勒莎的士兵已安息", "Reporting that Kaylessa's soldiers are at rest"),
+                T("可以在她提出請託時當場回報，也可以事後回來交代。兩者都要求足夠的精靈士兵戰敗紀錄。", "Report back either during her request or on a later visit. Both replies require enough elven soldier defeats."),
+                "DKAYLESS.DLG", C(1, "向凱勒莎回報士兵已安息", "Told Kaylessa her soldiers are at rest"));
+            Flow(QuestBook.Main, T("凱勒莎的士兵與星盤零件", "Kaylessa's soldiers and the astrolabe piece"),
+                T("凱勒莎守著星盤零件。可在登塔前詢問她，也可清完上層後再與她談。", "Kaylessa guards an astrolabe piece. Speak to her before climbing the tower or after clearing the upper floors."),
+                S(0, "KaylessaQuest", 1, "DKAYLESS.DLG", "詢問凱勒莎如何取得星盤零件", "Ask Kaylessa about the astrolabe piece",
+                    "登上凱勒莎之塔，處理上層受詛咒的精靈士兵。若他們已安息，可在她提出請託時直接回報。",
+                    "Climb Kaylessa's Tower and put the cursed elven soldiers on the upper floors to rest. If you already did so, report that as soon as she asks."),
+                S(1, "K_Done", 1, "DKAYLESS.DLG", "回報士兵已安息", "Report the soldiers are at rest",
+                    "聽完凱勒莎要求最後一戰。戰後查看她留下的星盤零件，再帶去交給葛拉瑞斯。",
+                    "Hear Kaylessa's request for one last fight. Afterwards, look for her astrolabe piece and take it to Gelarith."));
+            Person("KAYLESSA", "凱勒莎", "Kaylessa",
+                "斷手之塔的武器大師。她請隊伍讓昔日部下安息，也保管了一件拉瑞的星盤零件。",
+                "The Severed Hand's weapon master asks the party to put her former soldiers to rest. She guards a piece of Larrel's astrolabe.",
+                "KaylessaQuest K_Done ASTRO1", "DKAYLESS.DLG");
+        }
+
+        static void AddVoice()
+        {
+            Rule("CDVoiceSpoken", T("督鐸之聲說起身世", "The Voice tells his story"),
+                T("初遇這具有聲音的盔甲時，可以聽它回憶自己曾是托姆的聖武士。", "On meeting the speaking armor, hear how it was once a paladin of Torm."),
+                "DVOICEDA.DLG", C(1, "聽督鐸之聲談起身世", "Heard the Voice's account of his past"));
+            Rule("Harken_Quest", T("哈肯的祈禱與波奎林的命令", "Harken's prayers and Poquelin's commands"),
+                T("隊伍質疑哈肯奉行的是波奎林的命令，而伊爾瑪特的信條另有要求。各職業有相應的問法。", "Question Harken's obedience to Poquelin in the name of Ilmater. The available reply depends on the speaker's class."),
+                "DHARKEN.DLG", C(1, "以伊爾瑪特的教義質疑哈肯", "Challenged Harken over Ilmater's teachings"));
+            Rule("Voice_Quest", T("督鐸·阿那沙之聲的安息", "Laying the Voice of Durdel Anatha to rest"),
+                T("尼姆談到精靈與矮人爭端的來由。質疑哈肯後可把真相告知督鐸之聲，再交遺骨安葬。摧毀神像則另有結局。",
+                    "Nym explains the rift between the elves and dwarves. Challenge Harken, tell the Voice what happened, then deliver his bones for burial. Destroying the idol has a separate outcome."),
+                "DNYM.DLG、DVOICEDA.DLG、DCALLIAN.DLG、lddurd01.BCS",
+                C(1, "向尼姆追問多恩地窟失竊的文物", "Asked Nym about the stolen Dorn's Deep artifacts"),
+                C(2, "開始向督鐸之聲解釋爭端的真相", "Began explaining the rift to the Voice"),
+                C(3, "卡麗安娜已收取遺骨安葬", "Calliana took the bones for burial"),
+                C(100, "摧毀神像後結束督鐸之聲的威脅", "The Voice's threat ended after the idol was destroyed"));
+            Rule("Voice_No_Spawn", T("把尼姆的供詞告訴督鐸之聲", "Telling the Voice what Nym admitted"),
+                T("將文物落入地精手中的始末告訴督鐸之聲，接著聽他請求安葬。", "Tell the Voice how the artifacts reached the goblins and hear his request for burial."),
+                "DVOICEDA.DLG", C(1, "已向督鐸之聲說明尼姆的交易", "Told the Voice about Nym's sale"));
+            Flow(QuestBook.Main, T("多恩地窟的督鐸·阿那沙之聲", "The Voice of Durdel Anatha in Dorn's Deep"),
+                T("追查盔甲受命的原因。尼姆的供詞與哈肯的答話要各自取得，遊戲才會開放說明真相的回應。",
+                    "Find out why the armor obeys its masters. Learn what Nym did and question Harken before the reply about the rift becomes available."),
+                S(0, "Voice_Quest", 1, "DNYM.DLG", "追問尼姆偷賣文物的經過", "Ask Nym about selling the artifacts",
+                    "在地底侏儒的避難所向尼姆打聽他去過的地方。聽到多恩地窟寶庫後追問，再找哈肯教士。",
+                    "Ask Nym at the deep gnome refuge where he has traveled. Follow up when he mentions the treasury of Dorn's Deep, then seek Brother Harken."),
+                S(0, "Harken_Quest", 1, "DHARKEN.DLG", "質問哈肯宣讀的教義", "Question Harken about his litany",
+                    "找占據神殿的哈肯，詢問他儀式的目的，再以伊爾瑪特的教義質疑他的命令。若還沒聽尼姆談過文物，先去找尼姆。",
+                    "Find Harken in the occupied temple and ask about the ritual. Challenge him on Ilmater's teachings. If you still need the story of the artifacts, talk to Nym."),
+                S(0, "CDVoiceSpoken", 1, "DVOICEDA.DLG", "聆聽督鐸之聲的身世", "Hear the Voice's story",
+                    "聽他說明調停失敗和受命的往事。再遇時，確認已取得尼姆的供詞並質疑過哈肯，才選擇提起精靈與矮人的爭端。",
+                    "Hear how he failed to stop the war and was bound to obey. On the next encounter, check that you questioned both Nym and Harken before bringing up the rift."),
+                S(3, "Voice_Quest", 2, "DVOICEDA.DLG", "指出精靈與矮人爭端的真相", "Explain what caused the rift",
+                    "告訴督鐸之聲，尼姆偷走文物並賣給地精。談完確認是否取得遺骨，再返回庫達哈。",
+                    "Tell the Voice that Nym stole the artifacts and sold them to the goblins. Finish the conversation and check for his bones before returning to Kuldahar."),
+                S(4, "Voice_No_Spawn", 1, "DVOICEDA.DLG", "聽督鐸之聲請求安葬", "Hear the Voice ask for burial",
+                    "等盔甲消失後查看原地是否有遺骨，再帶去庫達哈的淌血玫瑰之家。",
+                    "Once the armor vanishes, check the spot for the Voice's bones and take them to the House of the Bleeding Rose in Kuldahar."),
+                S(5, "Voice_Quest", 3, "DCALLIAN.DLG", "將督鐸之聲的遺骨交給卡麗安娜", "Give the Voice's bones to Calliana",
+                    "向淌血玫瑰之家的卡麗安娜出示遺骨並提出安葬請求。交付後查看日誌的安葬紀錄。",
+                    "Present the bones to Sister Calliana at the House of the Bleeding Rose and ask for burial. Check the journal after she takes them."),
+                S(0, "Voice_Quest", 100, "lddurd01.BCS", "摧毀神像使督鐸之聲停止追擊", "End the Voice's pursuit by destroying the idol",
+                    "查看摧毀神像後的日誌。這個結果會結束他的威脅，卡麗安娜的安葬回應另需遺骨及告知真相的階段。",
+                    "Check the journal after destroying the idol. This ends the threat. Calliana's burial reply separately needs the bones and the stage reached by telling the Voice the truth."));
+            Person("VOICE", "督鐸·阿那沙之聲", "The Voice of Durdel Anatha",
+                "受困在盔甲中的托姆聖武士，受哈肯和波奎林差遣。得知尼姆的交易與哈肯的真面目後，希望隊伍帶遺骨到神殿安葬。",
+                "A paladin of Torm bound to armor and commanded by Harken and Poquelin. Once told the truth about Nym and Harken, he asks for burial at a temple.",
+                "CDVoiceSpoken Harken_Quest Voice_Quest Voice_No_Spawn", "DVOICEDA.DLG");
+            Person("CALLIANA", "卡麗安娜女教士", "Sister Calliana",
+                "在庫達哈的淌血玫瑰之家服侍伊爾瑪特。隊伍解除盔甲的束縛後，她可以收取督鐸之聲的遺骨安葬。",
+                "She serves Ilmater at the House of the Bleeding Rose in Kuldahar. After the Voice is freed, she can receive his remains for burial.",
+                "Voice_Quest", "DCALLIAN.DLG");
+        }
+
+        static void AddBeetleShield()
+        {
+            Rule("Llew_Shield", T("下流盧製作犀甲蟲盾", "Dirty Llew's rhino beetle shield"),
+                T("下流盧收取甲蟲殼與費用，三天後可以向他取盾。報價隨對話分支改變。", "Dirty Llew takes a beetle shell and payment. Pick up the shield after three days. The price depends on the conversation."),
+                "DDIRTYLL.DLG", C(1, "已付費並交出甲蟲殼", "Paid and handed over the beetle shell"),
+                C(2, "已取回完成的犀甲蟲盾", "Picked up the finished rhino beetle shield"));
+            Rule("Nym_Shield", T("尼姆替犀甲蟲盾附魔", "Nym enchants the rhino beetle shield"),
+                T("尼姆收下盾與費用後會啟動三天的等待。三種付款方式共用階段，只有含匕首的報價會立即交出匕首。",
+                    "Nym starts a three-day wait once he takes the shield and payment. The three prices share a stage. Only the offer that includes a dagger gives you the dagger immediately."),
+                "DNYM.DLG", C(1, "尼姆已收下原盾並開始附魔", "Nym took the shield and started the enchantment"),
+                C(2, "已領回尼姆附魔的犀甲蟲盾", "Collected Nym's enchanted shield"));
+            Flow(QuestBook.Main, T("多恩地窟的犀甲蟲盾", "The rhino beetle shield in Dorn's Deep"),
+                T("把甲蟲殼加工成盾，再決定是否請尼姆附魔。製盾與附魔各要等三天。",
+                    "Turn a beetle shell into a shield and decide whether to have Nym enchant it. Crafting and enchantment each take three days."),
+                S(0, "Llew_Shield", 1, "DDIRTYLL.DLG", "請下流盧以甲蟲殼製盾", "Commission a shield from Dirty Llew",
+                    "帶犀甲蟲殼去問下流盧，接受報價後等三天，再向他詢問是否完工。",
+                    "Take a rhino beetle shell to Dirty Llew. Accept his price, wait three days, then ask whether the shield is ready."),
+                S(1, "Llew_Shield", 2, "DDIRTYLL.DLG", "領取犀甲蟲盾", "Collect the rhino beetle shield",
+                    "確認背包有原盾。若要附魔，先和侏儒避難所的尼姆見面，再帶盾重訪他。",
+                    "Check your inventory for the base shield. To have it enchanted, meet Nym in the gnome refuge, then visit him again with the shield."),
+                S(2, "Nym_Shield", 1, "DNYM.DLG", "委託尼姆附魔", "Pay Nym to enchant the shield",
+                    "報價依答覆而異。選了含匕首的組合可立即查背包，盾要等三天後才能領。",
+                    "The price depends on your replies. If you accepted the dagger offer, check your inventory now. The shield takes three days."),
+                S(3, "Nym_Shield", 2, "DNYM.DLG", "取回尼姆附魔的盾", "Collect Nym's enchanted shield",
+                    "等附魔完成後找尼姆，選擇答覆領回盾，再核對背包中的尼姆的犀甲蟲盾 +2。",
+                    "Return to Nym when the enchantment is done and answer him to take the shield. Check for Nym's Rhino Beetle Shield +2 in your inventory."));
+            Person("DIRTLLEW", "下流盧", "Dirty Llew",
+                "多恩地窟的工匠，以甲蟲殼製作犀甲蟲盾。隊伍可把完成的盾交給尼姆附魔。",
+                "A Dorn's Deep craftsman who turns a beetle shell into a shield. You can bring the finished shield to Nym for enchantment.",
+                "Llew_Shield Nym_Shield", "DDIRTYLL.DLG");
+            Person("NYM", "尼姆", "Nym",
+                "在地底侏儒避難所交易的卓爾商人，可替犀甲蟲盾附魔，也是督鐸之聲追查的關鍵證人。吉娜菲共用此識別代號，請用對話檔辨認。",
+                "The drow trader in the deep gnome refuge can enchant the rhino beetle shield and provide evidence for the Voice's story. Ginafae shares his script identifier, so check the dialogue file.",
+                "Nym_Shield Voice_Quest", "DNYM.DLG");
         }
 
         static void AddGlacier()

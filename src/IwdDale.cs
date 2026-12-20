@@ -8,10 +8,10 @@
                 T("東避風港的領隊詢問隊伍是否願意前往庫達哈。接受邀請和真正出發各有條件。", "The Easthaven expedition leader asks the party to travel to Kuldahar. Accepting the invitation and departing have separate conditions."),
                 "DHROTH.DLG", C(2, "拒絕了遠征邀請", "Declined the expedition invitation"), C(3, "同意加入遠征", "Agreed to join the expedition"));
             Rule("Caravan_Quest", T("凱爾迪內瓦的失蹤商隊", "Missing caravan from Caer-Dineval"),
-                T("赫洛瑟加在出發前需要查明補給商隊的下落。路邊的殘骸、洞穴的物資與回報各有紀錄。", "Hrothgar needs to learn what happened to the supply caravan before setting out. Finding the wreck, locating the supplies, and reporting back have distinct records."),
+                T("赫洛瑟加在出發前需要查明補給商隊的下落。路邊車隊與獸人洞穴各有區域觸發，確認後可向赫洛瑟加回報。", "Hrothgar needs to learn what happened to the supply caravan before setting out. The caravan and the orc cave have separate area triggers, and either lead can be reported."),
                 "DHROTH.DLG、CARATRG1.BCS、CARATRG2.BCS",
-                C(1, "領到尋找商隊的任務", "Received the missing caravan assignment"), C(2, "發現遭襲的商隊", "Found the ambushed caravan"),
-                C(3, "找到洞內的商隊補給", "Located the caravan supplies in the cave"), C(4, "向赫洛瑟加回報商隊下落", "Reported the caravan's fate to Hrothgar"));
+                C(1, "領到尋找商隊的任務", "Received the missing caravan assignment"), C(2, "觸發路邊商隊的調查紀錄", "Triggered the roadside caravan record"),
+                C(3, "觸發獸人洞穴的調查紀錄", "Triggered the orc cave investigation record"), C(4, "向赫洛瑟加回報商隊下落", "Reported the caravan's fate to Hrothgar"));
             Rule("#chapter_1_text", T("庫達哈第一章開場", "Kuldahar chapter one introduction"),
                 T("隊伍抵達庫達哈時由區域腳本記錄第一章開場。", "The area script records the chapter one introduction on arrival in Kuldahar."),
                 "AR2100.BCS", C(1, "已記錄庫達哈第一章開場", "The Kuldahar chapter one introduction was recorded"));
@@ -20,9 +20,9 @@
                 S(0, "Join_Posse", 2, "DHROTH.DLG", "拒絕隨隊調查", "Decline to join the investigation", "改變主意時，回東避風港找赫洛瑟加重談遠征。", "If you change your mind, return to Hrothgar in Easthaven and discuss the expedition again."),
                 S(0, "Join_Posse", 3, "DHROTH.DLG", "接受遠征邀請", "Accept the expedition invitation", "問赫洛瑟加出發前有什麼需要處理，接下調查商隊的差事。", "Ask Hrothgar what still needs doing before departure and take the caravan assignment."),
                 S(2, "Caravan_Quest", 1, "DHROTH.DLG", "尋找補給商隊", "Look for the supply caravan", "循東避風港外的道路探查，留意遭襲的車隊。", "Follow the road out of Easthaven and look for the ambushed wagons."),
-                S(3, "Caravan_Quest", 2, "CARATRG1.BCS", "發現商隊殘骸", "Discover the caravan wreck", "可以回報車隊遭襲，或追查附近的獸人洞穴，確認補給還在不在。", "Report the attack now or investigate the nearby orc cave to locate the supplies."),
-                S(4, "Caravan_Quest", 3, "CARATRG2.BCS", "追到獸人洞穴", "Track the orcs to their cave", "確認洞中補給後回東避風港，告訴赫洛瑟加城鎮仍可取回物資。", "After locating the supplies, return to Easthaven and tell Hrothgar they can still be recovered."),
-                S(4, "Caravan_Quest", 4, "DHROTH.DLG", "回報商隊結果", "Report the caravan findings", "在出發前補給並處理想完成的東避風港委託，再詢問何時啟程。", "Resupply and finish any Easthaven errands you wish to complete, then ask when the expedition leaves."),
+                S(3, "Caravan_Quest", 2, "CARATRG1.BCS", "查到商隊殘骸", "Locate the caravan wreck", "可直接向赫洛瑟加回報遭襲，或先到獸人洞穴（AR1201）追查補給。初次談遠征時可直接說明發現，已加入遠征再談時會檢查 Join_Posse = 3。", "Report the attack to Hrothgar or investigate the supplies in the orc cave (AR1201) first. You can report during the first expedition conversation. The returning dialogue checks Join_Posse = 3."),
+                S(4, "Caravan_Quest", 3, "CARATRG2.BCS", "追到獸人洞穴", "Track the orcs to their cave", "進入洞內補給區會留下調查紀錄。回東避風港向赫洛瑟加（DHROTH）回報補給仍在。初次談遠征時可直接回報，已加入遠征再談時會檢查 Join_Posse = 3。", "Entering the supply area in the cave records the investigation. Return to Easthaven and tell Hrothgar (DHROTH) that the supplies can be recovered. You can report in the first expedition conversation. The returning dialogue checks Join_Posse = 3."),
+                S(4, "Caravan_Quest", 4, "DHROTH.DLG", "回報商隊結果", "Report the caravan findings", "階段 2 只回報車隊遭襲，階段 3 可再交代洞裡有補給，兩者都能到階段 4。用日誌核對曾走哪條路，再按赫洛瑟加的指示帶清單去波馬的商店。", "Stage 2 reports the attack. Stage 3 also lets you report the supplies in the cave. Both reach stage 4. Check the journal for which report you gave, then follow Hrothgar's directions to take the list to Pomab's shop."),
                 S(6, "#chapter_1_text", 1, "AR2100.BCS", "抵達庫達哈", "Reach Kuldahar", "經過山口後到大橡樹聚落找德魯伊阿倫多，詢問失蹤與寒冷的原因。", "After crossing the pass, find the druid Arundel in the Great Oak settlement and ask about the disappearances and the cold."));
 
             Rule("Know_Everard", T("拜訪坦帕斯的戰鬥牧師", "Visit to the battle-priest of Tempus"),
@@ -79,6 +79,8 @@
                 S(0, "Ghereg_Head", 1, "DOGRE.DLG", "與頭痛的葛里克交談", "Talk to Ghereg about his headache", "問清頭痛的情形，再進庫達哈向阿倫多說明葛里克的病況。", "Ask about his headache, then go into Kuldahar and describe Ghereg's symptoms to Arundel."),
                 S(1, "Ghereg_Head", 2, "DARUNDEL.DLG", "向德魯伊取得配方", "Get the remedy from the druid", "返回山口找葛里克，選擇向他轉述霜莓與煮過的凍原草。", "Go back to Ghereg in the pass and choose the reply about frostberries and boiled tundra grass."),
                 S(2, "Ghereg_Head", 3, "DOGRE.DLG", "把配方交代給食人魔", "Pass the remedy on to the ogre", "用葛里克的對話確認回報，再回庫達哈繼續主線。", "Confirm the report in Ghereg's dialogue, then return to Kuldahar and continue the main story."));
+
+            AddEidan();
 
             Rule("Vale_Quest", T("阿倫多調查陰影山谷", "Arundel's Vale of Shadows investigation"),
                 T("大橡樹的溫暖範圍縮小，德魯伊阿倫多請隊伍先查陰影山谷。", "The Great Oak's warmth is receding, and the druid Arundel asks the party to investigate the Vale of Shadows first."),
@@ -223,6 +225,39 @@
             Person("YXUNOMEI", "伊蘇諾麥", "Yxunomei", "龍之眼深處的敵人，聚集了巨魔、蜥蜴人、蛇人及不死生物。隊伍沿神殿的失竊線索追到她的據點，戰後須取得心之石，才能帶往庫達哈繼續追查。",
                 "The foe in the depths of Dragon's Eye gathered trolls, lizard men, yuan-ti, and undead. Evidence of the theft at the temple leads to her lair. After the fight, the party must claim the Heartstone Gem and take it to Kuldahar to continue the investigation.",
                 "YXUNOMEI_SLAIN Arundel_Belhifet", "AR4005.BCS、DARUNDEL.DLG");
+        }
+
+        static void AddEidan()
+        {
+            Rule("Aldwin_Story", T("阿蔓莉雅提起旅店易主", "Amelia's story about the inn"),
+                T("橡根酒窖的阿蔓莉雅知道伊丹失蹤前後，艾達溫接手了庫達哈的旅店。", "Amelia at the Root Cellar knows that Aldwin took over Kuldahar's inn around the time Eidan disappeared."),
+                "DAMELIA.DLG", C(1, "聽到旅店易主的疑點", "Heard how the inn changed hands"));
+            Rule("Aldwin_Eidan", T("艾達溫接手旅店的真相", "The truth about Aldwin's inn"),
+                T("伊丹的遺戒刻著旅店歸屬。向艾達溫出示戒指並聽完他的解釋後，可以要求他向鎮上交代，或以保密換取住宿。", "Eidan's ring bears the inn's claim. Show it to Aldwin and hear him out, then ask him to answer to the town or bargain for lodging in exchange for silence."),
+                "DALDWIN.DLG、DAMELIA.DLG",
+                C(1, "以保密換取免費住宿", "Agreed to keep silent for free lodging"),
+                C(2, "要求向鎮上的長老交代", "Asked Aldwin to answer to the town elders"));
+            Rule("Aldwin_Explanation", T("艾達溫確認住宿安排", "Aldwin confirms the lodging arrangement"),
+                T("兩種後續談話都會留下同一紀錄。以艾達溫對伊丹一事的答覆辨認實際結果。", "Both follow-up talks leave the same record. Read Aldwin's response about Eidan to identify the outcome."),
+                "DALDWIN.DLG", C(1, "艾達溫談過住宿或鎮上的安排", "Aldwin discussed lodging or the town's arrangement"));
+            Flow(QuestBook.Main, T("庫達哈旅店與伊丹的遺戒", "Kuldahar's inn and Eidan's ring"),
+                T("在庫達哈找出旅店易主的來龍去脈。找到戒指後也可直接找艾達溫。", "Investigate how Kuldahar's inn changed hands. You can also go directly to Aldwin with the ring."),
+                S(0, "Aldwin_Story", 1, "DAMELIA.DLG", "向阿蔓莉雅打聽旅店", "Ask Amelia about the inn",
+                    "到暮影旅店樓上的房間找伊丹的遺戒，再回樓下問艾達溫戒指上的歸屬聲明。",
+                    "Look for Eidan's Legacy Ring in an upstairs room of the Evening Shade Inn, then ask Aldwin downstairs about the inscription."),
+                S(1, "Aldwin_Eidan", 1, "DALDWIN.DLG", "以保密換取住宿", "Trade silence for lodging",
+                    "選擇替艾達溫保密後，可以向他要求免費房間。查看日誌確認這筆私下約定。",
+                    "After agreeing to keep Aldwin's secret, ask him for a free room. Check the journal for the private bargain."),
+                S(1, "Aldwin_Eidan", 2, "DALDWIN.DLG", "要求艾達溫向鎮民交代", "Ask Aldwin to come clean",
+                    "要求他向長老承認偽造所有權。之後再向他問房間，可聽到鎮民要求他拿部分盈餘回饋庫達哈。",
+                    "Tell him to confess the forgery to the elders. When you ask for a room again, he can explain that the town expects a share of his profits."),
+                S(1, "Aldwin_Explanation", 1, "DALDWIN.DLG", "核對談妥的住宿方式", "Check the lodging arrangement",
+                    "用日誌和對話核對是免費住宿的私下約定，或艾達溫已向鎮民交代。兩條後續對話會寫入同一值。",
+                    "Check the journal and dialogue for either the free-room bargain or Aldwin's agreement with the town. Both follow-ups write the same value."));
+            Person("ALDWIN", "艾達溫", "Aldwin",
+                "庫達哈暮影旅店的現任店主。他埋葬伊丹並偽造所有權，直到隊伍帶著伊丹的遺戒問起這件事。",
+                "The current owner of Kuldahar's Evening Shade Inn buried Eidan and forged the claim. The party can confront him with Eidan's ring.",
+                "Aldwin_Story Aldwin_Eidan Aldwin_Explanation", "DALDWIN.DLG");
         }
     }
 }

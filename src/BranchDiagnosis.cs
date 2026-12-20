@@ -21,7 +21,7 @@ namespace ThreeRealms
 
         internal BranchDiagnosis(Font font, WorldReferences index, string key, string source, int? value,
             WorldReference focus, string title, string slot, string comparison, Func<string,WorldEntry> lookup,
-            Func<string,StoryRule> findRule,UiLanguage language=null)
+            Func<string,StoryRule> findRule,UiLanguage language=null,IwdProgress progress=null)
         {
             ui=language ?? new UiLanguage();
             Name="BranchDiagnosis";
@@ -90,13 +90,33 @@ namespace ThreeRealms
             CancelButton=close;
             footer.Controls.Add(close,1,0);
             body.Controls.Add(footer,0,7);
-            Controls.Add(body);
+            string check=progress==null ? "" : progress.Review(key,value,ui);
+            if(check.Length>0)
+            {
+                var checkpoint=Notes("DiagnosisCheckpoint");
+                checkpoint.Text=check;
+                checkpoint.AccessibleName=ui.English ? "Quest requirements" : "任務條件";
+                var layout=ReferenceUi.Table();
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute,106));
+                layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+                layout.Controls.Add(checkpoint,0,0);
+                layout.Controls.Add(body,0,1);
+                Controls.Add(layout);
+                MinimumSize=new Size(852,648);
+                ClientSize=new Size(1016,724);
+            }
+            else Controls.Add(body);
             ui.BindCaptions(this);
             places.Enabled=filter.Enabled=options.Length!=0;
             places.SelectedIndexChanged+=delegate { Populate(); };
             filter.SelectedIndexChanged+=delegate { Populate(); };
             rows.CurrentCellChanged+=delegate { if(!binding) Describe(); };
-            if(options.Length>0) places.SelectedIndex=0;
+            if(options.Length>0)
+            {
+                places.SelectedIndex=0;
+                if(check.Length>0) ActiveControl=places;
+            }
             else
             {
                 summary.Text=ui.English ? "  Unknown. No matching section found." : "  無法判定　沒有可定位的條件段落。";

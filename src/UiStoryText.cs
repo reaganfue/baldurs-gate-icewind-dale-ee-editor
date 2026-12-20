@@ -204,6 +204,9 @@ namespace ThreeRealms
             return Text(text);
         }
         static readonly Dictionary<string,string> evidencePrefixes=new Dictionary<string,string> {
+            {"設定遊戲時間計時器，時間參數 ","Set game timer, time argument "},
+            {"檢查計時器已到期，對結果取否定","Check timer expired (negated)"},
+            {"檢查計時器尚未到期，對結果取否定","Check timer not expired (negated)"},
             {"腳本條件 ","Script check "},{"對話狀態條件 ","State condition "},{"對話回應條件 ","Reply condition "},
             {"判斷本值 ","Value "},{"判斷 ","Compare "},{"將本值設為 ","Set value to "},{"將本值減少 ","Decrease value by "},
             {"將本值增加 ","Increase value by "},{"狀態　","State  "},{"回應　","Reply  "}
@@ -226,6 +229,10 @@ namespace ThreeRealms
             var row=local.Find(rule.Key);
             return "Saved: "+Value(rule,row,true)+"\r\nDraft: "+Value(rule,row)+
                 "\r\nCompare: "+(other==null ? "None selected" : Value(rule,other.Find(rule.Key)));
+        }
+        internal string Draft(StoryRule rule,GlobalVariable row)
+        {
+            return English ? Value(rule,row) : StoryValues.Describe(rule,row);
         }
     }
 }

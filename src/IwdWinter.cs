@@ -16,7 +16,7 @@ namespace ThreeRealms
                 C(7, "向薩滿出示被毀損的護符", "Showed the defaced amulet to the shaman"),
                 C(8, "得知暗霜先知的身分", "Learned the Gloomfrost Seer's identity"),
                 C(9, "與薩滿約定返回營地揭穿威福丹", "Made plans to expose Wylfdene at the camp"),
-                C(10, "取得進營求見所需的部落勳章", "Obtained the tribal insignia for the audience"),
+                C(10, "向約勒戴爾取回部落勳章", "Recovered the tribal insignia from Hjollder"),
                 C(11, "冰鏡揭露威福丹的真相", "The ice mirror exposed Wylfdene"),
                 C(12, "接下追擊逃逸古靈的請託", "Agreed to pursue the fugitive spirit"),
                 C(13, "已記錄前往太古巨龍島的出航對話", "Departure conversation recorded for the Isle of the Great Wyrm"));
@@ -93,7 +93,7 @@ namespace ThreeRealms
                 S(15, "FOUND_SEER", 1, "DSEER.DLG", "在洞穴找到暗霜先知", "Find the Seer in her cave",
                     "聽她說明如何以冰鏡識破威福丹，確認隊伍取得她要你帶去的鏡子。", "Hear how the ice mirror exposes Wylfdene and check that the party has the mirror she wants you to take."),
                 S(16, "HJOLLDER_QUEST", 10, "DHJOLLDE.DLG", "帶鏡向約勒戴爾報告並取回勳章", "Report with the mirror and recover the insignia",
-                    "在入口向因加出示部落勳章要求晉見，手持冰鏡進蜜酒之廳。", "Show the tribal insignia to Angaar at the entrance to request an audience, then bring the ice mirror to the mead hall."),
+                    "回營地找因加。見過先知（FOUND_SEER > 0）且隊伍持有冰鏡（MIRROR 或 MIRROR2）時，可以要求晉見。再選擇說明已通過試煉（Passed_Test = 1），或交出部落勳章（WYLFINS），然後帶冰鏡進蜜酒之廳。", "Return to Angaar at the camp. To request an audience, meet the Seer (FOUND_SEER > 0) and carry either ice mirror (MIRROR or MIRROR2). Cite the passed trial (Passed_Test = 1) or hand over the tribal insignia (WYLFINS), then take the ice mirror into the mead hall."),
                 S(17, "Looked_Mirror", 1, "DWYLF.DLG", "請威福丹照看鏡中的自己", "Ask Wylfdene to look at his reflection",
                     "選擇讓威福丹直視冰鏡，等待對質演出揭露寄居的靈魂。", "Choose the reply asking Wylfdene to look into the mirror and let the confrontation reveal the spirit."),
                 S(18, "HJOLLDER_QUEST", 11, "DWYLF.DLG", "揭穿威福丹身上的古靈", "Expose the ancient spirit in Wylfdene",
@@ -109,6 +109,8 @@ namespace ThreeRealms
 
             AddWinterLonelywood();
             AddWinterCaverns();
+            AddWinterWell();
+            AddWinterRepairs();
             AddWinterPeople();
         }
 
@@ -309,6 +311,57 @@ namespace ThreeRealms
                     "若能啟動異界接觸對話，選擇詢問煩惱思想的真名。得到查里曼敦的名字後，回去找盔甲並檢查真名回覆是否出現。", "If planar contact is available, ask for Vexing Thoughts' true name. After learning Chalimandren, return to the armor and look for the true-name reply."));
         }
 
+        static void AddWinterWell()
+        {
+            Rule("HAILEE_JOKE", T("海莉的井邊惡作劇", "Hailee's prank at the well"),
+                T("海莉聲稱有弟弟掉進井裡。邪惡陣營的說話者可當場揭穿她。任何陣營都可向父母其中一人查證，再回來揭穿惡作劇。", "Hailee claims her brother fell down a well. An evil speaker can expose the prank on the spot. A speaker of any alignment can check with either parent and then return to Hailee."),
+                "DHAILEE.DLG、DTYBALD.DLG、DAMBERE.DLG",
+                C(1, "聽見海莉求救", "Heard Hailee's plea for help"),
+                C(2, "向泰柏核實海莉的說法", "Checked Hailee's story with Tybald"),
+                C(3, "向安貝里核實海莉的說法", "Checked Hailee's story with Ambere"),
+                C(4, "海莉的惡作劇已被揭穿", "Hailee's prank was exposed"));
+
+            Flow(QuestBook.Expansion, T("井裡有人嗎？", "Is anyone in the well?"),
+                T("在獨林鎮的井邊聽海莉求救。邪惡陣營的角色可以當場揭穿她。也可去作坊找泰柏或去旅店找安貝里，請其中一人查證。", "Hear Hailee's plea by the Lonelywood well. An evil speaker can expose the prank on the spot. You can also check with Tybald at his workshop or Ambere at the inn."),
+                S(0, "HAILEE_JOKE", 1, "DHAILEE.DLG", "聽海莉說起落井的弟弟", "Hear Hailee's story about her brother",
+                    "在井邊詢問海莉發生了什麼事。任何陣營都可追問井裡為何沒聲音。由邪惡陣營的角色開口才可當場揭穿她，也可以先說要找繩子，再去向父母其中一人查證。", "Ask Hailee what happened at the well. Any speaker can question why there are no cries. An evil speaker can expose the prank there. You can also offer to find rope, then check her story with either parent."),
+                S(1, "HAILEE_JOKE", 2, "DTYBALD.DLG", "請泰柏查證", "Verify the story with Tybald",
+                    "到作坊找泰柏，說他的兒子掉進井裡，並追問海莉是否說謊。得到答覆後回井邊轉述。", "Tell Tybald at his workshop that his son fell into the well and ask if Hailee was lying. Take his answer back to her."),
+                S(1, "HAILEE_JOKE", 3, "DAMBERE.DLG", "請安貝里查證", "Verify the story with Ambere",
+                    "到哨音絞架旅店告訴安貝里有個孩子困在井裡。她說自己沒有兒子。回去告訴海莉你問過她母親。", "Tell Ambere at the Whistling Gallows Inn that a child is trapped in the well. She has no son. Return to Hailee and tell her you spoke to her mother."),
+                S(1, "HAILEE_JOKE", 4, "DHAILEE.DLG", "當場識破惡作劇", "Expose the prank on the spot",
+                    "初次對話中，邪惡陣營的說話者有兩種方式當場識破惡作劇。可以先說攀爬是蜘蛛的事，再指出她裝哭，或提議放她下井，追問井裡為何沒有呼救聲，再回覆她很會編故事。其他說話者可向父母其中一人查證後再回來。", "An evil speaker can expose the prank on the spot in two ways. Say climbing is for spiders and then accuse her of pretending to cry, or offer to lower her into the well, ask why there are no cries, and tell her she's good at making up stories. Other speakers can check with either parent and return."),
+                S(2, "HAILEE_JOKE", 4, "DHAILEE.DLG", "拿泰柏的答覆揭穿惡作劇", "Expose the prank with Tybald's answer",
+                    "回井邊告訴海莉，泰柏說她沒有弟弟，也要她早點回家。", "Return to the well and tell Hailee that Tybald says she has no brother and wants her home."),
+                S(3, "HAILEE_JOKE", 4, "DHAILEE.DLG", "拿安貝里的答覆揭穿惡作劇", "Expose the prank with Ambere's answer",
+                    "回井邊告訴海莉，安貝里說她沒有弟弟，也要她回家找父親。", "Return to the well and tell Hailee that Ambere says she has no brother and wants her to go home to her father."));
+        }
+
+        static void AddWinterRepairs()
+        {
+            Rule("TIERNON_MAKES_SHIELD", T("提爾農修復凹陷的盾牌", "Tiernon restores the dented shield"),
+                T("向暗霜之地的提爾農出示凹陷的盾牌（DNTSHD1），可喚醒原本沉寂的附魔。演出換件和事後確認各有紀錄。", "Show Tiernon in Gloomfrost the dented shield (DNTSHD1) to revive its enchantment. The cutscene exchange and the follow-up reply use separate stages."),
+                "SCTIESHL.BCS、DTIERNON.DLG",
+                C(2, "修盾演出已交換裝備", "The shield cutscene exchanged the item"),
+                C(1, "已回覆提爾農的修盾結果", "Acknowledged Tiernon's shield repair"));
+            Rule("TIERNON_MAKES_SWORD", T("提爾農修復艾霍能之劍", "Tiernon restores the Blade of Aihonen"),
+                T("提爾農會認出已修復的艾霍能之劍（JHOSWD2），並能調整這把舊劍。演出換件和事後確認各有紀錄。", "Tiernon recognizes the Restored Blade of Aihonen (JHOSWD2) and can retune it. The cutscene exchange and the follow-up reply use separate stages."),
+                "SCTIESWD.BCS、DTIERNON.DLG",
+                C(2, "修劍演出已交換裝備", "The sword cutscene exchanged the item"),
+                C(1, "已回覆提爾農的修劍結果", "Acknowledged Tiernon's sword repair"));
+
+            Flow(QuestBook.Expansion, T("提爾農的兩件舊裝備", "Tiernon's two old pieces of equipment"),
+                T("把手上的舊盾或舊劍拿給暗霜之地的提爾農。他會各自處理，帶了兩件也可以連續修復。", "Bring the old shield or blade to Tiernon in Gloomfrost. He handles each item separately and can repair both in succession if you bring both."),
+                S(0, "TIERNON_MAKES_SHIELD", 2, "SCTIESHL.BCS", "請提爾農喚醒盾牌的附魔", "Have Tiernon revive the shield's enchantment",
+                    "帶凹陷的盾牌（DNTSHD1）問提爾農是否認得。答應讓他動手，等修理演出換成 DNTSHD2。", "Ask Tiernon whether he recognizes the dented shield (DNTSHD1). Agree to the repair and let the cutscene exchange it for DNTSHD2."),
+                S(1, "TIERNON_MAKES_SHIELD", 1, "DTIERNON.DLG", "確認修好的盾牌", "Acknowledge the restored shield",
+                    "聽提爾農說完並回覆，查看背包的提爾農分裂盾牌 +2。若同時帶著艾霍能之劍，他會接著問起舊劍。", "Reply to Tiernon and look for his Sundered Shield +2 in your inventory. If you have also brought the Blade of Aihonen, he will ask about it next."),
+                S(0, "TIERNON_MAKES_SWORD", 2, "SCTIESWD.BCS", "把艾霍能之劍交給提爾農調整", "Let Tiernon retune the Blade of Aihonen",
+                    "帶已修復的艾霍能之劍（JHOSWD2）找提爾農。當他問劍從哪裡來時，提到東避風港的漁夫，再答應交劍讓他修理。", "Bring the Restored Blade of Aihonen (JHOSWD2) to Tiernon. When he asks where it came from, mention the fisherman in Easthaven and hand it over for repair."),
+                S(3, "TIERNON_MAKES_SWORD", 1, "DTIERNON.DLG", "確認艾霍能的歌唱之劍", "Acknowledge the Singing Blade of Aihonen",
+                    "等修劍演出結束，回覆提爾農並查看背包的艾霍能歌唱之劍（JHOSWD3）。", "Let the sword repair finish, then reply to Tiernon and check your inventory for the Singing Blade of Aihonen (JHOSWD3)."));
+        }
+
         static void AddWinterPeople()
         {
             Person("HJOLLDER", "約勒戴爾", "Hjollder",
@@ -346,7 +399,7 @@ namespace ThreeRealms
             Person("TIERNON", "提爾農", "Tiernon",
                 "隱居於暗霜之地洞穴的失明矮人鐵匠。他製作打開先知洞門的冰鏡，也能雕出莫道夫要的玫瑰、打造黑冰武器和協助解除戰斧的怨靈。",
                 "A blind dwarf smith living in the Gloomfrost caverns. He makes the ice mirror that opens the Seer's door, can carve Murdaugh's rose and forge a black ice weapon, and can help with the haunted axe.",
-                "Tiernon_Cut_Scene TIERNON_MAKES_ROSE Made_Tiernon_Weapon cdyoung", "DTIERNON.DLG");
+                "Tiernon_Cut_Scene TIERNON_MAKES_ROSE Made_Tiernon_Weapon cdyoung TIERNON_MAKES_SHIELD TIERNON_MAKES_SWORD", "DTIERNON.DLG");
             Person("ICASA", "依卡莎拉契", "Icasaracht",
                 "挑動蠻族進攻十鎮的古老白龍。她藏在威福丹體內的身分暴露後，隊伍循線追到太古巨龍島。她的龍身倒下後，靈魂寶石仍會繼續戰鬥。",
                 "An ancient white dragon who stirs the barbarians against Ten Towns. Once exposed inside Wylfdene, she is pursued to the Isle of the Great Wyrm. Her soul gem continues to fight after the dragon falls.",
@@ -398,15 +451,15 @@ namespace ThreeRealms
             Person("AMBERE", "安貝里·杜恩", "Ambere Dunn",
                 "泰柏的妻子、海莉的母親，在獨林鎮旅店久留，想離開原來的生活。隊伍可以聽她談自己的處境，並勸她回家找家人。",
                 "Tybald's wife and Hailee's mother spends much of her time at the Lonelywood inn, thinking about leaving her old life. The party can listen to her concerns and urge her to return to her family.",
-                "AMBERE_FAMILY HAILEE_HOME", "DAMBERE.DLG");
+                "AMBERE_FAMILY HAILEE_HOME HAILEE_JOKE", "DAMBERE.DLG");
             Person("HAILEE", "海莉·杜恩", "Hailee Dunn",
                 "安貝里和泰柏的女兒，常在獨林鎮玩耍，曾看到基藍穿過旅店鏡門。母親回家後，隊伍可向她傳話，讓她也願意回去見家人。",
                 "Ambere and Tybald's daughter plays around Lonelywood and saw Kieran pass through the inn's mirror door. Once her mother returns home, the party can pass on the news and persuade Hailee to join her family.",
-                "HAILEE_HOME AMBERE_FAMILY KNOW_MIRROR_DOOR", "DHAILEE.DLG");
+                "HAILEE_HOME AMBERE_FAMILY KNOW_MIRROR_DOOR HAILEE_JOKE", "DHAILEE.DLG");
             Person("TYBALD", "泰柏·杜恩", "Tybald Dunn",
                 "獨林鎮的製桶匠、海莉的父親。他為維持生計忙於作坊，也知道地方商人和博德瑪的往來。金色會所的昆恩能為他提供商機。",
                 "Lonelywood's cooper and Hailee's father. Busy making ends meet in his workshop, he knows how local traders deal with Baldemar. Quinn of the Golden Lodge can help him find a new customer.",
-                "Quinn_Tybald AMBERE_FAMILY Know_Assassin", "DTYBALD.DLG");
+                "Quinn_Tybald AMBERE_FAMILY Know_Assassin HAILEE_JOKE", "DTYBALD.DLG");
             Person("QUINN", "昆恩·銀指", "Quinn Silverfinger",
                 "金色會所的渥金祭司，在獨林鎮與工匠維持關係並協助商業發展。向他介紹泰柏的製桶生意後，可將塔爾歌斯的消息轉給泰柏。",
                 "Priest of Waukeen at the Golden Lodge who keeps in contact with craftsmen and encourages trade in Lonelywood. After discussing Tybald's cooperage with him, pass the Targos lead on to Tybald.",

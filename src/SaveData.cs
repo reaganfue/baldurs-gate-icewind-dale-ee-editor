@@ -19,6 +19,11 @@ namespace ThreeRealms
         private readonly List<Span> regions = new List<Span>();
         public List<Actor> Actors { get; private set; }
         internal GlobalVariables Globals { get; private set; }
+        // The header's world area can differ from the party's indoor location.
+        internal IEnumerable<string> SavedPartyAreas
+        {
+            get { return records.Where(r=>r.Actor!=null).Select(r=>SaveText(original,r.Entry+0x18,8)); }
+        }
         public uint Gold { get; set; }
         public uint ReputationTenths { get; set; }
 

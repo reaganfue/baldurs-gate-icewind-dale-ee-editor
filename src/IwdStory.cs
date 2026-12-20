@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ThreeRealms
 {
@@ -60,8 +61,13 @@ namespace ThreeRealms
         {
             // Show an exact counter only if present. Never create a missing one or infer who died.
             foreach(var p in people)
+            {
+                var related=IwdRelations.All.Where(link=>link.Other(p.Script)!=null).SelectMany(link=>link.Keys)
+                    .Except(p.Keys,StringComparer.OrdinalIgnoreCase);
                 yield return StoryRule.Guide(StoryCatalog.Death+p.Script,"NPC 與生死",p.Title,p.Summary,
-                    p.Script+" · "+p.Dialogue+" (NPC)",new StoryChoice(0,"死亡計數為零"),new StoryChoice(1,"記錄一次死亡"));
+                    p.Script+" · "+p.Dialogue+" (NPC)",String.Join(" ",related),
+                    new StoryChoice(0,"死亡計數為零"),new StoryChoice(1,"記錄一次死亡"));
+            }
         }
     }
 }
