@@ -14,18 +14,20 @@
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
 3. To edit a test slot, select a member under **Party**. Use **Inventory** to add an item or **Items → Use template** to start a custom design. Check the selected slot and member before saving. **Save** writes a local slot after backup. **Save copy…** creates a new local slot for a complete Steam cloud copy.
 4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress. You can also choose **Main quests**, **Side quests**, **People**, **Companion quests** or **Variables**. From **World & variables → Variables**, select a code and click **Quest lookup…** to open the same map. Filter by trigger, outcome and next-step conditions. The map follows the selected save while open. Use **Refresh now** to recheck it. Unknown means that the available evidence cannot establish what happened. In BG2EE, **Cross-game imports** lists 13 import conditions. Look for **Excluded**, **Blocked** or **Check next**. A completed conversation can be one step in a longer quest. If the save becomes unreadable, the last snapshot is marked **Stale** and recommendations stop.
-5. In **Story & NPCs**, try `Rescuing Dynaheir` in BGEE or `Joining the fight against Bodhi` in BG2EE. **Apply to draft** stages an editable value. Reload the slot in the game after saving to check the result.
 
-6. For a complete route example, search **Quest map…** for `The Rise of Sarevok` in BGEE or `Finding Irenicus in Hell` in BG2EE. In **Story & NPCs**, search `Jaheira · Romance eligibility` to distinguish eligibility from the current relationship.
-7. Under **Item design → Edit effects…**, open **Edit effect…** or **New effect…**. Search for `Armor Class modifier` or `#206`. **Advanced fields** shows the stored codes alongside the English preview. Spell names and descriptions follow the selected game data language.
-8. In **Icewind Dale EE**, select a save and click **Load data**. Open **World & variables → Story & NPCs → Quest map…**. Select **Icewind Dale**, **Heart of Winter** or **Trials of the Luremaster**. Search for `BEORN_QUEST`, `HJOLLDER_QUEST` or `AR9717_visited`. Use **Conditions…** to check prerequisites and **Guide…** for possible next steps.
-9. Open **NPC deaths → Profile…**, search for `Hobart Stubbletoes` and choose **Relations…**. Select the Luremaster, a related record and a source node. You can switch focus, view the other profile or open that exact quest step. All 143 IWDEE story records and 84 profiles are read only.
-10. At the barbarian camp, search for `HJOLLDER_QUEST` and inspect stage 10. Angaar checks the Seer flag and either mirror. At the next prompt, a passed test and surrendering the insignia are separate ways to request an audience. At `AR9717_visited`, check for both `SKULL1` and `SKULL2`. A visit alone never proves a hand-in. The saved area flag can show that the mouth script has already run.
-11. Search for `Llew_Shield` to compare quotes for each speaker and check the time left. For `Nym_Shield`, a dagger can arrive with payment. Check the collection stage separately. Paths such as `BAGH01 > BAG04` point to an inner bag. Take the item out in game before offering it.
-12. For `Drunk_Quest`, look for one speaker with both Intelligence 16 and Charisma 15 or higher. Compare the saved journal with stage 3 to distinguish delivery from advice. For `HAILEE_JOKE`, check who starts the conversation or ask either parent.
-13. Try `CDPelts` for Orrick’s cloak and armor, `Know_Edion` for the first conversation with Skaldar, and `AR9701_visited` for the southwest tower riddle. Open **Conditions…** on the selected step to check local evidence.
+5. For **Watcher’s Keep**, search for `ZGARODR1JOB` in either BG2EE campaign and choose **Quest**. Death, sealing and the farewell are separate records. Search for `BD_SDD223` in Siege of Dragonspear to check Khalid’s necklace. The in-party timer does not apply to the other conversation. For Mironda, a party already carrying `OHNCASK` can check delivery before buying ale. The guide shows the saved quest separately from draft values.
+6. In **Story & NPCs**, try `Rescuing Dynaheir` in BGEE or `Joining the fight against Bodhi` in BG2EE. **Apply to draft** stages an editable value. Reload the slot in the game after saving to check the result.
 
-English is available for all 546 curated profile titles and summaries across the three games, 53 Icewind Dale maps and 46 Baldur’s Gate maps. Game dialogue follows the selected data language. Some older tools, including detailed dialogue and script section windows, still show Chinese. Tests used installed IWDEE resources, 12 isolated cloud save copies and controlled changes in memory. In-game outcomes remain unverified.
+7. For a complete route example, search **Quest map…** for `The Rise of Sarevok` in BGEE or `Finding Irenicus in Hell` in BG2EE. In **Story & NPCs**, search `Jaheira · Romance eligibility` to distinguish eligibility from the current relationship.
+8. Under **Item design → Edit effects…**, open **Edit effect…** or **New effect…**. Search for `Armor Class modifier` or `#206`. **Advanced fields** shows the stored codes alongside the English preview. Spell names and descriptions follow the selected game data language.
+9. In **Icewind Dale EE**, select a save and click **Load data**. Open **World & variables → Story & NPCs → Quest map…**. Select **Icewind Dale**, **Heart of Winter** or **Trials of the Luremaster**. Search for `BEORN_QUEST`, `HJOLLDER_QUEST` or `AR9717_visited`. Use **Conditions…** to check prerequisites and **Guide…** for possible next steps.
+10. Open **NPC deaths → Profile…**, search for `Hobart Stubbletoes` and choose **Relations…**. Select the Luremaster, a related record and a source node. You can switch focus, view the other profile or open that exact quest step. All 143 IWDEE story records and 84 profiles are read only.
+11. At the barbarian camp, search for `HJOLLDER_QUEST` and inspect stage 10. Angaar checks the Seer flag and either mirror. At the next prompt, a passed test and surrendering the insignia are separate ways to request an audience. At `AR9717_visited`, check for both `SKULL1` and `SKULL2`. A visit alone never proves a hand-in. The saved area flag can show that the mouth script has already run.
+12. Search for `Llew_Shield` to compare quotes for each speaker and check the time left. For `Nym_Shield`, a dagger can arrive with payment. Check the collection stage separately. Paths such as `BAGH01 > BAG04` point to an inner bag. Take the item out in game before offering it.
+13. For `Drunk_Quest`, look for one speaker with both Intelligence 16 and Charisma 15 or higher. Compare the saved journal with stage 3 to distinguish delivery from advice. For `HAILEE_JOKE`, check who starts the conversation or ask either parent.
+14. Try `CDPelts` for Orrick’s cloak and armor, `Know_Edion` for the first conversation with Skaldar, and `AR9701_visited` for the southwest tower riddle. Open **Conditions…** on the selected step to check local evidence.
+
+English is available for all 546 curated profile titles and summaries across the three games, 53 Icewind Dale maps and 47 Baldur’s Gate maps. Game dialogue follows the selected data language. Some older tools, including detailed dialogue and script section windows, still show Chinese. Tests used installed IWDEE resources, 12 isolated cloud save copies and controlled changes in memory. In-game outcomes remain unverified.
 
 ## 支援哪些遊戲
 
@@ -57,7 +59,7 @@ English is available for all 546 curated profile titles and summaries across the
 - **編輯時換語**　英文版的 **Party、Inventory、Items、Item design、Bonuses** 對應角色與隊伍、角色背包、物品圖鑑、物品設計和屬性加成。物品類別會換語，原名和台詞跟隨圖鑑。自訂名稱、故事與要寫進遊戲的自動說明會保留原文。
 - **用英文找人或事件**　一代個人履歷搜尋 `Armored Figure` 可找到沙洛佛克。二代搜尋 `Drizzt (return journey)` 可和墓園的崔斯特分開看。劇情搜尋 `Joining the fight against Bodhi` 會定位到 `DRIZZTFIGHTBODHI`，代表協助承諾，實際到場還要看其他條件。
 
-兩代 **462 筆 NPC 履歷的標題及簡介**均有英文。第 41～43 輪補齊 46 張主線、同伴和戀愛流程的英文標題、摘要、步驟、說明與關聯條件。一代任務圖可查 `The Rise of Sarevok`，二代可查 `Finding Irenicus in Hell` 或 `Romance Eligibility and Harper Events`。戀愛資格、交談進度和確認關係分開記錄。
+兩代 **462 筆 NPC 履歷的標題及簡介**均有英文。第 41～43 輪補齊 46 張主線、同伴和戀愛流程的英文標題、摘要、步驟、說明與關聯條件。第 64 輪加入觀察者堡壘，合計 47 張。二代可用 `Watcher's Keep` 查這張圖。一代任務圖可查 `The Rise of Sarevok`，二代可查 `Finding Irenicus in Hell` 或 `Romance Eligibility and Harper Events`。戀愛資格、交談進度和確認關係分開記錄。
 
 在 **Item design → Edit effects… → Edit effect…** 勾選 **Advanced fields**，可查參數、選值、引用資源和預覽。例子可用 `#206` 查法術免疫，或用 `#344` 查對指定生物的武器附魔。建議先看預覽的限制與警告，未知數值可保留。其他劇情、部分診斷及未辨識的模組文字仍可能顯示中文。[查看翻譯範圍與限制](DevelopmentPlan.md#第四十三輪翻譯覆蓋率)
 
@@ -97,6 +99,11 @@ English is available for all 546 curated profile titles and summaries across the
 4. 查詢窗開著時會定期檢查**原先選定的槽**，也可按「立即更新」。讀回較早進度時圖會跟著回退。改存另一槽請回主窗選取。尚未存檔的遊戲事件、編輯草稿及對照槽不會推進已存進度。
 
 **看圖決定下一步**　先載入本機腳本索引，再從「進展」篩選「互斥」或「卡關」。點節點看右欄的已存證據和原因。藍色「建議核對」可用「回到目前進度」定位。按「下一步攻略…」查看來源。若同時出現相反證據，請回遊戲查日誌和對話。
+
+- 二代搜尋 `ZGARODR1JOB`，在本篇或《巴爾王座》都能查觀察者堡壘。切到「任務」可分清委託、開門、轉輪、交易、警告與封印。死亡紀錄無法證明領過酬勞。若已告別結算，「回到目前進度」會帶到結算節點。
+- 查 `ROMANCEVAMPIRE` 時，共同紀錄只表示有人被擄。另查艾黎、阿諾門、賈希拉或維康妮亞的個別紀錄，祭壇淨化後還有重逢對話。多人紀錄衝突時會停下推薦。
+- 《龍矛圍城》查 `BD_SDD223`。項鏈的第二次請託有據點及隊內兩個入口。交寶石前先取出 `MISC33`。隊內贈禮要等計時超過期限，離隊入口沒有這個計時條件，能否交談仍須現場確認。
+- 二代查 `OHN_MIRONDA_PLOT`。若已帶著 `OHNCASK`，在階段 1 或 2 都可先回避難所核對交酒。未帶酒時再查旅店的 50 金幣門檻。物品欄讀不完整時，先確認是否持有。
 
 - 一代搜尋 `DORNPLOT`。已存階段 4 時，若能核對相應對話，圖會建議找多恩談復仇結局。只有已存階段 5 才能確認談過。
 - 二代搜尋 `SHADOWWORK`。已接艾朗的差事時，芭荻線標為互斥。雙方都有委託紀錄時，圖會提示衝突並暫停推薦。
@@ -188,20 +195,20 @@ English is available for all 546 curated profile titles and summaries across the
 
 ### 目前收錄範圍
 
-| 第 61 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
+| 第 64 輪原始碼 | 劇情條件 | 可設定選項 | 任務流程 | 流程節點 | NPC 履歷 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 一代與《龍矛圍城》 | 546 | 1,625 | 213 | 1,165 | 228 |
-| 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,048 | 234 |
+| 二代與《巴爾王座》 | 457 | 1,449 | 179 | 1,056 | 234 |
 | 冰風之谷本篇 | 70 | 0 | 27 | 127 | 42 |
 | 寒冬之心 | 39 | 0 | 15 | 81 | 28 |
 | 誘惑大師的試煉 | 34 | 0 | 11 | 49 | 14 |
-| **合計** | **1,146** | **3,074** | **445** | **2,470** | **546** |
+| **合計** | **1,146** | **3,074** | **445** | **2,478** | **546** |
 
 劇情條件含《柏德之門》6 項和《冰風之谷》143 項唯讀攻略。表中只計已整理的內容，遊戲和模組仍有未收錄的支線與人物。上述功能隨原始碼提供。已有舊版 EXE 的玩家請依[下載與開啟](#下載與開啟)重新建置，舊程式不會自動更新。
 
 第 53～55 輪使用《冰風之谷》2.7.3.0 安裝資源及 12 份 Steam 雲端進度副本。部分進度曾經編輯。兩份有製盾等待紀錄，四份有歸還漁獲的完成日誌。附魔、老傑德結局、巢狀容器及不同開口者另用隔離變體測試。遊戲內實際觸發、領取和另存重讀仍待驗證。
 
-第 59～61 輪已為 445 條流程完成分類。以本機安裝索引搭配逐節點的模擬存檔條件，2,470 個節點中，283 個可判為已觸發，其中 41 個可判為已完成。這些數字只計節點。完成一次談話、試煉選擇或出海過場，整條任務可能仍在進行。沒有整體判讀規則時僅顯示節點摘要。缺少來源、證據衝突或同值無法區分路線時保留「無法判定」。詳見[逐篇統計及驗證限制](DevelopmentPlan.md#第五十九至六十一輪隔離驗收)。
+第 62～64 輪原始碼收錄 445 條已分類流程。**52 條有整體任務判讀**，一代含龍矛 20 條、二代含王座 28 條、冰風之谷 4 條。其餘 393 條使用節點摘要。以本機索引逐節點模擬，2,478 個節點中有 388 個可判為已觸發，其中 56 個可判為已完成。完成談話或過場時，任務仍可能在進行。這些數字只計隔離測試，不代表遊戲實際完成數。詳見[逐篇統計及驗證限制](DevelopmentPlan.md#第六十二至六十四輪隔離驗收)。
 
 第 43 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
@@ -282,6 +289,7 @@ English is available for all 546 curated profile titles and summaries across the
 | 查製盾報價、附魔、結算、袋中袋及同一位隊員的對話資格 | [第 53～55 輪 · 冰風之谷委託、對話與三篇支線](DevelopmentPlan.md#第五十三至五十五輪開發規格) · [PR #48](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/48) |
 | 依人物、夥伴、任務或變數找分支，按已存進度篩選並自動更新圖 | [第 56～58 輪 · 攻略與變數查詢](DevelopmentPlan.md#攻略與變數查詢及進度同步規格) · [PR #49](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/49) |
 | 依已存進度分辨互斥、卡關和下一步，查二代跨代繼承條件 | [第 59～61 輪 · 劇情判讀與路線引導](DevelopmentPlan.md#第五十九至六十一輪隔離驗收) · [PR #50](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/50) |
+| 查堡壘結算、跨篇交接、夥伴與戀愛、錯過事件和多入口下一步 | [第 62～64 輪 · 跨篇任務及複合條件](DevelopmentPlan.md#第六十二至六十四輪隔離驗收) |
 
 [逐步操作與還原](使用說明.txt) · [完整功能與限制](功能說明.md) · [開發計畫與驗收紀錄](DevelopmentPlan.md) · [歷次更新詳情](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/blob/d9bc50fb1bb1bbf162ec1e6c1fc514249a8817aa/README.md#近期更新)
 

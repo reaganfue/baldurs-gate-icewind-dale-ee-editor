@@ -12,6 +12,7 @@ namespace ThreeRealms
         string TaskKey(QuestFlow flow)
         {
             string start=flow.Steps[0].Key.ToUpperInvariant();
+            if(StoryArc(flow,start) || CompanionArc(flow,start)) return start;
             if(flow.Book==QuestBook.Main)
             {
                 if(game=="BGEE" && OneOf(start,"DORNPLOT","RASAAD_ROMANCE","NEERA_ROMANCE")) return start;
@@ -30,6 +31,8 @@ namespace ThreeRealms
 
         QuestFact TaskState(QuestFlow flow,string key)
         {
+            if(CompanionArc(flow,key)) return CompanionSummary(flow,key);
+            if(StoryArc(flow,key)) return StoryState(flow,key);
             if(key=="BEGINCHALLENGE2")
             {
                 if(Value("CHALLENGESDONE")==1) key="CHALLENGESDONE";
@@ -59,8 +62,7 @@ namespace ThreeRealms
                 }
                 if(result!=null) return result;
             }
-            return new QuestFact().Explain("尚無可確認的任務階段，請查節點及日誌。",
-                "No confirmed quest stage. Check individual steps and the journal.");
+            return Pending();
         }
 
         QuestFact Recorded(QuestStep s,QuestResult state,string zh,string en,bool shared=false)
@@ -83,6 +85,7 @@ namespace ThreeRealms
                 zh+=" 多處可寫入，僅確認目前狀態。";
                 en+=" Multiple writers. Only the current state is known.";
             }
+            f.EvidenceStep=s;
             return f.Occurred(state).Explain(tag+zh,tag+en);
         }
 
@@ -112,6 +115,8 @@ namespace ThreeRealms
                     return Conflict("ANOMENISKNIGHT / ANOMENISNOTKNIGHT");
             }
             if(stage!=n) return null;
+            var arc=StoryEvent(flow,s,key,n) ?? CompanionEvent(flow,s,key,n);
+            if(arc!=null) return arc;
             if(flow.Book==QuestBook.Expansion)
             {
                 if(game=="BGEE") return SiegeMilestone(flow,s,key,n);

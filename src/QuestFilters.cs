@@ -41,6 +41,11 @@ namespace ThreeRealms
                 }
                 var positions=Enumerable.Range(0,Current.Steps.Length);
                 var choices=suggested;
+                if(choices.Length==0 && evidence.Aggregate(Current))
+                {
+                    var step=evidence.Read(Current,0,2).EvidenceStep;
+                    if(step!=null) choices=new[]{Array.IndexOf(Current.Steps,step)};
+                }
                 if(choices.Length==0) choices=positions.Where(i=>evidence.Read(Current,i,0).Triggered==true &&
                     evidence.Read(Current,i,0).Terminal).ToArray();
                 if(choices.Length==0) choices=positions.Where(i=>evidence.Read(Current,i,0).Triggered==true).ToArray();
@@ -59,7 +64,11 @@ namespace ThreeRealms
                             if(!stale && original==Current && snapshot==evidence) SelectStep(n);
                         });
                     }
-                    menu.Closed+=delegate {choiceMenu=null;menu.Dispose();};
+                    menu.Closed+=delegate {
+                        choiceMenu=null;
+                        // WinForms still accesses the dropdown while unwinding Close().
+                        BeginInvoke(new Action(menu.Dispose));
+                    };
                     menu.Show(locate,0,locate.Height);
                 }
             };
@@ -128,7 +137,15 @@ namespace ThreeRealms
         }
         internal bool AllowPreview(QuestFlow flow,QuestStep step,bool follow)
         {
-            var fact=evidence.Read(flow,Array.IndexOf(flow.Steps,step),0);
+            int position=Array.IndexOf(flow.Steps,step);
+            var fact=evidence.Read(flow,position,0);
+            if(follow && evidence.Aggregate(flow))
+            {
+                if(evidence.Read(flow,0,2).Terminal) return false;
+                string key=flow.Steps[0].Key.ToUpperInvariant();
+                if(key=="ZGARODR1JOB" || key=="BD_SDD223" || key=="OHN_MIRONDA_PLOT")
+                    return !stale && evidence.Suggestions(flow).Contains(position);
+            }
             return !stale && !fact.Excluded && !fact.Blocked && !evidence.HasConflict(flow) &&
                 (follow ? !fact.Terminal && evidence.VerifiedTarget(step) : evidence.CanFollow(step));
         }
@@ -137,6 +154,11 @@ namespace ThreeRealms
             int i=Array.IndexOf(flow.Steps,step);
             var fact=evidence.Read(flow,i,0);
             string message=T("已存進度  ","Saved progress  ")+Marker(fact)+"\r\n"+Directions(flow,fact)+(fact.Blocked ? "" : (ui.English ? fact.En : fact.Zh)+"\r\n");
+            if(evidence.Aggregate(flow))
+            {
+                var task=evidence.Read(flow,0,2);
+                message+=T("已存任務  ","Saved quest  ")+Marker(task)+"\r\n"+(ui.English ? task.En : task.Zh)+"\r\n";
+            }
             if(Moved) return message;
             return message+(Draft.HasChanges ? T("草稿預覽與來源核對","Draft preview and sources") : T("條件與來源核對","Conditions and sources"))+"\r\n";
         }

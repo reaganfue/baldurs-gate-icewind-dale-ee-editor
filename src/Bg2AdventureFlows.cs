@@ -429,7 +429,15 @@ namespace ThreeRealms
                 new QuestStep(0, "分支", "工作人員同意協助", "ASYLUMPLOT", 53, "PPWORKER.DLG",
                     "通過迷宮後的求援有獨立談話狀態。"),
                 new QuestStep(0, "結果", "接受哈瓦里安的奪船提案", "STEALSHIP", 1, "PPSAEM3.DLG",
-                    "需另去找號角。船上遭遇和轉入其他地方由後續腳本處理。")
+                    "需另去找號角。船上遭遇和轉入其他地方由後續腳本處理。"),
+                new QuestStep(11, "進展", "與哈瓦里安談妥奪船", "ASYLUMPLOT", 66, "PPSAEM3.DLG",
+                    "奪船安排已記錄，核對號角和碼頭的後續。"),
+                new QuestStep(12, "進展", "進入海上過場", "ASYLUMPLOT", 80, "CUT41Q.BCS",
+                    "船員與過場腳本均可登記此階段，無法推定實際入口。"),
+                new QuestStep(13, "進展", "船員準備離場", "ASYLUMPLOT", 200, "PPSAILOR.DLG",
+                    "核對船員離場及海上遭遇後的轉場。"),
+                new QuestStep(14, "結果", "海上遭遇後開始轉場", "ASYLUMPLOT", 201, "AR1607.BCS",
+                    "已進入轉場，抵達下一區需另查隊伍位置。")
             ),
             new QuestFlow("精靈哨站｜神燈、索丹尼斯拉與生命之樹", "先查艾爾漢和神燈，再把精靈城內的反擊和三處寄生體分開看。",
                 new QuestStep(0, "起點", "艾爾漢結束哨站會談", "ELHANFINISHEDSPEAKING", 1, "C6ELHAN2.DLG",

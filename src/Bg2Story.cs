@@ -699,7 +699,7 @@ namespace ThreeRealms
 
             new StoryRule("ASYLUMPLOT", "任務進度", "法術要塞｜海島登陸、監禁與逃離",
                 "這個共用階段涵蓋抵達布林羅島、艾瑞尼卡斯的監禁和儀式、芭荻的追獵、再戰及離島。只列有可辨識場景的節點。愛蒙、善最、船隻、傳送門和角色位置另有條件。",
-                "MGTEOS01.DLG、CUT41C.BCS、PPSAEM.DLG、PPDOOR.DLG、PPIRENI1.DLG、PPIRENI2.DLG、PPBODHI4.DLG、AR1514.BCS、AR1508.BCS、PPWORKER.DLG、PPJON.BCS、PPSAEM2.DLG、PPSAEM3.DLG、CUT41Q.BCS、AR1607.BCS", "PIRATEOPEN PIRATEREFUSED ASYLUMDACEGONE YOSHIMOANDHISBETRAYAL YOSHIMOTELEPORT STEALSHIP",
+                "MGTEOS01.DLG、CUT41C.BCS、PPSAEM.DLG、PPDOOR.DLG、PPIRENI1.DLG、PPIRENI2.DLG、PPBODHI4.DLG、AR1514.BCS、AR1508.BCS、PPWORKER.DLG、PPJON.BCS、PPSAEM2.DLG、PPSAEM3.DLG、CUT41Q.BCS、PPSAILOR.BCS、PPSAILOR.DLG、AR1607.BCS", "PIRATEOPEN PIRATEREFUSED ASYLUMDACEGONE YOSHIMOANDHISBETRAYAL YOSHIMOTELEPORT STEALSHIP",
                 new StoryChoice(0, "尚未進入海島主線"), new StoryChoice(1, "抵達島嶼的船程過場"),
                 new StoryChoice(2, "哈瓦里安已宣告抵達"), new StoryChoice(5, "已獲得去酒館打聽的指引"),
                 new StoryChoice(10, "守衛已允許進海盜首領的房間"), new StoryChoice(12, "已開始監禁所導覽"),

@@ -92,6 +92,7 @@ namespace ThreeRealms
                 "龍矛｜沃格林的戀愛資格與回答",
                 "龍矛｜維康妮亞的戀愛對話與抉擇"
             } : new[]{
+                "觀察者堡壘｜深淵魔王與奧德倫",
                 "救援愛蒙｜影賊或芭荻",
                 "阿諾門｜騎士團審判",
                 "艾黎｜馬戲團與奎里的回訪",
@@ -210,11 +211,10 @@ namespace ThreeRealms
                 }
             }
             if(args.Contains("--strict") && Missing.Count!=0) return 1;
-            // IWDEE checks its own catalog in IwdStoryChecks. The shared zero-count label
-            // removes exactly BGEE/choice XVARTSDEAD=0 from the previous gap list.
-            // Three guild assignments add nine translated fields (kind, title, note).
-            if(total!=13443 || Missing.Count!=8655 || English.Text("死亡計數為零")!="Death count is zero" ||
-                fingerprint!="4DBA61E78FFB80C6CA02863112CE0D582BB1DCEBFFFCD660B9E57CFF7EB04E04")
+            // Eight new steps add 24 fields. The complete Keep path removes 70 gaps.
+            // IWDEE checks its own catalog in IwdStoryChecks.
+            if(total!=13467 || Missing.Count!=8585 || English.Text("死亡計數為零")!="Death count is zero" ||
+                fingerprint!="55CCF386C9B25931EB1DC261CC383035FA7497E73E263D5752F0EF10878B6A71")
             {
                 Console.WriteLine("FAIL source field count or translation gaps changed. Review --list against the previous revision.");
                 return 1;
