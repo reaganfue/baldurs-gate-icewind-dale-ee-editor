@@ -388,6 +388,19 @@ namespace ThreeRealms
             AddItemDialogText();
             AddEffectText();
             AddStoryProfiles();
+            AddBgeeBios();
+            AddBg2Bios();
+            AddQuestPaths();
+            AddQuestRules();
+            AddEquipmentText();
+            AddEffectHints();
+            AddAdvancedText();
+            AddEffectOptions();
+            AddCreatureOptions();
+            AddEffectGuide000To089();
+            AddEffectGuide090To179();
+            AddEffectGuide180To269();
+            AddEffectGuide270To367();
         }
 
         internal bool English {get;private set;}

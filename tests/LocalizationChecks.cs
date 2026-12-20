@@ -223,8 +223,113 @@ namespace ThreeRealms
                     "Effect choices: "+options);
                 var data=(byte[])dialog.GetType().GetMethod("ReadFields",Private).Invoke(dialog,new object[]{true});
                 Need(data.SequenceEqual(effect),"English labels changed effect values or unknown flags");
+                CheckPicker(dialog);
+                CheckEffectEnglish(dialog);
+                var mode=Field<ComboBox[]>(dialog,"parameterMenus")[1];
+                mode.SelectedItem=mode.Items.Cast<EffectValueChoice>().Single(c=>c.Value==16);
+                CheckEffectEnglish(dialog);
+                Need(Field<Label[]>(dialog,"parameterCaptions")[0].Text=="Base AC","AC mode 16 must change the amount field");
+                mode.Text="0x04";
+                Need(ReadEffect(dialog)[8]==4,"Typed hex code lost");
+                var amount=Field<NumericUpDown[]>(dialog,"parameterNumbers")[0];
+                // Exercise strict validation before a preview refresh can normalize pending numeric input.
+                dialog.GetType().GetField("ready",Private).SetValue(dialog,false);
+                amount.Controls.OfType<TextBox>().Single().Text="999999999999";
+                try { ReadEffect(dialog); throw new Exception("Invalid amount accepted"); }
+                catch(TargetInvocationException error)
+                {
+                    Need(error.InnerException is InvalidDataException && error.InnerException.Message.Contains("must be between"),
+                        "English bounds error "+error.InnerException.Message);
+                }
+                amount.Controls.OfType<TextBox>().Single().Text="0";
+                dialog.GetType().GetField("ready",Private).SetValue(dialog,true);
+                mode.Text="invalid";
+                try { ReadEffect(dialog); throw new Exception("Invalid effect value accepted"); }
+                catch(TargetInvocationException error)
+                {
+                    Need(error.InnerException is ArgumentException && error.InnerException.Message.Contains("integer"),
+                        "Invalid English parameter error "+error.InnerException.Message);
+                }
+            }
+            foreach(ushort code in new ushort[]{12,25,101,146,179,206,309,344,65535})
+            {
+                ItemBytes.PutU16(effect,0,code);
+                ItemBytes.PutU32(effect,8,code==344 ? 4u : code==12 ? 70001u : 0u);
+                using(var dialog=new ItemDesignEditor.ItemEffectFieldsDialog(editor.Font,effect,"BG2EE",true,catalog,
+                    language:new UiLanguage("en")))
+                {
+                    Field<CheckBox>(dialog,"advanced").Checked=true;
+                    CheckEffectEnglish(dialog);
+                    Need(ReadEffect(dialog).SequenceEqual(effect),"English round trip #"+code);
+                    if(code==206)
+                    {
+                        var resource=Field<TextBox>(dialog,"resource");
+                        foreach(string id in new[]{"SPWI304","ZZXX1234"})
+                        {
+                            resource.Text=id;
+                            CheckEffectEnglish(dialog);
+                            Need(Field<TextBox>(dialog,"preview").Text.Contains(id),"Stale preview "+id);
+                            Need(!Field<TextBox>(dialog,"preview").Text.Replace("\r\n","").Contains("\n"),"Unformatted preview lines "+id);
+                        }
+                    }
+                }
             }
             Console.WriteLine("PASS English inventory, catalog filter, design, 3 modal cancellations, effect flags, raw story, generated text, ITM and GAM unchanged");
+        }
+        static void CheckPicker(Form dialog)
+        {
+            var opcode=Field<ComboBox>(dialog,"opcode");
+            var search=Field<TextBox>(dialog,"search");
+            search.Text="206";
+            opcode.SelectedItem=opcode.Items.Cast<EffectValueChoice>().Single(c=>c.Value==206);
+            Field<TextBox>(dialog,"resource").Text="SPWI304";
+            string state=null;
+            using(var timer=new Timer{Interval=50})
+            {
+                timer.Tick+=delegate {
+                    var picker=Application.OpenForms.OfType<EffectReferencePicker>().FirstOrDefault();
+                    if(picker==null) return;
+                    timer.Stop();
+                    var list=Field<ListView>(picker,"results");
+                    state=picker.Text+" / "+list.Columns[0].Text+" / "+Field<Label>(picker,"status").Text;
+                    picker.DialogResult=DialogResult.Cancel;
+                };
+                timer.Start();
+                dialog.GetType().GetMethod("ChooseResource",Private).Invoke(dialog,null);
+            }
+            Need(state!=null && state.StartsWith("Select ") && state.Contains("Name or text") &&
+                state.Contains("Matches"),"Resource picker "+state);
+            search.Text="Armor Class modifier";
+            opcode.SelectedItem=opcode.Items.Cast<EffectValueChoice>().Single(c=>c.Value==0);
+        }
+        static byte[] ReadEffect(Form dialog)
+        {
+            return (byte[])dialog.GetType().GetMethod("ReadFields",Private).Invoke(dialog,new object[]{true});
+        }
+        static void CheckEffectEnglish(Form dialog)
+        {
+            string id=dialog.Text;
+            var menus=Field<ComboBox[]>(dialog,"parameterMenus");
+            var captions=Field<Label[]>(dialog,"parameterCaptions");
+            Action<string,string> check=(where,text)=>{
+                Need(String.IsNullOrEmpty(text) || !text.Any(c=>c>='\u3400' && c<='\u9fff'),id+" / "+where+" / "+text);
+            };
+            string preview=Field<TextBox>(dialog,"preview").Text;
+            Need(!String.IsNullOrWhiteSpace(preview),id+" empty preview");
+            check("preview",preview);
+            check("help",Field<Label>(dialog,"help").Text);
+            check("reference",Field<TextBox>(dialog,"resource").AccessibleDescription);
+            for(int i=0;i<3;i++)
+            {
+                check("field "+i,captions[i].Text);
+                check("hint "+i,menus[i].AccessibleDescription);
+                if(!Field<bool[]>(dialog,"parameterHasMenu")[i]) continue;
+                foreach(EffectValueChoice choice in menus[i].Items)
+                {
+                    check("option "+i+" #"+choice.Value,choice.ToString());
+                    check("option help "+i+" #"+choice.Value,choice.Help);
+                }
+            }
         }
         static void StoryChecks(SaveData save)
         {
@@ -235,6 +340,28 @@ namespace ThreeRealms
                 var people=NpcPortrait.For(game);
                 var history=NpcHistory.For(StoryCatalog.Npcs(game,save,null,null).ToArray(),rules,people,save.Globals,null);
                 bool first=game=="BGEE";
+                var flows=QuestFlow.For(game).ToArray();
+                using(var map=new QuestFlowDialog(System.Drawing.SystemFonts.MessageBoxFont,game,flows,rules,null,
+                    "Copy",null,save.Globals,null,false,null,new Dictionary<string,List<string>>(),null,null,ui))
+                {
+                    foreach(string query in first ? new[]{"The Rise of Sarevok"} :
+                        new[]{"Finding Irenicus in Hell","Romance Eligibility and Harper Events"})
+                    {
+                        Field<TextBox>(map,"query").Text=query;
+                        var list=Field<ListBox>(map,"list");
+                        var flow=list.SelectedItem as QuestFlow;
+                        Need(flow!=null && ui.Text(flow.Title).Contains(query),"English map search "+query);
+                        for(int step=0;step<flow.Steps.Length;step++)
+                        {
+                            map.GetType().GetMethod("SelectStep",Private).Invoke(map,new object[]{step});
+                            var node=flow.Steps[step];
+                            string detail=Field<TextBox>(map,"detail").Text;
+                            Need(Field<TextBox>(map,"keyText").Text==node.Key && detail.Contains(node.Source) &&
+                                detail.Contains(ui.Text(node.Title)) && !detail.Any(c=>c>='\u3400' && c<='\u9fff'),
+                                "Map detail "+query+" / "+node.Key+" / "+detail);
+                        }
+                    }
+                }
                 string id=first ? "MINSC" : "C6DRIZZ";
                 string key=first ? "HELPMINSC" : "DRIZZTFIGHTBODHI";
                 string name=first ? "Minsc" : "Drizzt (return journey)";
@@ -247,6 +374,8 @@ namespace ThreeRealms
                     page.SetContext(game,save,null,rules,null,null);
                     Field<TextBox>(page,"search").Text=eventName;
                     Need(page.SelectedKey==key,"English story search "+key);
+                    Field<TextBox>(page,"search").Text=first ? "Ducal Palace and final confrontation" : "Jaheira · Romance eligibility";
+                    Need(page.SelectedKey==(first ? "SAREVOKBEHAVIOR" : "JAHEIRAMATCH"),"English event lookup "+game);
                 }
                 foreach(string test in first ? new[]{"SAREVOK/Armored Figure","SSDOPPLE/Doppelganger"} :
                     new[]{"WILSON/Grizzly Bear","SOLAR/Fallen Solar","CHTAZ01/Tamoko"})

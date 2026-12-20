@@ -362,7 +362,7 @@ namespace ThreeRealms
             {
                 int charges = ItemBytes.U16(design.Data,ammo.Offset+0x22);
                 ammunitionUsage.Text = ui.Text("使用上限 ") + (charges == 0 ? ui.Text("0（無限）") : charges.ToString("N0")) +
-                    ui.Text("　｜　耗盡時 ") + ui.Text(DepletionLabel(ItemBytes.U16(design.Data,ammo.Offset+0x24)));
+                    ui.Text("　｜　耗盡時 ") + DepletionLabel(ItemBytes.U16(design.Data,ammo.Offset+0x24), ui);
             }
             for (int row = FirstActionRow; row < FirstAttackRow; row++)
                 VisibleRow(row, selected && (row != FirstAttackRow - 1 || Attack != null),38);

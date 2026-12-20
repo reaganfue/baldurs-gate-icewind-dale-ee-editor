@@ -2,18 +2,19 @@
 
 適用於 Windows 上的《柏德之門 1：加強版》、《柏德之門 2：加強版》和《冰風之谷：加強版》。各遊戲的存檔、圖鑑語系與自製物品會分開管理。請將「tools」資料夾留在執行檔旁，套用自製物品時會使用隨附的 WeiDU。
 
-繁中與英文介面（第 40 輪原始碼建置版）
+繁中與英文介面（第 43 輪原始碼建置版）
 
 右上角「介面語言」選 English 即時換語。要切回繁中，在 Interface 選「繁體中文」。正常關閉後記住選擇。個人履歷、任務流程及下一步攻略也能直接切換。這只改顯示，不會替你儲存草稿或更換圖鑑。遊戲台詞仍用「載入圖鑑」旁選取的語系。未翻譯內容維持原文。
 
 選隊員用 Party，編輯背包用 Inventory，查物品和帶入範本用 Items，編輯設計用 Item design，查看或修改加成用 Bonuses。換語後保留已選對象和輸入文字。本機完整槽用 Save，Steam 完整副本用 Save copy… 另存本機新槽。
+在任務流程搜尋 The Rise of Sarevok 或 Finding Irenicus in Hell。兩代已收錄的 462 筆人物簡介有英文，這次新增 46 張流程的英文步驟與條件。物品設計按 Edit effects…，選擇效果後按 Edit effect…，勾選 Advanced fields 查參數、原有代碼與警告。
 
 English quick start
 
 Extract the whole source ZIP into a new writable folder on Windows. Keep src and tools together. Double-click 啟動修改器.cmd to build and start the editor. In the upper right, choose English under 介面語言. Close normally to remember your choice.
 Select Game and Save slot. Choose your installed text language beside Load data. Open World & variables → Story & NPCs → Quest map… and search for @DORN in BGEE. For Teera in Siege of Dragonspear, search for All the Way to the Bank. Open Guide… to compare sources. Browsing needs no save. English coverage is partial. Untranslated features still show Chinese.
 
-Try Rescuing Dynaheir in BGEE or Joining the fight against Bodhi in BG2EE. The English labels cover all 462 NPC profile titles. Most biographies and many event notes are still in Chinese. The game text language and custom item text remain unchanged when you switch the interface.
+Try Rescuing Dynaheir in BGEE or Jaheira · Romance eligibility in BG2EE. All 462 profile titles and summaries are in English. Other quest notes and some diagnostics still appear in Chinese. In Item design, open Edit effects… and choose Edit effect… to inspect the current settings, references and warnings. Changing the interface keeps your custom text and game text language.
 
 一、開啟修改器並選擇存檔
 
@@ -57,7 +58,7 @@ Try Rescuing Dynaheir in BGEE or Joining the fight against Bodhi in BG2EE. The E
 
 五、世界狀態與遊戲變數
 
-本節以第 40 輪原始碼建置版為準。啟動器會優先開啟同資料夾的既有 EXE，舊版不會自動更新。
+本節以第 43 輪原始碼建置版為準。啟動器會優先開啟同資料夾的既有 EXE，舊版不會自動更新。
 
 1. 選擇存檔，打開「世界狀態與遊戲變數」。在「變數與事件」輸入中文名稱或代碼。可先按「比較存檔…」選另一份進度，找出兩份存檔的差異。「載入腳本索引」和「查看引用」需要遊戲圖鑑。
 2. 選擇一筆後按「修改數值…」，輸入整數再按「更新草稿」。沒有這筆紀錄時可指定數值，已知代碼也可用「新增變數…」。刪除與設為 0 會產生不同結果。按「修改紀錄」逐筆核對或復原。

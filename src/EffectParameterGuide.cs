@@ -48,10 +48,16 @@ namespace ThreeRealms
             return parameter == 1 ? entry.First : parameter == 2 ? entry.Second : null;
         }
 
-        internal static string Format(int code)
+        internal static string Format(int code, UiLanguage language = null)
         {
             Entry entry;
             if (!Entries.TryGetValue(code, out entry)) return null;
+            if (language != null && language.English)
+            {
+                string guide = "Effect: " + language.Text(entry.Outcome) +
+                    "\nParameter 1: " + language.Text(entry.First) + "\nParameter 2: " + language.Text(entry.Second);
+                return string.IsNullOrEmpty(entry.Note) ? guide : guide + "\nNote: " + language.Text(entry.Note);
+            }
             string text = "實際效果　" + entry.Outcome + "\n參數一　" + entry.First + "\n參數二　" + entry.Second;
             return string.IsNullOrEmpty(entry.Note) ? text : text + "\n補充　" + entry.Note;
         }

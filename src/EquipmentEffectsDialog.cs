@@ -12,9 +12,10 @@ namespace ThreeRealms
         private static readonly string[] DepletionModes =
             { "保留裝備", "裝備消失", "取代為用盡的物品", "原版充能模式（代碼 3）" };
 
-        private static string DepletionLabel(int value)
+        private static string DepletionLabel(int value, UiLanguage ui)
         {
-            return value < DepletionModes.Length ? DepletionModes[value] : "沿用原值（" + value + "）";
+            if (value < DepletionModes.Length) return ui.Text(DepletionModes[value]);
+            return ui.English ? ui.Text("沿用原值（") + value + ")" : "沿用原值（" + value + "）";
         }
 
         private static byte[] EditAbilityUsage(Control owner, byte[] data, int offset, string title, UiLanguage ui)
@@ -29,13 +30,14 @@ namespace ThreeRealms
                 body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
                 foreach (int height in new[] {39,40,40}) body.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
                 var charges = Number(0,UInt16.MaxValue,"使用上限");
+                charges.IsEnglish = ui.English;
                 int oldCharges = ItemBytes.U16(data,offset+0x22);
                 charges.Value = oldCharges;
                 var modes = Choices("耗盡時");
                 ui.Format(modes);
                 modes.Items.AddRange(DepletionModes);
                 int oldMode = ItemBytes.U16(data,offset+0x24);
-                if (oldMode >= DepletionModes.Length) modes.Items.Add(DepletionLabel(oldMode));
+                if (oldMode >= DepletionModes.Length) modes.Items.Add(DepletionLabel(oldMode, ui));
                 modes.SelectedIndex = Math.Min(oldMode,DepletionModes.Length);
                 body.Controls.Add(Caption("使用上限（0 為無限）"),0,0);
                 body.Controls.Add(charges,1,0);
@@ -187,6 +189,13 @@ namespace ThreeRealms
                 CancelButton = cancel;
                 Controls.Add(body);
                 ui.BindCaptions(this);
+                addAmount.IsEnglish = currentAmount.IsEnglish = ui.English;
+                options.FormattingEnabled = true;
+                options.Format += delegate(object sender, ListControlConvertEventArgs entry)
+                {
+                    var option = entry.ListItem as EquipmentEffectOption;
+                    if (option != null) entry.Value = ui.Text(option.Label);
+                };
 
                 trigger.SelectedIndexChanged += delegate { ReadScope(0); };
                 options.SelectedIndexChanged += delegate
@@ -201,19 +210,22 @@ namespace ThreeRealms
                 effects.DoubleClick += delegate { EditFields(); };
                 trigger.Items.AddRange(scopes.Cast<object>().ToArray());
                 trigger.SelectedIndex = 0;
-                new SkillHoverTip(this, effects, options, delegate(object entry)
-                {
-                    var option = entry as EquipmentEffectOption;
-                    if (option != null) return option.Label + Environment.NewLine + option.Help;
-                    var row = entry as EffectRow;
-                    if (row == null) return null;
-                    option = EquipmentEffectOptions.Read(row.Record);
-                    var metadata=EffectOpcodeCatalog.Find(gameId,ItemBytes.U16(row.Record,0));
-                    string description = metadata == null || String.IsNullOrEmpty(metadata.Description)
-                        ? "按「編輯效果…」可查看參數填法。" : metadata.Description;
-                    return Convert.ToString(entry) + Environment.NewLine
-                        + (option != null ? option.Help : description);
-                });
+                new SkillHoverTip(this, effects, options, DescribeHover);
+            }
+
+            private string DescribeHover(object entry)
+            {
+                var option = entry as EquipmentEffectOption;
+                if (option != null) return ui.Text(option.Label) + Environment.NewLine + ui.EquipmentHelp(option);
+                var row = entry as EffectRow;
+                if (row == null) return null;
+                option = EquipmentEffectOptions.Read(row.Record);
+                if (option != null) return row.Label + Environment.NewLine + ui.EquipmentHelp(option);
+                var metadata = EffectOpcodeCatalog.Find(gameId, ItemBytes.U16(row.Record, 0));
+                if (metadata == null || String.IsNullOrEmpty(metadata.Description))
+                    return row.Label + Environment.NewLine + ui.Text("按「編輯效果…」可查看參數填法。");
+                return ui.English ? ui.EffectPreview(gameId, resources, row.Record, false)
+                    : row.Label + Environment.NewLine + metadata.Description;
             }
 
             private void ReadScope(int selection, bool rebuildOptions = true)
@@ -251,12 +263,20 @@ namespace ThreeRealms
                 summary.Text = ui.Text("現有 ") + records.Length.ToString("N0") + ui.Text(" 筆")
                     + ui.Text("　｜　常用效果 ") + options.Items.Count + ui.Text(" 種　｜　")
                     + (scope.Offset < 0 ? ui.Text("格式容量 ") : ui.Text("新增上限 ")) + capacity.ToString("N0") + ui.Text(" 筆")
-                    + Environment.NewLine + String.Join("　｜　",ItemDescriptionNumbers.InventoryFlags(ItemBytes.U32(Data,0x18)).Select(ui.Text));
+                    + Environment.NewLine + String.Join(ui.English ? " · " : "　｜　",
+                        ItemDescriptionNumbers.InventoryFlags(ItemBytes.U32(Data, 0x18)).Select(ui.Text));
                 ShowSelection();
             }
 
             private string RowLabel(byte[] record)
             {
+                if (ui.English)
+                {
+                    var option = EquipmentEffectOptions.Read(record);
+                    if (option != null)
+                        return ui.Text(option.Label) + ": " + option.FormatAmount(option.ReadAmount(record));
+                    return ui.EffectSummary(gameId, resources, record);
+                }
                 ushort code = (ushort)ItemBytes.U16(record, 0);
                 string label = EffectSemantics.Describe(gameId, record, code == 206, resources);
                 if (code == 206) return label;
@@ -385,7 +405,7 @@ namespace ThreeRealms
 
             private void ReportError(Exception ex)
             {
-                MessageBox.Show(this, ex.Message, ui.Text("無法修改效果"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ui.Message(ex.Message), ui.Text("無法修改效果"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
