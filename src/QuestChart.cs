@@ -11,8 +11,9 @@ namespace ThreeRealms
         sealed class Node : Button
         {
             internal int ParentNumber,Depth;
-            internal bool Active,Match;
-            internal string Caption,ValueText,Number;
+            internal bool Active,Match,Shared;
+            internal string Caption,ValueText,Number,Actual,Key;
+            internal QuestStep Step;
             protected override void OnPaint(PaintEventArgs e)
             {
                 Color ink=Active ? Color.White : ReferenceUi.Ink;
@@ -57,14 +58,11 @@ namespace ThreeRealms
                     bool match=valid && step.Value.HasValue && row.Value==step.Value;
                     string actual=row==null ? "未記錄" : !valid ? "無法判讀" : !row.Value.HasValue ? "待刪除" :
                         (row.Changed ? WorldEntry.Format(row.Original)+" → " : "")+WorldEntry.Format(row.Value);
-                    string state="草稿 "+actual+(step.Value.HasValue ? "　參照 "+step.Value : "")+
-                        (match ? (flow.Shared(step) ? "　共用值" : "　數值相符") : "");
-                    string caption=step.Kind+"　"+step.Title;
                     string number=(i+1).ToString("00");
-                    var node=new Node {Name="FlowNode"+(i+1),Number=number,Caption=caption,ValueText=state,
+                    var node=new Node {Name="FlowNode"+(i+1),Number=number,Step=step,Actual=actual,
                         Match=match,ParentNumber=parent,Depth=parent==0 ? 0 : nodes[parent-1].Depth+1,
-                        AccessibleName=number+" "+caption+" "+step.Key+(step.Value.HasValue ? " = "+step.Value : "")+" "+state,
-                        AccessibleDescription=parent==0 ? "起始項" : "來自節點 "+parent,TabIndex=i,
+                        Key=step.Key+(step.Value.HasValue ? " = "+step.Value : ""),TabIndex=i,
+                        Shared=match && flow.Shared(step),
                         Cursor=Cursors.Hand,FlatStyle=FlatStyle.Flat};
                     node.Click+=delegate {if(Pick!=null) Pick(position);};
                     nodes[i]=node;
@@ -73,6 +71,22 @@ namespace ThreeRealms
             }
             finally { ResumeLayout(); }
             PerformLayout();
+        }
+        internal void Translate(UiLanguage ui)
+        {
+            foreach(var node in nodes)
+            {
+                var step=node.Step;
+                node.Caption=ui.Text(step.Kind)+"　"+ui.Text(step.Title);
+                node.ValueText=(ui.English ? "Draft " : "草稿 ")+ui.Text(node.Actual)+
+                    (step.Value.HasValue ? (ui.English ? " · Ref " : "　參照 ")+step.Value : "")+
+                    (node.Match ? (ui.English ? (node.Shared ? " · Shared" : " · Match") :
+                    node.Shared ? "　共用值" : "　數值相符") : "");
+                node.AccessibleName=node.Number+" "+node.Caption+" "+node.Key+" "+node.ValueText;
+                node.AccessibleDescription=node.ParentNumber==0 ? (ui.English ? "Start" : "起始項") :
+                    (ui.English ? "From step " : "來自節點 ")+node.ParentNumber;
+                node.Invalidate();
+            }
         }
         internal void Highlight(int position)
         {

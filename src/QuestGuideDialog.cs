@@ -8,6 +8,7 @@ namespace ThreeRealms
     internal sealed class QuestGuideDialog : Form
     {
         readonly QuestFlow flow;
+        readonly UiLanguage ui;
         readonly QuestFlow[] charts;
         readonly WorldReferences index;
         readonly ResourceCatalog catalog;
@@ -28,8 +29,9 @@ namespace ThreeRealms
         int At {get {return rows.CurrentRow==null || rows.CurrentRow.Tag==null ? -1 : (int)rows.CurrentRow.Tag;}}
 
         internal QuestGuideDialog(Font font,QuestFlow[] charts,QuestFlow flow,QuestStep step,WorldReferences index,string slot,string comparison,
-            GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,ResourceCatalog catalog,Func<bool> current)
+            GlobalVariables local,GlobalVariables other,Func<string,WorldEntry> lookup,Func<string,StoryRule> rule,ResourceCatalog catalog,UiLanguage ui,Func<bool> current)
         {
+            this.ui=ui;
             this.flow=flow;
             this.charts=charts;
             this.index=index;
@@ -53,11 +55,10 @@ namespace ThreeRealms
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach(int h in new[]{37,36,-42,-58,42})
                 body.RowStyles.Add(new RowStyle(h<0 ? SizeType.Percent : SizeType.Absolute,Math.Abs(h)));
-            heading.Text="   "+flow.Title+"　　　目前槽　"+slot+(other==null ? "" : "　　對照　"+comparison);
             heading.AutoEllipsis=true;
             heading.BackColor=ReferenceUi.Plum;
             heading.ForeColor=Color.White;
-            body.Controls.Add(heading,0,0);
+            body.Controls.Add(ui.Header(heading),0,0);
             var bar=ReferenceUi.Table(2);
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,186));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -101,7 +102,9 @@ namespace ThreeRealms
             footer.Controls.Add(close,2,0);
             body.Controls.Add(footer,0,4);
             Controls.Add(body);
-            filter.SelectedIndexChanged+=delegate {Populate(At);};
+            ui.BindCaptions(this);
+            ui.Format(filter);
+            filter.SelectedIndexChanged+=delegate {if(!binding) Populate(At);};
             rows.CurrentCellChanged+=delegate {if(!binding) Describe();};
             mode.SelectedIndexChanged+=delegate {if(!binding) ShowLocations();};
             places.SelectedIndexChanged+=delegate {if(!binding) Explain();};
@@ -111,7 +114,14 @@ namespace ThreeRealms
                 Position=At;
                 DialogResult=DialogResult.OK;
             };
-            Populate(Array.IndexOf(flow.Steps,step));
+            int initial=Array.IndexOf(flow.Steps,step);
+            ui.Observe(this,delegate {
+                heading.Text="   "+ui.Text(flow.Title)+(ui.English ? "      Slot  " : "　　　目前槽　")+slot+
+                    (other==null ? "" : "　　"+ui.Text("對照")+"　"+comparison);
+                binding=true;
+                UiLanguage.RefreshLabels(filter);
+                Populate(At<0 ? initial : At,mode.SelectedIndex,places.SelectedIndex);
+            });
         }
 
         static TextBox Readout(string name,string caption)
@@ -119,7 +129,7 @@ namespace ThreeRealms
             return new TextBox { Name=name,AccessibleName=caption,Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,
                 ScrollBars=ScrollBars.Vertical,BackColor=ReferenceUi.Paper,ForeColor=ReferenceUi.Ink };
         }
-        void Populate(int preferred)
+        void Populate(int preferred,int sourceMode=0,int place=0)
         {
             int matches=0,chosen=0;
             binding=true;
@@ -134,7 +144,7 @@ namespace ThreeRealms
                 int group=!known ? 3 : match ? 1 : 2;
                 if(filter.SelectedIndex!=0 && filter.SelectedIndex!=group && !(filter.SelectedIndex==4 && field.Changed)) continue;
                 string label=!known ? "待核對" : !match ? "值不同" : flow.Shared(s) ? "相符 · 多支" : "值相符";
-                var row=rows.Rows[rows.Rows.Add(label,s.Title,s.Key,field.OriginalText,field.ValueText,
+                var row=rows.Rows[rows.Rows.Add(ui.Text(label),ui.Text(s.Title),s.Key,ui.Text(field.OriginalText),ui.Text(field.ValueText),
                     s.Value.HasValue ? s.Value.ToString() : "—",s.Source)];
                 row.Tag=i;
                 if(i==preferred) chosen=row.Index;
@@ -142,76 +152,84 @@ namespace ThreeRealms
             }
             if(rows.RowCount>0) rows.CurrentCell=rows[0,chosen];
             binding=false;
-            status.Text=(index.Incomplete ? "索引不完整，僅列可讀部分　·　" : "")+
+            status.Text=ui.English ? (index.Incomplete ? "Partial index · " : "")+
+                rows.RowCount+" / "+flow.Steps.Length+" steps · "+matches+" draft matches in map · Several sources can give the same value" :
+                (index.Incomplete ? "索引不完整，僅列可讀部分　·　" : "")+
                 "顯示 "+rows.RowCount+" / "+flow.Steps.Length+" 個節點　·　全圖草稿相符 "+matches+
                 "　·　相同數值可有不同來源";
-            Describe();
+            Describe(sourceMode,place);
         }
 
         string Advice(QuestStep step)
         {
             var field=lookup(step.Key);
             if(ProgressReview.Invalid(field) || !field.Value.HasValue)
-                return "先查「"+rule(step.Key).Title+"」的實際進度。缺漏或無法判讀的紀錄不當作 0。";
+                return ui.English ? "Check "+ui.Text(rule(step.Key).Title)+". Missing or unreadable records do not count as 0." :
+                    "先查「"+rule(step.Key).Title+"」的實際進度。缺漏或無法判讀的紀錄不當作 0。";
             var sources=readers.Select(r=>r.Source)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             string advice;
             if(step.Key=="KEEPPLOT" && field.Value==16 && readers.Any(p=>p.Source=="KPDOMO01.DLG" &&
                 p.Conditions.Any(c=>String.Equals(c.Name,step.Key,StringComparison.OrdinalIgnoreCase) &&
                     c.Instruction.RequiresValue && c.Instruction.Value==16)))
-                advice="請找管家核對要塞後續。KPDOMO01.DLG 會查 16，仍要確認當前場景及談話是否可用。";
+                advice=ui.Text("請找管家核對要塞後續。KPDOMO01.DLG 會查 16，仍要確認當前場景及談話是否可用。");
             else if(sources.Length>0)
-                advice="可查 "+String.Join("、",sources.Take(5))+(sources.Length>5 ? " 等 "+sources.Length+" 份來源" : "")+
+                advice=ui.English ? "Check "+String.Join(", ",sources.Take(5))+(sources.Length>5 ? " ("+sources.Length+" sources)" : "")+
+                    ". Each has a matching read. Check the other conditions in the same section." :
+                    "可查 "+String.Join("、",sources.Take(5))+(sources.Length>5 ? " 等 "+sources.Length+" 份來源" : "")+
                     "。這些來源有讀取目前值且單項符合的條件，請再查同段限制。";
-            else advice="未找到可直接對照目前值的讀取條件。先查此節點的對話、場景與其他紀錄。";
-            advice+="\r\n\r\n"+(writers.Length==0 ? "未定位到直接寫入此值的位置，仍可能來自計數變化或未解析的動作。" :
-                "草稿 "+field.Value+" 的可能寫入（切換上方選單逐一核對）\r\n"+
-                String.Join("\r\n",writers.Take(6).Select(p=>p.Source+"　"+p.Label))+
-                (writers.Length>6 ? "\r\n共 "+writers.Length+" 處，完整清單見選單。" : "")+
-                "\r\n缺少當時的選項與場景紀錄，無法判定實際經過。");
+            else advice=ui.Text("未找到可直接對照目前值的讀取條件。先查此節點的對話、場景與其他紀錄。");
+            advice+="\r\n\r\n"+(writers.Length==0 ? ui.Text("未定位到直接寫入此值的位置，仍可能來自計數變化或未解析的動作。") :
+                (ui.English ? "Possible writes for draft "+field.Value+" (select above to compare)" : "草稿 "+field.Value+" 的可能寫入（切換上方選單逐一核對）")+
+                "\r\n"+String.Join("\r\n",writers.Take(6).Select(p=>p.Source+"　"+ui.Evidence(p.Label)))+
+                (writers.Length<=6 ? "" : ui.English ? "\r\nSee all "+writers.Length+" in the list." : "\r\n共 "+writers.Length+" 處，完整清單見選單。")+
+                "\r\n"+ui.Text("缺少當時的選項與場景紀錄，無法判定實際經過。"));
             var same=flow.Steps.Where(s=>s.Key==step.Key && s.Value==field.Value).ToArray();
             var matches=charts.SelectMany(f=>f.Steps.Where(s=>s.Key==step.Key && s.Value==field.Value)
-                .Select(s=>new {s.Source,Text=s.Title+"　"+s.Source+(f==flow ? "" : "　（另查 "+f.Title+"）")})).ToArray();
+                .Select(s=>new {s.Source,Text=ui.Text(s.Title)+"　"+s.Source+(f==flow ? "" :
+                    ui.English ? " (see "+ui.Text(f.Title)+")" : "　（另查 "+f.Title+"）")})).ToArray();
             if(matches.Length>1)
             {
                 bool shared=matches.All(m=>String.Equals(m.Source,matches[0].Source,StringComparison.OrdinalIgnoreCase));
-                advice+="\r\n\r\n"+(shared ? "同一來源檔的多個節點，不代表不同經過" :
+                advice+="\r\n\r\n"+ui.Text(shared ? "同一來源檔的多個節點，不代表不同經過" :
                     "不同來源檔　·　單憑此值無法判定經過")+"\r\n"+String.Join("\r\n",matches.Select(m=>m.Text));
             }
-            else if(matches.Length==1) advice+="\r\n\r\n相符線索　"+matches[0].Text;
+            else if(matches.Length==1) advice+="\r\n\r\n"+ui.Text("相符線索")+"　"+matches[0].Text;
             var follow=flow.Steps.Where(s=>s.Parent>0 && same.Contains(flow.Steps[s.Parent-1])).ToArray();
-            if(follow.Length>0) advice+="\r\n\r\n可再查的分支（圖上連線不代表已解鎖）\r\n"+
-                String.Join("\r\n",follow.Select(s=>s.Title+"　"+s.Source+"\r\n"+s.Note));
+            if(follow.Length>0) advice+="\r\n\r\n"+ui.Text("可再查的分支（圖上連線不代表已解鎖）")+"\r\n"+
+                String.Join("\r\n",follow.Select(s=>ui.Text(s.Title)+"　"+s.Source+"\r\n"+ui.Text(s.Note)));
             return advice;
         }
 
-        void Describe()
+        void Describe(int sourceMode=0,int place=0)
         {
             binding=true;
             mode.Items.Clear();
             writers=readers=new BranchEvidence[0];
-            if(At<0) detail.Text="沒有符合篩選的節點。請改選「本任務全部節點」。";
+            if(At<0) detail.Text=ui.Text("沒有符合篩選的節點。請改選「本任務全部節點」。");
             else
             {
                 var s=flow.Steps[At];
-                mode.Items.Add("選取節點　·　下一步攻略");
+                mode.Items.Add(ui.Text("選取節點　·　下一步攻略"));
                 var field=lookup(s.Key);
                 if(!ProgressReview.Invalid(field) && field.Value.HasValue)
                 {
                     writers=BranchEvidence.ForValue(index,s.Key,field.Value.Value,true);
                     readers=BranchEvidence.ForValue(index,s.Key,field.Value.Value,false);
-                    mode.Items.Add("草稿 "+field.Value+"　·　可能寫入（"+writers.Length+" 處）");
-                    mode.Items.Add("草稿 "+field.Value+"　·　符合的讀取條件（"+readers.Length+" 處）");
+                    mode.Items.Add(ui.English ? "Draft "+field.Value+" · Possible writes ("+writers.Length+")" :
+                        "草稿 "+field.Value+"　·　可能寫入（"+writers.Length+" 處）");
+                    mode.Items.Add(ui.English ? "Draft "+field.Value+" · Matching reads ("+readers.Length+")" :
+                        "草稿 "+field.Value+"　·　符合的讀取條件（"+readers.Length+" 處）");
                 }
-                mode.SelectedIndex=0;
-                detail.Text=Advice(s)+"\r\n\r\n選取節點　"+s.Title+"\r\n"+s.Key+"　"+s.Source+"\r\n"+
-                    StoryValues.Compare(rule(s.Key),local,other)+"\r\n\r\n"+s.Note;
+                mode.SelectedIndex=sourceMode>=0 && sourceMode<mode.Items.Count ? sourceMode : 0;
+                detail.Text=Advice(s)+"\r\n\r\n"+ui.Text("選取節點")+"　"+ui.Text(s.Title)+"\r\n"+s.Key+"　"+s.Source+"\r\n"+
+                    ui.Compare(rule(s.Key),local,other)+"\r\n\r\n"+ui.Text(s.Note);
             }
             mode.Enabled=mode.Items.Count>1;
-            ShowLocations();
+            ShowLocations(place);
         }
 
-        void ShowLocations()
+        void ShowLocations(int place=0)
         {
             binding=true;
             places.Items.Clear();
@@ -222,9 +240,9 @@ namespace ThreeRealms
             if(mode.SelectedIndex==0 && step.Reply>=0)
                 locations=locations.Where(p=>p.Exact && p.Route!=null && p.Route.Transition==step.Reply &&
                     index.DialogueState(p.Source,p.State).Contains(p.Route)).ToArray();
-            foreach(var p in locations) places.Items.Add(mode.SelectedIndex==0 ? p.ToString() : p.Source+"　"+p.Label);
+            foreach(var p in locations) places.Items.Add(mode.SelectedIndex==0 ? p.Describe(ui.Evidence) : p.Source+"　"+ui.Evidence(p.Label));
             places.Enabled=locations.Length>0;
-            if(places.Enabled) places.SelectedIndex=0;
+            if(places.Enabled) places.SelectedIndex=place>=0 && place<locations.Length ? place : 0;
             binding=false;
             Explain();
         }
@@ -234,27 +252,28 @@ namespace ThreeRealms
             var p=places.SelectedIndex<0 ? null : locations[places.SelectedIndex];
             if(p==null)
             {
-                gates.Text=At<0 ? "" : mode.SelectedIndex>0 ? "未定位到相符位置。仍須核對未解析的條件、計數與安裝版本。" :
-                    "本機未定位到判斷。請核對安裝版本與模組，不能推定已完成。";
+                gates.Text=At<0 ? "" : ui.Text(mode.SelectedIndex>0 ? "未定位到相符位置。仍須核對未解析的條件、計數與安裝版本。" :
+                    "本機未定位到判斷。請核對安裝版本與模組，不能推定已完成。");
                 return;
             }
             var lines=p.Conditions.Select((condition,i)=>{
                 var result=new ReferenceResult(condition.Instruction,lookup(condition.Name),lookup);
-                return p.Origin(i)+"　"+condition.Name+"　"+condition.Instruction.Expression+
-                    "\r\n草稿　"+result.DraftText+"　｜　已存　"+result.SavedText+"　｜　對照　"+result.OtherText;
+                return ui.Text(p.Origin(i))+"　"+condition.Name+"　"+ui.Evidence(condition.Instruction.Expression)+
+                    "\r\n"+ui.Text("草稿")+"　"+ui.Text(result.DraftText)+"　｜　"+ui.Text("已存")+"　"+ui.Text(result.SavedText)+
+                    "　｜　"+ui.Text("對照")+"　"+ui.Text(result.OtherText);
             }).ToArray();
             string note=!p.Exact ? "候選位置，不能反推進度" : lines.Length==0 ? "未解析到變數前置，仍須核對遊戲內條件" :
                 !p.Simple ? "只核對單項，整段仍待確認" : "逐項核對此段前置";
             var route=p.Route;
-            string speech=route==null ? "" : "\r\n\r\n角色台詞　"+DialogueDialog.Words(catalog,route.ActorText)+
-                (route.HasReply ? "\r\n\r\n玩家答覆　"+DialogueDialog.Words(catalog,route.ReplyText) : "");
-            string context=mode.SelectedIndex==0 ? "" : p.Source+"　"+p.Label+"\r\n"+(mode.SelectedIndex==1 ?
+            string speech=route==null ? "" : "\r\n\r\n"+ui.Text("角色台詞")+"　"+DialogueDialog.Words(catalog,route.ActorText)+
+                (route.HasReply ? "\r\n\r\n"+ui.Text("玩家答覆")+"　"+DialogueDialog.Words(catalog,route.ReplyText) : "");
+            string context=mode.SelectedIndex==0 ? "" : p.Source+"　"+ui.Evidence(p.Label)+"\r\n"+ui.Text(mode.SelectedIndex==1 ?
                 "寫入前的條件可能已改變。現在不符合，仍不能排除這條路徑。" :
                 "只有讀取目前值的單項符合，請再核對其他條件。")+"\r\n";
-            gates.Text=context+note+"　"+p.Hint+"\r\n"+String.Join("\r\n",lines)+
-                (mode.SelectedIndex==1 ? p.Incoming(index) : "")+
-                "\r\n\r\n後續動作（不當作前置）\r\n"+(p.Actions.Length==0 ? "未解析到變數動作" :
-                String.Join("\r\n",p.Actions.Select(a=>(p.Dialogue ? "" : "回應 "+a.Response+"　")+a.Name+"　"+a.Instruction.Expression)))+speech;
+            gates.Text=context+ui.Text(note)+"　"+ui.Evidence(p.Hint)+"\r\n"+String.Join("\r\n",lines)+
+                (mode.SelectedIndex==1 ? p.Incoming(index,ui.Evidence) : "")+
+                "\r\n\r\n"+ui.Text("後續動作（不當作前置）")+"\r\n"+(p.Actions.Length==0 ? ui.Text("未解析到變數動作") :
+                String.Join("\r\n",p.Actions.Select(a=>(p.Dialogue ? "" : ui.Text("回應")+" "+a.Response+"　")+a.Name+"　"+ui.Evidence(a.Instruction.Expression))))+speech;
         }
     }
 }

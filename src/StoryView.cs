@@ -33,8 +33,10 @@ namespace ThreeRealms
         internal event Action Sources, Compare, ClearComparison, Bring, UndoBatch, Review, SearchDialogue;
         internal event Action<string> Browse;
 
-        internal StoryView(bool deaths)
+        readonly UiLanguage ui;
+        internal StoryView(bool deaths,UiLanguage ui)
         {
+            this.ui=ui;
             npc = deaths;
             string prefix = npc ? "Npc" : "Story";
             Dock = DockStyle.Fill;
@@ -89,6 +91,24 @@ namespace ThreeRealms
             if (npc) state.Items.Add("計數大於零");
             state.SelectedIndex = 0;
             Controls.Add(LayoutPanel());
+            ui.BindCaptions(this);
+            ui.Format(state);
+            ui.Format(category);
+            ui.Format(options);
+            ui.Observe(this,delegate {
+                busy=true;
+                try
+                {
+                    UiLanguage.RefreshLabels(category);
+                    UiLanguage.RefreshLabels(state);
+                    UiLanguage.RefreshLabels(options);
+                }
+                finally {busy=false;}
+                list.Invalidate();
+                UpdateSummary();
+                RefreshInfo();
+                Preview();
+            });
             list.CurrentCellChanged += delegate { if (!busy) Details(); };
             search.TextChanged += delegate { if (!busy) Filter(search.Text.Trim()); };
             state.SelectedIndexChanged += delegate { if (!busy) Filter(SelectedKey); };
@@ -122,7 +142,7 @@ namespace ThreeRealms
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
             body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
-            var bar = Columns(54,0,npc ? 1 : 138,135,112,97);
+            var bar = Columns(76,0,npc ? 1 : 138,135,112,97);
             bar.Controls.Add(ReferenceUi.Caption("搜尋"),0,0);
             bar.Controls.Add(search,1,0);
             category.Visible = !npc;
@@ -265,8 +285,8 @@ namespace ThreeRealms
         {
             canRead = available && !scanning;
             dialogues.Enabled = canRead && data!=null;
-            dialogues.Text = scanning ? "查詢中…" : "搜尋對話…";
-            references.Text = scanning ? "查詢中…" : "查看引用";
+            dialogues.AccessibleName=dialogues.Text=ui.Text(scanning ? "查詢中…" : "搜尋對話…");
+            references.AccessibleName=references.Text=ui.Text(scanning ? "查詢中…" : "查看引用");
             references.Enabled = canRead && Selected != null;
             if (index != referencesIndex)
             {
@@ -307,8 +327,8 @@ namespace ThreeRealms
                     if (state.SelectedIndex == 3 && !ChangedRow(value)) continue;
                     if (npc && state.SelectedIndex == 4 && (value == null || value.ReadOnlyReason != null || !(value.Value > 0))) continue;
                     if (differences && !WorldEntry.Different(value,comparison.Find(rule.Key))) continue;
-                    if (q.Length == 0 || Contains(rule.Key,original) || Contains(rule.Title,q) ||
-                        (!npc && (Contains(rule.Sources,original) || rule.Choices.Any(c => Contains(c.Label,q)))))
+                    if (q.Length == 0 || Contains(rule.Key,original) || UiLanguage.Matches(rule.Title,q) ||
+                        (!npc && (Contains(rule.Sources,original) || rule.Choices.Any(c => UiLanguage.Matches(c.Label,q)))))
                         shown.Add(rule);
                 }
                 list.RowCount = shown.Count;
@@ -319,33 +339,39 @@ namespace ThreeRealms
                     if (selected < 0 && q.Length > 0) selected = shown.FindIndex(rule => rule.Title == q);
                     list.CurrentCell = list.Rows[Math.Max(0,selected)].Cells[0];
                 }
-                summary.Text = data == null ? "請先在上方選擇存檔。" : "顯示 " + shown.Count + " / " + rows.Count + " 筆　" +
-                    (comparison != null ? "唯讀對照　" + comparisonSlot + "　｜　淡藍色標示不同或無法判讀的紀錄。" :
-                    npc ? catalog == null ? "載入圖鑑後可查更多人物。修改計數不會復活角色。" :
-                        "未記錄無法判定生死。共用代號的生物會共用計數。" :
-                        "「套用草稿」調整單筆。「相關紀錄…」可一起調整多筆。模組可能改寫條件。");
+                UpdateSummary();
             }
             finally { busy = false; }
             Details();
         }
-
-        static string ValueText(GlobalVariable row)
+        void UpdateSummary()
         {
-            if (row == null) return "未記錄";
-            if (row.ReadOnlyReason != null) return "無法判讀";
-            return row.Value.HasValue ? WorldEntry.Format(row.Value) : "待刪除";
+                summary.Text = ui.English ? (data==null ? "Select a save first." : shown.Count+" / "+rows.Count+
+                    (comparison!=null ? " · Compare: "+comparisonSlot : npc ? " · Counts do not revive NPCs." : " · Changes are drafts until saved.")) :
+                    data == null ? "請先在上方選擇存檔。" : "顯示 " + shown.Count + " / " + rows.Count + " 筆　" +
+                    (comparison != null ? "唯讀對照　" + comparisonSlot + "　｜　淡藍色標示不同或無法判讀的紀錄。" :
+                    npc ? catalog == null ? "載入圖鑑後可查更多人物。修改計數不會復活角色。" :
+                        "未記錄無法判定生死。共用代號的生物會共用計數。" :
+                        "「套用草稿」調整單筆。「相關紀錄…」可一起調整多筆。模組可能改寫條件。");
+        }
+
+        string ValueText(GlobalVariable row)
+        {
+            if (row == null) return ui.Text("未記錄");
+            if (row.ReadOnlyReason != null) return ui.Text("無法判讀");
+            return row.Value.HasValue ? WorldEntry.Format(row.Value) : ui.Text("待刪除");
         }
         void Display(object sender,DataGridViewCellValueEventArgs e)
         {
             if (data == null || e.RowIndex < 0 || e.RowIndex >= shown.Count) return;
             var rule = shown[e.RowIndex];
             var row = data.Globals.Find(rule.Key);
-            if (e.ColumnIndex == 0) e.Value = rule.Title;
+            if (e.ColumnIndex == 0) e.Value = ui.Text(rule.Title);
             else if (e.ColumnIndex == 3) e.Value = comparison == null ? "" : ValueText(comparison.Find(rule.Key));
             else if (e.ColumnIndex == 2) e.Value = ValueText(row);
             else if (npc) e.Value = rule.Key.Substring(StoryCatalog.Death.Length);
             else if (row == null || row.ReadOnlyReason != null || !row.Value.HasValue) e.Value = "—";
-            else e.Value = rule.Label(row.Value) ?? "未對照";
+            else e.Value = ui.Text(rule.Label(row.Value) ?? "未對照");
         }
 
         string Blocked(StoryRule rule,GlobalVariable row)
@@ -356,18 +382,19 @@ namespace ThreeRealms
             return data.Globals.InsertError ?? GlobalVariables.NameError(rule.Key) ??
                 (other == null || other.ReadOnlyReason == null ? null : "對照檔無法判讀，已停用新增。");
         }
-        static string Describe(StoryRule rule,GlobalVariable row)
+        string Describe(StoryRule rule,GlobalVariable row)
         {
-            return row == null || row.ReadOnlyReason != null || !row.Value.HasValue ? ValueText(row) : rule.Describe(row.Value);
+            return row == null || row.ReadOnlyReason != null || !row.Value.HasValue ? ValueText(row) : ui.Describe(rule,row.Value);
         }
         void RefreshInfo()
         {
             var rule = Selected;
             var row = rule == null ? null : data.Globals.Find(rule.Key);
             var reason = rule == null ? null : Blocked(rule,row);
-            title.Text = rule == null ? "沒有符合的紀錄" : rule.Title;
+            title.Text = ui.Text(rule == null ? "沒有符合的紀錄" : rule.Title);
             key.Text = rule == null ? "" : rule.Key;
-            if (rule == null) info.Text = data == null ? "請先選擇存檔。" :
+            if (rule == null) info.Text = ui.English ? (data==null ? "Select a save." : "Try a different search or filter.") :
+                data == null ? "請先選擇存檔。" :
                 DifferencesOnly ? "找不到符合篩選的差異。切到「全部紀錄」可查看相同的值，選「已修改」可復原草稿。" :
                 "請試試其他關鍵字或紀錄狀態。";
             else
@@ -375,7 +402,12 @@ namespace ThreeRealms
                 string related = String.Join("　",rule.Related.Select(name => name + " = " + ValueText(data.Globals.Find(name))));
                 var missing = StoryCatalog.MissingSources(rule,index);
                 var other = comparison == null ? null : comparison.Find(rule.Key);
-                info.Text = (reason == null ? "" : reason+"\r\n") + "目前　" + Describe(rule,row) +
+                info.Text = ui.English ? (reason==null ? "" : ui.Text(reason)+"\r\n")+ui.Compare(rule,data.Globals,comparison)+
+                    (comparison!=null && !WorldEntry.CanCompare(row,other) ? "\r\nCannot compare reliably." : "")+
+                    "\r\n"+ui.Text(rule.Description)+(related=="" ? "" : "\r\nRelated: "+related)+"\r\nSources: "+rule.Sources+
+                    (missing==null ? "" : missing.Length==0 ? "\r\nAll listed sources found." :
+                    "\r\nDirect references not found: "+String.Join(", ",missing)+". Check your version and mods.") :
+                    (reason == null ? "" : reason+"\r\n") + "目前　" + Describe(rule,row) +
                     (ChangedRow(row) ? "　原值 " + WorldEntry.Format(row.Original) : "") + "\r\n" +
                     (comparison == null ? "" : "對照　" + Describe(rule,other) +
                         (WorldEntry.CanCompare(row,other) ? "" : "　無法可靠比較") + "\r\n") +
@@ -421,7 +453,7 @@ namespace ThreeRealms
             if(rule!=null && rule.GuideOnly)
             {
                 preview.ForeColor=ReferenceUi.Ink;
-                preview.Text="從任務流程開啟「下一步攻略」。";
+                preview.Text=ui.Text("從任務流程開啟「下一步攻略」。");
                 return;
             }
             int? next = pick != null ? (int?)pick.Value : row == null ? null : row.Value;
@@ -432,8 +464,8 @@ namespace ThreeRealms
                 note = "覆蓋已處理標記可能重複配置物品";
             preview.ForeColor = note == null ? ReferenceUi.Ink : Color.Firebrick;
             string delta = pick == null ? "" : ValueText(row) + " → " + pick.Value + "　";
-            preview.Text = rule == null ? "" : delta + (note != null ? note + "，請核對。" :
-                pick == null ? "只更新草稿，儲存後請重新讀檔。" : apply.Enabled ? "只調整此欄位" : "與目前相同");
+            preview.Text = rule == null ? "" : delta + (note != null ? note + (ui.English ? " – check before applying." : "，請核對。") :
+                ui.Text(pick == null ? "只更新草稿，儲存後請重新讀檔。" : apply.Enabled ? "只調整此欄位" : "與目前相同"));
         }
         void UpdateDraft(bool revert)
         {

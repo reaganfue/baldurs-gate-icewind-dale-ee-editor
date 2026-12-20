@@ -64,12 +64,18 @@ namespace ThreeRealms
             };
             MakeLayout();
             inventory.BindActorSelector(actors); bonuses.BindActorSelector(actors);
-            games.DisplayMember = "Title";
+            games.FormattingEnabled=true;
+            games.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                var g=e.ListItem as GameProfile;
+                if(g!=null) e.Value=prefs.Ui.English ? prefs.Ui.Game(g)+" EE" : g.Title;
+            };
             slots.FormattingEnabled = true;
             slots.Format += delegate(object sender, ListControlConvertEventArgs e) {
                 var slot=e.ListItem as Slot;
-                if(slot!=null) e.Value=slot.Label+"  ｜  "+slot.PartySize+" 人隊伍  ｜  "+slot.SavedAt.ToString("yyyy-MM-dd HH:mm:ss");
+                if(slot!=null) e.Value=slot.Label+"  ｜  "+slot.PartySize+(prefs.Ui.English ? " in party" : " 人隊伍")+"  ｜  "+slot.SavedAt.ToString("yyyy-MM-dd HH:mm:ss");
             };
+            prefs.Ui.BindCaptions(this);
+            prefs.Ui.Observe(this,RenderLanguage);
             inventory.Changed += delegate { if (!binding && session != null) { MarkDirty(); bonuses.SetContext(CurrentActor); items.SetRecipient(actors.Text,CurrentActor); } };
             items.SavedDesignsChanged += inventory.SetCustomDesigns;
             inventory.CustomDesignRequested += items.OpenSavedDesign;
@@ -111,7 +117,7 @@ namespace ThreeRealms
             FormClosing += delegate(object sender,FormClosingEventArgs e) {
                 if (!CanLeave() || !items.ConfirmLeaveDesign()) { e.Cancel = true; return; }
                 closing = true; monitor.Stop();
-                try { prefs.Save(); } catch (Exception ex) { MessageBox.Show(this,ex.Message,"無法儲存路徑設定"); }
+                try { prefs.Save(); } catch (Exception ex) { MessageBox.Show(this,ex.Message,prefs.Ui.Text("無法儲存路徑設定")); }
             };
             FormClosed += delegate { monitor.Dispose(); tips.Dispose(); };
             Shown += delegate { Start(); };
@@ -162,7 +168,7 @@ namespace ThreeRealms
         }
         private void ResetProfile()
         {
-            gameTitle.Text=game.Title.Split('：')[0];
+            gameTitle.Text=prefs.Ui.Game(game);
             languages.Items.Clear();installPath.Clear();sourcePath.Clear();
             scanTicket++;catalogTicket++;scanning=false;loadingCatalog=false;ticks=0;catalog=null;install="";loadedCatalogPath="";
             roots.Clear(); slotSignature=""; ClearSession();
@@ -311,7 +317,8 @@ namespace ThreeRealms
             {
                 session=new SaveSession(openPath);prefs.Selected[game.Id]=openPath;
                 BindActors(0);
-                SetNote("已找到 "+slots.Items.Count+" 個存檔槽，已載入「"+slot.Label+"」。"+(session.Cloud ? "儲存時將另建本機槽位。" : ""));
+                SetNote("已找到 "+slots.Items.Count+" 個存檔槽，已載入「"+slot.Label+"」。"+(session.Cloud ? "儲存時將另建本機槽位。" : ""),
+                    slots.Items.Count+" slots. Loaded "+slot.Label+"."+(session.Cloud ? " Saving creates a local copy." : ""));
             }
             catch(Exception e){ SetNote("無法讀取這個槽位：" + e.Message); }
             EnableState();
@@ -395,17 +402,39 @@ namespace ThreeRealms
         private void EnableState()
         {
             write.Enabled=dirty && !conflict && session!=null;
-            write.Text=session!=null && session.Cloud ? "另存本機新槽…" : "儲存存檔";
-            state.Text=conflict ? "外部存檔已更新" : dirty ? "尚未儲存" : session!=null ? "無待儲存修改" : "自動追蹤中";
+            write.AccessibleName=write.Text=prefs.Ui.Text(session!=null && session.Cloud ? "另存本機新槽…" : "儲存存檔");
+            state.Text=prefs.Ui.Text(conflict ? "外部存檔已更新" : dirty ? "尚未儲存" : session!=null ? "無待儲存修改" : "自動追蹤中");
             state.ForeColor=conflict ? Color.Firebrick : dirty ? ReferenceUi.Plum : ReferenceUi.Muted;
             backupButton.Visible=Directory.Exists(backupRoot);
         }
         private bool CanLeave()
         {
-            return !dirty || MessageBox.Show(this,"目前的存檔有尚未儲存的修改。要放棄這些修改嗎？","尚未儲存",
+            return !dirty || MessageBox.Show(this,prefs.Ui.Text("目前的存檔有尚未儲存的修改。要放棄這些修改嗎？"),prefs.Ui.Text("尚未儲存"),
                 MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
         }
-        private void SetNote(string message) {note.Text=message;note.AccessibleDescription=message;tips.SetToolTip(note,message);}
+        private string noteSource="",noteEnglish;
+        private void SetNote(string message) {SetNote(message,null);}
+        private void SetNote(string message,string english)
+        {
+            noteSource=message; noteEnglish=english;
+            note.Text=prefs.Ui.English && english!=null ? english : prefs.Ui.Text(message);
+            note.AccessibleDescription=note.Text;
+            tips.SetToolTip(note,note.Text);
+        }
+        private void RenderLanguage()
+        {
+            bool wasBinding=binding;
+            binding=true;
+            try
+            {
+                UiLanguage.RefreshLabels(games);
+                UiLanguage.RefreshLabels(slots);
+                if(game!=null) gameTitle.Text=prefs.Ui.Game(game);
+                SetNote(noteSource,noteEnglish);
+                EnableState();
+            }
+            finally {binding=wasBinding;}
+        }
         private void Reload()
         {
             if(!CanLeave())return;
@@ -477,12 +506,12 @@ namespace ThreeRealms
                     SetNote("已儲存，正在等候重新讀取。原始備份：" + backup + "　" + ex.Message);return;
                 }
                 BindActors(selectedActor);EnableState();Scan(true,true);
-                SetNote("已儲存。原始備份：" + backup);
+                SetNote("已儲存。原始備份：" + backup,"Saved. Backup: "+backup);
             }
             catch(Exception e)
             {
                 if(session!=null && session.ContentChanged())conflict=true;
-                EnableState();SetNote(e.Message);MessageBox.Show(this,e.Message,"儲存時遇到問題",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                EnableState();SetNote(e.Message);MessageBox.Show(this,e.Message,prefs.Ui.Text("儲存時遇到問題"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
             }
         }
     }

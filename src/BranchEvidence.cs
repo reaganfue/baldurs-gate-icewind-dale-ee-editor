@@ -126,15 +126,16 @@ namespace ThreeRealms
             return locations.OrderBy(p=>p.Source,StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
-        internal string Incoming(WorldReferences index)
+        internal string Incoming(WorldReferences index,Func<string,string> render=null)
         {
+            if(render==null) render=text=>text;
             if(Route==null) return "";
             var parents=index.DialogueParents(Source,State);
             if(parents.Length==0) return "";
-            return "\r\n\r\n可再查上一段（僅列直接接入的對話）\r\n"+String.Join("\r\n",parents.Select(r=>{
+            return "\r\n\r\n"+render("可再查上一段（僅列直接接入的對話）")+"\r\n"+String.Join("\r\n",parents.Select(r=>{
                 var p=new BranchEvidence(r,true);
-                return p.Source+"　"+p.Label+"\r\n"+(p.Conditions.Length==0 ? "未解析到變數前置" :
-                    String.Join("、",p.Conditions.Select(c=>c.Name+"　"+c.Instruction.Expression)))+"　"+p.Hint;
+                return p.Source+"　"+render(p.Label)+"\r\n"+(p.Conditions.Length==0 ? render("未解析到變數前置") :
+                    String.Join("、",p.Conditions.Select(c=>c.Name+"　"+render(c.Instruction.Expression))))+"　"+render(p.Hint);
             }));
         }
 
@@ -143,10 +144,12 @@ namespace ThreeRealms
             return Dialogue ? (i < StateCount ? "狀態" : "回應") : "判斷";
         }
 
-        public override string ToString()
+        public override string ToString() {return Describe(text=>text);}
+
+        internal string Describe(Func<string,string> render)
         {
             var names = Conditions.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(4);
-            return Label + "　·　" + (Conditions.Length == 0 ? "未解析出變數前置" : String.Join("、",names));
+            return render(Label) + "　·　" + (Conditions.Length == 0 ? render("未解析出變數前置") : String.Join("、",names));
         }
     }
 }

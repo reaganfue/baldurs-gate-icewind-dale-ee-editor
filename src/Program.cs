@@ -32,6 +32,7 @@ namespace ThreeRealms
             return values;
         }
         internal string LastGame = "BGEE";
+        internal readonly UiLanguage Ui = new UiLanguage();
         private readonly string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "使用設定.xml");
         internal Preferences()
         {
@@ -39,6 +40,7 @@ namespace ThreeRealms
             try
             {
                 XElement root = XElement.Load(path);
+                Ui = new UiLanguage((string)root.Attribute("uiLanguage"));
                 LastGame = (string)root.Attribute("game") ?? LastGame;
                 foreach (var item in root.Elements("profile"))
                 {
@@ -61,7 +63,7 @@ namespace ThreeRealms
         }
         internal void Save()
         {
-            var doc = new XElement("settings", new XAttribute("game", LastGame));
+            var doc = new XElement("settings", new XAttribute("game", LastGame),new XAttribute("uiLanguage",Ui.Code));
             foreach (var game in GameProfile.All)
             {
                 var profile = new XElement("profile", new XAttribute("id", game.Id), new XAttribute("install", Get(Installs,game.Id)),
