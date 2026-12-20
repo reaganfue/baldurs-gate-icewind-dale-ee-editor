@@ -95,6 +95,24 @@ namespace ThreeRealms
             scope.SelectedIndex=0;
             book.SelectedIndex=1;
             Picture(form,root,"Main"+script);
+            if(script=="DORN")
+            {
+                var chart=Get<Panel>(form,"FlowChart");
+                for(int i=0;i<100 && map.Selection.Title!="多恩不服";i++) Btn(form,"FlowNextHit").PerformClick();
+                Need(map.Selection.Title=="多恩不服","Missing duel");
+                var prior=map.Selection;
+                chart.AutoScrollPosition=new Point(0,52);
+                form.Update();
+                int offset=chart.AutoScrollPosition.Y;
+                var node=chart.Controls.OfType<Button>().Single(b=>b.AccessibleName.Contains("多恩不服"));
+                Need(offset<0 && chart.ClientRectangle.Contains(node.Bounds),"Fixture needs scrolled, visible selection");
+                jump.PerformClick();
+                jump.PerformClick();
+                Need(map.Selection==prior && chart.AutoScrollPosition.Y==offset,
+                    "Lost duel viewport "+offset+" -> "+chart.AutoScrollPosition.Y);
+                Picture(form,root,"DornDuelReturn");
+                Console.WriteLine("PASS visible duel and reading position "+offset);
+            }
             Console.WriteLine("PASS cross-book options, scope, exact filter, return, reverse and minimum window "+script);
         }
         static void RoundTrip(Form form,string script,string root,bool shortcut)
@@ -203,6 +221,90 @@ namespace ThreeRealms
             Need(found,"No quest list for "+script);
             Console.WriteLine("PASS all quests from death row, exact script, filters and clearing for "+script);
         }
+        static void DornReturn(Form host,string root,string action,string changeTo=null,string query="@DORN")
+        {
+            bool fallback=changeTo==StoryCatalog.Death+"DORN";
+            Exception error=null;
+            int stage=0;
+            QuestStep start=null;
+            object route=null;
+            using(var timer=new Timer {Interval=50})
+            {
+                timer.Tick+=delegate {
+                    var form=Application.OpenForms.Cast<Form>().LastOrDefault(f=>f.Visible && f.Modal);
+                    if(form==null) return;
+                    timer.Stop();
+                    try
+                    {
+                        stage++;
+                        if(stage==2)
+                        {
+                            Need(Box(form,"ProfileId").Text==StoryCatalog.Death+"DORN" &&
+                                Box(form,"ProfileKey").Text==(fallback ? "DORN_AMBUSH" : "BD_DORN_JOIN"),"Changed person or event");
+                            if(changeTo!=null)
+                            {
+                                var records=Get<DataGridView>(form,"ProfileRecords");
+                                records.CurrentCell=records.Rows.Cast<DataGridViewRow>().Single(r=>(string)r.Tag==changeTo).Cells[0];
+                                Need(Box(form,"ProfileKey").Text==changeTo,"Did not change row");
+                            }
+                            Need(Btn(form,action).Enabled,"Missing profile entry "+action);
+                            timer.Start();
+                            Btn(form,action).PerformClick();
+                            return;
+                        }
+                        form.Size=form.MinimumSize;
+                        var map=(QuestFlowDialog)form;
+                        var book=Get<ComboBox>(form,"FlowBook");
+                        var list=Get<ListBox>(form,"FlowList");
+                        var jump=Btn(form,"FlowOtherBook");
+                        if(stage==1) Box(form,"FlowSearch").Text=query;
+                        Need(Box(form,"FlowSearch").Text==query,"Lost actor query "+query+" via "+action);
+                        if(stage==1)
+                        {
+                            book.SelectedIndex=1;
+                            for(int i=0;i<100 && map.Selection.Title!="伏擊後多恩開始追查往事";i++)
+                                Btn(form,"FlowNextHit").PerformClick();
+                            start=map.Selection;
+                            route=list.SelectedItem;
+                            Need(start.Title=="伏擊後多恩開始追查往事","Wrong origin");
+                            if(fallback) book.SelectedIndex=2;
+                            jump.PerformClick();
+                            if(fallback)
+                                for(int i=0;i<100 && map.Selection.Key!="DORN_AMBUSH";i++) Btn(form,"FlowNextHit").PerformClick();
+                            Need(map.Selection.Key==(fallback ? "DORN_AMBUSH" : "BD_DORN_JOIN") &&
+                                jump.Text=="回原分支","Wrong destination");
+                            timer.Start();
+                            Btn(form,"FlowPeople").PerformClick();
+                        }
+                        else
+                        {
+                            if(changeTo!=null)
+                                Need(map.Selection.Key=="DORN_AMBUSH" && jump.Text!="回原分支","Stale return for "+changeTo);
+                            else
+                            {
+                                Need(map.Selection.Key=="BD_DORN_JOIN" && book.SelectedIndex==2 && jump.Visible &&
+                                    jump.Enabled && jump.Text=="回原分支","Dorn lost return via "+action);
+                                jump.PerformClick();
+                                Need(map.Selection==start && list.SelectedItem==route && book.SelectedIndex==1 &&
+                                    Box(form,"FlowSearch").Text==query,"Wrong return via "+action);
+                                if(query=="@DORN") Picture(form,root,"DornReturn"+action);
+                            }
+                            form.Close();
+                        }
+                    }
+                    catch(Exception ex){error=ex;timer.Stop();form.Close();}
+                };
+                Inspect(host,"NpcProfile","NpcProfileDialog",form=>{
+                    Box(form,"ProfileSearch").Text="DORN";
+                    timer.Start();
+                    Btn(form,"ProfileAllFlows").PerformClick();
+                });
+            }
+            if(error!=null) throw error;
+            Need(stage==3,"Incomplete profile return");
+            Console.WriteLine("PASS Dorn profile return "+action+" "+query+" changed event="+(changeTo ?? "none"));
+        }
+
         static void SharedEvent(Form host,string from,string to,string shared,bool reverse)
         {
             Exception error=null;
@@ -1255,7 +1357,15 @@ namespace ThreeRealms
             Box(host,"NpcSearch").Text=first ? "DRIZZT" : "C6DRIZZ2";
             if(first) SharedEvent(host,"KHALID","JAHEIRA","BD_SDD223",false);
             else SharedEvent(host,"VICONIA","KELDORN","VICONIAKELDORNFIGHT",true);
-            if(first) BrowsePerson(host,"DORN","DORN_AMBUSH","BD_DORN_JOIN",args);
+            if(first)
+            {
+                DornReturn(host,args[2],"ProfileFlow");
+                DornReturn(host,args[2],"ProfileAllFlows");
+                DornReturn(host,args[2],"ProfileAllFlows","DORN_AMBUSH");
+                DornReturn(host,args[2],"ProfileAllFlows",query:"@ DORN");
+                DornReturn(host,args[2],"ProfileAllFlows",StoryCatalog.Death+"DORN");
+                BrowsePerson(host,"DORN","DORN_AMBUSH","BD_DORN_JOIN",args);
+            }
             else
             {
                 BrowsePerson(host,"NEERA","OHN_PLOT","OHN_NEERASUMMONED",args);

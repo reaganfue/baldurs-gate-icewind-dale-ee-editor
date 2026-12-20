@@ -8,7 +8,7 @@ namespace ThreeRealms
     // The diagram's parent relationship is never used as an inferred gate.
     internal sealed class BranchEvidence
     {
-        internal readonly string Label;
+        internal readonly string Label, Source;
         internal readonly SectionCondition[] Conditions;
         internal readonly SectionAction[] Actions;
         internal readonly bool Simple, Dialogue;
@@ -20,8 +20,9 @@ namespace ThreeRealms
         internal readonly DialogueRoute Route;
         internal readonly string Hint = "";
 
-        BranchEvidence(ReferenceSection section, bool exact)
+        BranchEvidence(ReferenceSection section, bool exact, string source)
         {
+            Source = source;
             Label = section.Label;
             Conditions = section.Conditions;
             Actions = section.Actions;
@@ -32,11 +33,12 @@ namespace ThreeRealms
 
         BranchEvidence(DialogueRoute route, bool exact, string formula = null)
         {
+            Source = route.Source;
             Dialogue = true;
             Route = route;
             State = route.State;
             PlainOpening = route.HasStateTrigger && route.PlainState && !route.HasReplyTrigger;
-            Label = "狀態 " + route.State + "　回應 " + route.Transition +
+            Label = "狀態 " + route.State + (route.Transition<0 ? "　無回應" : "　回應 " + route.Transition) +
                 (route.HasReply && route.ReplyText >= 0 ? "　台詞 #" + route.ReplyText : "");
             StateCount = route.StateConditions.Length;
             Derived = formula != null;
@@ -95,9 +97,45 @@ namespace ThreeRealms
                     continue;
                 }
                 foreach (var section in index.Sections(instruction).Concat(index.ActionLocations(instruction)))
-                    if (seen.Add(section)) locations.Add(new BranchEvidence(section,exact));
+                    if (seen.Add(section)) locations.Add(new BranchEvidence(section,exact,instruction.Source));
             }
             return locations.ToArray();
+        }
+
+        // Only direct writes or individually evaluable reads. Never fall back to a
+        // chart value, an increment, or an unbound DLG action/trigger table row.
+        internal static BranchEvidence[] ForValue(WorldReferences index,string key,int value,bool writes)
+        {
+            var locations=new List<BranchEvidence>();
+            var seen=new HashSet<object>();
+            foreach(var item in index.Details(key).Where(i=>writes ? i.Kind=="寫入" && i.Value==value :
+                i.Evaluate(value)==true))
+            {
+                if(item.Source.EndsWith(".DLG",StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach(var route in index.DialogueRoutes(item,includeLines:!writes))
+                        if(seen.Add(route) && index.DialogueState(route.Source,route.State).Contains(route))
+                            locations.Add(new BranchEvidence(route,true));
+                }
+                else
+                {
+                    foreach(var section in writes ? index.ActionLocations(item) : index.Sections(item))
+                        if(seen.Add(section)) locations.Add(new BranchEvidence(section,true,item.Source));
+                }
+            }
+            return locations.OrderBy(p=>p.Source,StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        internal string Incoming(WorldReferences index)
+        {
+            if(Route==null) return "";
+            var parents=index.DialogueParents(Source,State);
+            if(parents.Length==0) return "";
+            return "\r\n\r\n可再查上一段（僅列直接接入的對話）\r\n"+String.Join("\r\n",parents.Select(r=>{
+                var p=new BranchEvidence(r,true);
+                return p.Source+"　"+p.Label+"\r\n"+(p.Conditions.Length==0 ? "未解析到變數前置" :
+                    String.Join("、",p.Conditions.Select(c=>c.Name+"　"+c.Instruction.Expression)))+"　"+p.Hint;
+            }));
         }
 
         internal string Origin(int i)

@@ -394,6 +394,22 @@ namespace ThreeRealms
                             Need(new[]{"KPROEN01.DLG","KPROEN02.DLG","KPDOMO01.DLG","管家","無法判定","已存　16","草稿　16","對照　16"}.All(note.Contains),
                                 "Guessed one history or lost the steward: "+note);
                         }
+                        Need(guide.Controls.Find("GuideMode",true).Length==1,"No selector for matching writes and reads");
+                        var mode=Get<ComboBox>(guide,"GuideMode");
+                        var places=Get<ComboBox>(guide,"GuidePlaces");
+                        var gates=Get<TextBox>(guide,"GuideGates");
+                        Select(mode,"可能寫入");
+                        foreach(var source in new[]{"KPROEN01.DLG","KPROEN02.DLG"})
+                        {
+                            Select(places,source+"　狀態 2　回應 2");
+                            Need(gates.ReadOnly && gates.Text.Contains(source) && gates.Text.ToUpperInvariant().Contains("KEEPPLOT") &&
+                                !Get<Button>(guide,"GuideJump").Enabled,"Wrong writer or misleading jump "+source);
+                        }
+                        Select(mode,"符合的讀取");
+                        Select(places,"KPDOMO01.DLG　狀態 77　回應 133");
+                        Need(gates.Text.ToUpperInvariant().Contains("KEEPPLOT") && gates.Text.Contains("16") && gates.Text.Contains("將本值設為 5") &&
+                            gates.Text.Contains("後續動作"),"Steward condition and action were not separated");
+                        mode.SelectedIndex=0;
                         guide.Size=guide.MinimumSize;
                         Application.DoEvents();
                         using(var image=new Bitmap(guide.Width,guide.Height))
@@ -414,7 +430,10 @@ namespace ThreeRealms
                     session.Game.Globals.Remove(key);
                     InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
                         Need(Get<TextBox>(guide,"GuideDetail").Text.Contains("待刪除"),"Missing treated as zero");
+                        Need(Get<ComboBox>(guide,"GuideMode").Items.Count==1,"Deleted draft inferred from saved value");
                         Select(Get<ComboBox>(guide,"GuideFilter"),"草稿值相符");
+                        Need(Get<ComboBox>(guide,"GuidePlaces").Items.Count==0 && Get<TextBox>(guide,"GuideGates").Text=="",
+                            "Empty filter kept previous locations");
                         Need(Get<DataGridView>(guide,"GuideRows").RowCount==0 && !Get<Button>(guide,"GuideJump").Enabled,
                             "Old guide remained active");
                     });
@@ -656,7 +675,59 @@ namespace ThreeRealms
             Get<Button>(host,"StoryRevertBatch").PerformClick();
             Need(draft.SequenceEqual(first.Game.Bytes),"BG1 undo lost original draft");
             VerifyPlans(world,first,"BGEE");
+            const string fight="DORN_SHARTEEL_FIGHT";
+            vars.Set(fight,5);
+            Get<TextBox>(host,"StorySearch").Text=fight;
+            InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                Get<TextBox>(map,"FlowSearch").Text="多恩不服";
+                InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                    var mode=Get<ComboBox>(guide,"GuideMode");
+                    var places=Get<ComboBox>(guide,"GuidePlaces");
+                    var gates=Get<TextBox>(guide,"GuideGates");
+                    Select(mode,"可能寫入");
+                    Need(places.Items.Count==2,"Wrong duel locations");
+                    Select(places,"DORNJ.DLG　狀態 76　回應 109");
+                    Need(gates.Text.Contains("SHARTJ.DLG　狀態 7　回應 7") && gates.Text.Contains("3") &&
+                        gates.Text.Contains("不能排除"),"Missed incoming dialogue or ruled it out from current value "+gates.Text);
+                    Select(places,"SHARTJ.DLG　狀態 6　回應 6");
+                    Need(gates.Text.Contains("4") && !gates.Text.Contains("回應 109"),"Conflated two duel paths");
+                    Select(Get<ComboBox>(guide,"GuideFilter"),"草稿值相符");
+                    Need(mode.SelectedIndex==0 && Get<Button>(guide,"GuideJump").Enabled,"Filter left evidence active");
+                });
+            });
+            vars.Revert(fight);
             const string bank="BD_TO_THE_BANK",deposit="BD_TEERA_DEPOSITED",theft="BD_ZELMA_PICKPOCKETED";
+            vars.Set(bank,2);
+            Get<TextBox>(host,"StorySearch").Text=bank;
+            InModal(host,"StoryFlow","QuestFlowDialog",map=>{
+                Get<TextBox>(map,"FlowSearch").Text="回報遇竊後已補繳";
+                InModal(map,"FlowGuide","QuestGuideDialog",guide=>{
+                    var mode=Get<ComboBox>(guide,"GuideMode");
+                    var places=Get<ComboBox>(guide,"GuidePlaces");
+                    Need(places.Text.Contains("回應 15"),"Defaulted to wrong same-file reply "+places.Text);
+                    Need(places.Items.Count==1,"Selected reply still offers unrelated locations: "+places.Items.Count);
+                    Select(mode,"可能寫入");
+                    Need(places.Items.Count==2,"Mixed readers or a different outcome into same-file writers");
+                    foreach(int reply in new[]{14,15})
+                    {
+                        Select(places,"BDTEERA.DLG　狀態 7　回應 "+reply);
+                        Need(Get<TextBox>(guide,"GuideGates").Text.ToUpperInvariant().Contains(theft)==(reply==15),"Merged theft condition");
+                    }
+                    Select(mode,"符合的讀取");
+                    Select(places,"BDTEERA.DLG　狀態 14　回應 32");
+                    mode.SelectedIndex=0;
+                    Need(places.Text.Contains("回應 15"),"Lost original reply");
+                    var rows=Get<DataGridView>(guide,"GuideRows");
+                    foreach(int reply in new[]{14,16})
+                    {
+                        rows.CurrentCell=rows.Rows.Cast<DataGridViewRow>().Single(r=>(int)r.Tag==(reply==14 ? 2 : 6)).Cells[0];
+                        Need(places.Items.Count==1 && places.Text.Contains("回應 "+reply),"Incorrect node for reply "+reply);
+                    }
+                });
+            });
+            vars.Revert(bank);
+            Need(draft.SequenceEqual(first.Game.Bytes) && saved.SequenceEqual(File.ReadAllBytes(bg)),"Source lookup changed draft or disk");
+            Console.WriteLine("PASS matching writers, incoming duel gate, separate same-file replies and reader");
             vars.Set(theft,1);
             var withTheft=(byte[])first.Game.Bytes.Clone();
             Plan(host,bank,"回報帳目已更新",plan=>{

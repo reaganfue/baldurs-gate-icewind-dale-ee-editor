@@ -84,6 +84,13 @@ namespace ThreeRealms
             if(position>=0) ScrollControlIntoView(nodes[position]);
             Invalidate();
         }
+        internal void RestoreView(int position,int scrollTop)
+        {
+            if(position<0 || position>=nodes.Length) return;
+            AutoScrollPosition=new Point(0,scrollTop);
+            // A resized window may no longer fit the original reading position.
+            if(!ClientRectangle.Contains(nodes[position].Bounds)) ScrollControlIntoView(nodes[position]);
+        }
         protected override void OnLayout(LayoutEventArgs e)
         {
             Arrange();

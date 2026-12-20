@@ -107,7 +107,7 @@ namespace ThreeRealms
             }
         }
 
-        private static void Archives(string root, byte[] archivedDialogue = null)
+        private static void Archives(string root, byte[] archivedDialogue = null,string dialogueName="Speech")
         {
             byte[] script = Script("GLOBALOldCopy");
             byte[] dialog = archivedDialogue ?? Dialogue("Global(\"CaseKey\",\"GLOBAL\",1)\n" +
@@ -138,7 +138,7 @@ namespace ThreeRealms
                 writer.Write(Encoding.ASCII.GetBytes("Example\0"));
                 writer.Write((ushort)1007);
                 writer.Write(0u);
-                writer.Write(Encoding.ASCII.GetBytes("Speech\0\0"));
+                writer.Write(Encoding.ASCII.GetBytes(dialogueName.PadRight(8,'\0')));
                 writer.Write((ushort)1011);
                 writer.Write(1u);
                 writer.Write(path);
@@ -583,6 +583,11 @@ namespace ThreeRealms
                 index.DialogueRoutes(instruction).Length == 0 &&
                 index.DialogueParents("GraphA.DLG", 1).SequenceEqual(other.Skip(1)),
                 "A valid zero-response line must keep its condition and direct parent without inventing a reply.");
+            var read=BranchEvidence.ForValue(index,"StateWithoutReply",1,false);
+            Expect(read.Length==1 && read[0].Route==line && read[0].Label.Contains("無回應") &&
+                BranchEvidence.ForValue(index,"StateWithoutReply",0,false).Length==0 &&
+                BranchEvidence.ForValue(index,"StateWithoutReply",1,true).Length==0,
+                "Missing a zero-response read, or mistook it for a write.");
             var dangling = index.DialogueState("GraphA.DLG", 3);
             Expect(dangling.Length == 2 && dangling[0].NextDialog == "MISSING" && dangling[1].NextState == 900 &&
                 index.DialogueState("GraphA.DLG", 2).Length == 0 && index.DialogueParents("MISSING.DLG", 0).Length == 0 &&
@@ -598,11 +603,10 @@ namespace ThreeRealms
 
         private static void CheckReportSource(string root)
         {
-            Archives(root);
             var path=Path.Combine(Directory.CreateDirectory(Path.Combine(root,"override")).FullName,"BDTEERA.DLG");
             var flow=QuestFlow.For("BGEE").Single(f=>f.Steps.Any(s=>s.Key=="BD_TO_THE_BANK"));
             var rules=StoryCatalog.Story("BGEE").ToDictionary(s=>s.Key);
-            foreach(string sample in new[]{"valid","item","or","action","dangling","wrong state"})
+            foreach(string sample in new[]{"valid","item","restored","or","action","dangling","wrong state"})
             {
                 var states=Enumerable.Range(0,sample=="dangling" ? 8 : 9).Select(i=>new[]{100+i,0,0,-1}).ToArray();
                 states[7]=new[]{59930,14,1,0};
@@ -615,12 +619,20 @@ namespace ThreeRealms
                 if(sample=="item") state+=" PartyHasItem(\"MISC47\")";
                 if(sample=="or") reply="OR(2) "+reply+" True()";
                 if(sample=="action") action+=" GiveGoldForce(5)";
-                File.WriteAllBytes(path,DialogueTables(states,transitions,new[]{state},new[]{reply},new[]{action}));
+                var data=DialogueTables(states,transitions,new[]{state},new[]{reply},new[]{action});
+                if(sample=="valid") Archives(root,data,"BDTEERA");
+                else if(sample=="restored") File.Delete(path);
+                else File.WriteAllBytes(path,data);
                 var index=WorldReferences.Load(root,"zh_CN");
                 var plans=BranchPlan.For(flow,index,new GlobalVariables(new byte[0],0,0),k=>rules[k]);
+                bool available=sample=="valid" || sample=="restored";
                 Expect(index.DialogueState("BDTEERA.DLG",7).Single().Transition==14 &&
-                    plans.Count(p=>p.Available)==(sample=="valid" ? 1 : 0),"Teera source check failed: "+sample);
+                    plans.Count(p=>p.Available)==(available ? 1 : 0),"Teera source check failed: "+sample);
+                var writes=BranchEvidence.ForValue(index,"BD_TO_THE_BANK",2,true);
+                Expect(writes.Length==1 && writes[0].Label.Contains("回應 14") &&
+                    writes[0].Hint.Contains("MISC47")==(sample=="item"),"Stale guide after override: "+sample);
             }
+            Console.WriteLine("PASS Teera archived dialogue, item override and restored archive after reload");
             Console.WriteLine("PASS Teera exact, extra gates and action, missing and mismatched destination");
         }
 

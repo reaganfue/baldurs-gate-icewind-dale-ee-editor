@@ -69,13 +69,14 @@ namespace ThreeRealms
         internal sealed class Bookmark
         {
             internal QuestFlow Flow;
-            internal int Position,Book,Scope;
+            internal int Position,Book,Scope,ScrollTop;
             internal string Search;
             internal Bookmark Origin;
-            internal bool MatchesPerson(string personKey)
+            internal bool MatchesPerson(string personKey,bool requireActor)
             {
                 var actor=ActorQuery(StoryCatalog.Query(Search ?? ""));
-                return actor==null || String.Equals(StoryCatalog.Death+actor,personKey,StringComparison.OrdinalIgnoreCase);
+                return actor==null ? !requireActor :
+                    String.Equals(StoryCatalog.Death+actor,personKey,StringComparison.OrdinalIgnoreCase);
             }
             internal string Key { get {return Flow.Steps[Position].Key;} }
         }
@@ -343,7 +344,7 @@ namespace ThreeRealms
         Bookmark LocationInBook()
         {
             return new Bookmark {Flow=Current,Position=at,Search=query.Text,Book=book.SelectedIndex,
-                Scope=scope.SelectedIndex,Origin=origin};
+                Scope=scope.SelectedIndex,Origin=origin,ScrollTop=-chart.AutoScrollPosition.Y};
         }
         QuestFlow Destination()
         {
@@ -434,6 +435,8 @@ namespace ThreeRealms
                 matches.FirstOrDefault(h=>String.Equals(h.Key,text,StringComparison.OrdinalIgnoreCase)) ??
                 matches.FirstOrDefault();
             SelectStep(resume!=null && resume.Flow==flow ? resume.Position : found==null ? -1 : found.Position);
+            if(resume!=null && resume.Flow==flow && resume.ScrollTop>0)
+                chart.RestoreView(at,resume.ScrollTop);
             if(anchor!=null && flow!=null && !flows.Any(f=>f.Steps.Any(s=>s.Key==anchor)))
                 status.Text="清單未收錄目前選擇的 "+anchor+"，可改查其他任務。連線僅供查閱。";
         }

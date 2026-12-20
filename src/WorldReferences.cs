@@ -370,9 +370,14 @@ namespace ThreeRealms
 
         internal DialogueRoute[] DialogueRoutes(WorldReference instruction)
         {
+            return DialogueRoutes(instruction,false);
+        }
+
+        internal DialogueRoute[] DialogueRoutes(WorldReference instruction,bool includeLines)
+        {
             List<DialogueRoute> source;
             return instruction != null && dialogueRoutes.TryGetValue(instruction.Source, out source)
-                ? source.Where(route => route.Transition >= 0 && (route.StateConditions.Any(condition => condition.Instruction == instruction) ||
+                ? source.Where(route => (includeLines || route.Transition >= 0) && (route.StateConditions.Any(condition => condition.Instruction == instruction) ||
                     route.ReplyConditions.Any(condition => condition.Instruction == instruction) ||
                     route.Actions.Any(action => action.Instruction == instruction))).ToArray()
                 : NoRoutes;
