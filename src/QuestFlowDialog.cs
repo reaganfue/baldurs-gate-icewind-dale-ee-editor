@@ -61,6 +61,7 @@ namespace ThreeRealms
             DialogResult=DialogResult.OK;
         }
         internal QuestStep Selection { get { return at<0 || Current==null ? null : Current.Steps[at]; } }
+        internal void OpenGuide() {guide.PerformClick();}
         internal int SelectionVersion {get;private set;}
         bool diagnosing;
         bool canRead;
@@ -165,26 +166,27 @@ namespace ThreeRealms
             library.Controls.Add(browse,0,6);
             panes.Controls.Add(library,0,0);
 
-            var middle=Stack(30,61,0,38);
-            SizeChanged+=delegate {
-                middle.RowStyles[1].Height=ClientSize.Height<600 ? 28 : 61;
-            };
+            var middle=Stack(29,30,28,28,0,38);
             middle.Padding=new Padding(3,8,3,0);
             title.Name="FlowTitle";
             title.AutoEllipsis=true;
-            title.BackColor=ReferenceUi.Paper;
+            Header(title);
+            title.Margin=Padding.Empty;
             middle.Controls.Add(title,0,0);
             summary.Name="FlowSummary";
             summary.AutoEllipsis=true;
             middle.Controls.Add(summary,0,1);
-            middle.Controls.Add(chart,0,2);
+            SizeChanged+=delegate {FitTreeHeading();};
+            middle.Controls.Add(currentStep,0,2);
+            middle.Controls.Add(nextHint,0,3);
+            middle.Controls.Add(chart,0,4);
             var nav=ReferenceUi.Table(2);
             nav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));
             nav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));
             nav.Padding=new Padding(0,4,0,0);
             nav.Controls.Add(parent,0,0);
             nav.Controls.Add(next,1,0);
-            middle.Controls.Add(nav,0,3);
+            middle.Controls.Add(nav,0,5);
             panes.Controls.Add(middle,1,0);
 
             var read=Stack(35,33,123,0,39);
@@ -469,6 +471,16 @@ namespace ThreeRealms
             Display(anchor,anchor!=null && Current==previous ? at : -1,resume);
         }
 
+        void FitTreeHeading()
+        {
+            if(summary.Parent==null || IsDisposed || Disposing) return;
+            var middle=(TableLayoutPanel)summary.Parent;
+            // Keep the location and next step visible even in the smallest supported window.
+            bool compact=ClientSize.Height<600 && Current!=null;
+            middle.RowStyles[1].Height=compact ? 0 : 30;
+            middle.RowStyles[5].Height=compact ? 34 : 38;
+            title.AccessibleDescription=summary.Text;
+        }
         void RenderHeading()
         {
             var flow=Current;
@@ -484,6 +496,7 @@ namespace ThreeRealms
                 "  "+ui.Text(flow.Title)+"　·　"+flow.Steps.Length+(ui.English ? " steps" : " 個節點");
             summary.Text=flow==null ? (ui.English ? "Try a shorter search or a wider filter." :
                 "請縮短搜尋字詞或放寬篇章、紀錄篩選。") : ui.Text(flow.Summary);
+            FitTreeHeading();
         }
         void Display(string anchor,int preferred=-1,Bookmark resume=null)
         {

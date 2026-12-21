@@ -13,7 +13,19 @@ namespace ThreeRealms
         QuestProgress evidence;
         SaveData savedData;
         int[] suggested=new int[0];
+        int[] savedSteps=new int[0];
+        readonly Button currentStep=TrailButton("FlowCurrent",Color.FromArgb(225,238,241));
+        readonly Button nextHint=TrailButton("FlowNextHint",Color.FromArgb(251,232,193));
         ContextMenuStrip choiceMenu;
+
+        static Button TrailButton(string name,Color paper)
+        {
+            var button=new Button {Name=name,Dock=DockStyle.Fill,Margin=Padding.Empty,FlatStyle=FlatStyle.Flat,
+                BackColor=paper,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(6,0,0,0),
+                AutoEllipsis=true,UseMnemonic=false,Cursor=Cursors.Hand};
+            button.FlatAppearance.BorderSize=0;
+            return button;
+        }
 
         internal void SetEvidence(SaveData saved,WorldReferences references)
         {
@@ -32,6 +44,9 @@ namespace ThreeRealms
                 box.SelectedIndexChanged+=delegate {if(!binding) Filter(null);};
             VersionChanged+=delegate {if(choiceMenu!=null) choiceMenu.Close();};
             FormClosed+=delegate {if(choiceMenu!=null) choiceMenu.Close();};
+            Disposed+=delegate {if(choiceMenu!=null) choiceMenu.Close();};
+            currentStep.Click+=delegate { ChooseStep(currentStep,savedSteps); };
+            nextHint.Click+=delegate { ChooseStep(nextHint,suggested); };
             locate.Click+=delegate {
                 if(Current==null || stale) return;
                 if(evidence.HasConflict(Current))
@@ -49,29 +64,36 @@ namespace ThreeRealms
                 if(choices.Length==0) choices=positions.Where(i=>evidence.Read(Current,i,0).Triggered==true &&
                     evidence.Read(Current,i,0).Terminal).ToArray();
                 if(choices.Length==0) choices=positions.Where(i=>evidence.Read(Current,i,0).Triggered==true).ToArray();
-                if(choices.Length==1) SelectStep(choices[0]);
-                else if(choices.Length==0)
-                    status.Text=T("目前位置無法判定，請核對已存證據。","No clear progress. Check saved evidence.");
-                else
-                {
-                    var menu=choiceMenu=new ContextMenuStrip();
-                    var original=Current;
-                    var snapshot=evidence;
-                    foreach(int i in choices)
-                    {
-                        int n=i;
-                        menu.Items.Add(stepBox.Items[i].ToString(),null,delegate {
-                            if(!stale && original==Current && snapshot==evidence) SelectStep(n);
-                        });
-                    }
-                    menu.Closed+=delegate {
-                        choiceMenu=null;
-                        // WinForms still accesses the dropdown while unwinding Close().
-                        BeginInvoke(new Action(menu.Dispose));
-                    };
-                    menu.Show(locate,0,locate.Height);
-                }
+                ChooseStep(locate,choices);
             };
+        }
+        void ChooseStep(Button anchor,int[] choices)
+        {
+            if(stale || Current==null) return;
+            if(choices.Length==1) {SelectStep(choices[0]);return;}
+            if(choices.Length==0)
+            {
+                status.Text=T("目前位置無法判定，請核對已存證據。","No clear progress. Check saved evidence.");
+                return;
+            }
+            var menu=choiceMenu=new ContextMenuStrip();
+            var original=Current;
+            var snapshot=evidence;
+            var dispatcher=System.Threading.SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            foreach(int i in choices)
+            {
+                int n=i;
+                menu.Items.Add(stepBox.Items[i].ToString(),null,delegate {
+                    if(!stale && original==Current && snapshot==evidence) SelectStep(n);
+                });
+            }
+            menu.Closed+=delegate {
+                choiceMenu=null;
+                // Both window handles may already be gone. Let the UI thread unwind Close
+                // before it disposes the menu, even when the entire tree was dismissed.
+                dispatcher.Post(delegate {menu.Dispose();},null);
+            };
+            menu.Show(anchor,0,anchor.Height);
         }
         void Labels(ComboBox box,string name,string[] labels)
         {
@@ -105,21 +127,69 @@ namespace ThreeRealms
         }
         void MarkChart()
         {
-            suggested=Current==null || stale ? new int[0] : evidence.Suggestions(Current);
-            if(Current==null) return;
+            var flow=Current;
+            suggested=flow==null || stale ? new int[0] : evidence.Suggestions(flow);
+            var facts=flow==null ? new QuestFact[0] :
+                Enumerable.Range(0,flow.Steps.Length).Select(i=>evidence.Read(flow,i,0)).ToArray();
+            UpdateTrail(flow,facts);
+            if(flow==null) return;
             var selected=hits.Where(h=>h.Flow==Current).Select(h=>h.Position).ToArray();
-            chart.Mark(i=>{
-                var fact=evidence.Read(Current,i,0);
-                return (stale && verified ? T("舊快照 · ","Stale · ") : "")+(suggested.Contains(i) ? T("建議核對 · ","Check next · ") : "")+Marker(fact)+(fact.Route==null ? "" : " · "+fact.Route);
-            },i=>selected.Contains(i),i=>{
-                var f=evidence.Read(Current,i,0);
-                if(stale) return ReferenceUi.Muted;
-                if(f.Excluded || f.Conflict || f.Result==QuestResult.Failed || f.Result==QuestResult.Missed) return Color.Firebrick;
-                if(suggested.Contains(i)) return Color.FromArgb(34,84,160);
-                if(f.Blocked) return Color.FromArgb(150,79,12);
-                if(f.Result==QuestResult.Completed) return Color.FromArgb(22,103,77);
-                return f.Triggered==true ? ReferenceUi.Plum : ReferenceUi.Muted;
-            });
+            for(int i=0;i<facts.Length;i++)
+            {
+                var fact=facts[i];
+                bool target=suggested.Contains(i);
+                string label=(stale && verified ? T("舊快照 · ","Stale · ") : "")+
+                    (target ? T("建議核對 · ","Check next · ") : "")+Marker(fact)+(fact.Route==null ? "" : " · "+fact.Route);
+                chart.Mark(i,fact,label,selected.Contains(i),savedSteps.Contains(i),target,stale,ui.English);
+            }
+        }
+        string StepName(int i)
+        {
+            return (i+1).ToString("00")+"  "+ui.Text(Current.Steps[i].Title);
+        }
+        void UpdateTrail(QuestFlow flow,QuestFact[] facts)
+        {
+            savedSteps=new int[0];
+            string here="",hint="";
+            if(flow==null) {here=T("未選取任務","No quest selected");}
+            else if(stale)
+            {
+                here=T("資料過期","Stale save");
+                hint=T("等待存檔完成，再按「立即更新」。","Wait for saving to finish, then refresh.");
+            }
+            else if(evidence.HasConflict(flow))
+            {
+                here=T("證據衝突","Conflicting evidence");
+                hint=T("請先核對同槽的日誌與對話。","Check this save's journal and dialogue.");
+            }
+            else
+            {
+                var task=evidence.Aggregate(flow) ? evidence.Read(flow,0,2) : null;
+                int proof=task==null || task.EvidenceStep==null ? -1 : Array.IndexOf(flow.Steps,task.EvidenceStep);
+                // Never use display order, the selected node, or a draft/reference match as progress.
+                savedSteps=proof>=0 ? new[]{proof} : Enumerable.Range(0,facts.Length)
+                    .Where(i=>facts[i].Triggered==true && !facts[i].Excluded &&
+                        (task==null || !task.Terminal || facts[i].Result==task.Result)).ToArray();
+                var known=task!=null && task.Triggered==true ? task : savedSteps.Length==1 ? facts[savedSteps[0]] : null;
+                if(savedSteps.Length==1)
+                    here=(known.Blocked ? T("卡關","Blocked") : outcome.Items[(int)known.Result].ToString())+"   "+StepName(savedSteps[0]);
+                else if(savedSteps.Length>1)
+                    here=savedSteps.Length+T(" 個已存節點，點選查看"," recorded steps. Choose one");
+                else here=known!=null ? Marker(known) : T("尚無法定位","Position unconfirmed");
+                if(suggested.Length>0)
+                    hint=suggested.Length==1 ? StepName(suggested[0]) :
+                        suggested.Length+T(" 條可能路線，點選查看"," possible routes. Choose one");
+                else if(known!=null)
+                    hint=(ui.English ? known.En : known.Zh).Split('\n').Last().Trim();
+                if(hint.Length==0)
+                    hint=index==null ? T("請核對日誌並載入遊戲資料。","Check the journal and load game data.") :
+                        T("選取節點，核對日誌與對話條件。","Select a step to check the journal and dialogue.");
+            }
+            currentStep.Enabled=savedSteps.Length>0;
+            nextHint.Enabled=suggested.Length>0;
+            currentStep.AccessibleName=currentStep.Text=T("已存進度   ","Saved   ")+here;
+            nextHint.AccessibleName=nextHint.Text=hint=="" ? "" :
+                (nextHint.Enabled ? T("下一步   ","Next   ") : T("提示   ","Hint   "))+hint;
         }
         string Directions(QuestFlow flow,QuestFact fact)
         {

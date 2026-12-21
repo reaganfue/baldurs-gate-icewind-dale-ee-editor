@@ -88,7 +88,8 @@ namespace ThreeRealms
                     StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
                 {
                     var pages = Find<TabControl>(editor, "Pages");
-                    Check(pages.TabCount == 6 && pages.TabPages[5].Text == "世界狀態與遊戲變數", "Sixth main tab missing");
+                    Check(pages.TabCount == 7 && pages.TabPages[5].Text == "世界狀態與遊戲變數" &&
+                        pages.TabPages[6].Text == "遊戲攻略", "Expected world and guide as sixth and seventh tabs");
                     // Host the real controls without starting discovery, monitoring or preference writes.
                     host.Controls.Add(editor.Controls[0]);
                     var session = new SaveSession(args[0]);

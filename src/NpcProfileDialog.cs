@@ -8,6 +8,8 @@ namespace ThreeRealms
 {
     internal sealed class NpcProfileDialog : Form
     {
+        readonly Button relations=ReferenceUi.Button("關係圖…","ProfileRelations");
+        internal void OpenRelations() {relations.PerformClick();}
         readonly TextBox search=new TextBox { Name="ProfileSearch",AccessibleName="尋找人物、代號或事件",Dock=DockStyle.Fill };
         readonly ComboBox scope=BagLayout.Choices("履歷範圍");
         readonly ListBox people=new ListBox {Name="ProfilePeople",AccessibleName="人物清單",Dock=DockStyle.Fill,
@@ -122,7 +124,6 @@ namespace ThreeRealms
             status.Name="ProfileStatus";
             status.AutoEllipsis=true;
             footer.Controls.Add(status,0,0);
-            var relations=ReferenceUi.Button("關係圖…","ProfileRelations");
             bool hasRelations=NpcRelation.For(game).Length!=0;
             relations.Enabled=false;
             footer.Controls.Add(relations,1,0);

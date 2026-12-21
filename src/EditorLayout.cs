@@ -42,7 +42,9 @@ namespace ThreeRealms
             AddPage("物品圖鑑",items);
             var design=AddPage("物品設計",items.DesignPage);
             AddPage("屬性加成",bonuses);
-            AddPage("世界狀態與遊戲變數",world);
+            var records=AddPage("世界狀態與遊戲變數",world);
+            var guide=AddPage("遊戲攻略",world.CreateGuide(()=>tabs.SelectedTab=records));
+            tabs.SelectedTab=guide;
             items.DesignPageRequested+=delegate { tabs.SelectedTab=design; };
             body.Controls.Add(tabs,0,3);
             var footer=ReferenceUi.Table(2);

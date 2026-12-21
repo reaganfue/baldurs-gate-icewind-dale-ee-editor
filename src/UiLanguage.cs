@@ -34,6 +34,7 @@ namespace ThreeRealms
             {"物品設計","Item design"},
             {"屬性加成","Bonuses"},
             {"世界狀態與遊戲變數","World & variables"},
+            {"遊戲攻略","Game guide"},
             {"變數與事件","Variables"},
             {"跨代繼承","Import"},
             {"劇情與人物","Story & NPCs"},
