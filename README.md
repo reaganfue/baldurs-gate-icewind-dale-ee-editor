@@ -1,8 +1,8 @@
 # 柏德之門與冰風之谷修改器
 
-**[下載 v1.0.0 正式版 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/download/v1.0.0/ThreeRealms-v1.0.0.zip)** · [發行說明與 SHA-256](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0) · [三作實機驗收](DevelopmentPlan.md#第六十六輪實機補驗)
+**[下載 v1.0.1 正式版 ZIP](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/download/v1.0.1/ThreeRealms-v1.0.1.zip)** · [發行說明與 SHA-256](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.1) · [v1.0.0 三作實機驗收](DevelopmentPlan.md#第六十六輪實機補驗)
 
-Windows 使用者請完整解壓 `ThreeRealms-v1.0.0.zip` 到全新資料夾，雙擊 **`啟動修改器.cmd`**。首次啟動會在本機建置程式。更新時請保留舊資料夾的設定、備份和物品設計，避免舊版 EXE 優先啟動。
+Windows 使用者請完整解壓 `ThreeRealms-v1.0.1.zip` 到全新資料夾，雙擊 **`啟動修改器.cmd`**。首次啟動會在本機建置程式。更新時請保留舊資料夾的設定、備份和物品設計，避免舊版 EXE 優先啟動。
 
 **編輯隊伍、設計裝備，也能從存檔查出任務走到了哪一步。** 這套 Windows 桌面工具支援《柏德之門》一、二代與《冰風之谷》的加強版。右上角可[切換繁中與英文](#切換繁中與英文)。英文介面已涵蓋存檔、角色和物品的主要操作，也能查《柏德之門》的主線與同伴任務。《冰風之谷》本篇與兩部資料片可查 [53 張雙語任務圖、84 筆人物履歷與 41 段人物關係](#冰風之谷三篇攻略)。
 
@@ -10,15 +10,19 @@ Windows 使用者請完整解壓 `ThreeRealms-v1.0.0.zip` 到全新資料夾，�
 
 **[開發中原始碼（main）](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip)** · [English quick start](#english-quick-start) · [第一次使用](#下載與開啟) · [近期更新](#近期更新) · [查任務與人物](#查任務與人物) · [崔斯特與跨代繼承](#崔斯特與跨代繼承) · [自製物品](#自製物品) · [備份與還原](#備份與還原)
 
-> 任務圖和人物履歷會顯示未走過的分支，可能包含劇透。只想查攻略時，直接查看即可，無須儲存存檔。
+> **v1.0.1** 啟動後直接進入「[遊戲攻略](#查任務與人物)」。選擇任務及節點，按「任務流程圖…」即可查看 RPG 任務樹、已存進度與下一步。任務圖和人物履歷可能包含劇透，查閱時無須寫回存檔。
 
 ## English quick start
 
-**[Download v1.0.0 for Windows](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/download/v1.0.0/ThreeRealms-v1.0.0.zip)** · [Release notes and SHA-256](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0) · [In-game checks](DevelopmentPlan.md#第六十六輪實機補驗)
+Version 1.0.1 opens on **Game guide**. Search for a quest or variable on the left and choose a step for **Quest map…** or **Next steps…**. On the right, look up a character by name or script ID and open **NPC profile…** or **NPC relationships…**. Summaries are available without a save. Select a save for details and load game data for next steps.
 
-The release ZIP contains the source and launcher. The first launch builds the editor locally. Keep your previous editor folder, backups, designs and settings separate. Tests covered loading, equipping a custom weapon, saving, reloading and restoring one isolated sample per game on Steam version 2.7.3.0.
+In the quest tree, a green check marks completion, a blue hourglass marks progress, a gray lock means the step has not triggered, and a red slash marks an excluded route. A question mark means the save is inconclusive. Select **Saved** to locate the recorded step or **Next** to inspect a suggested step. The tree follows the same save slot while open.
 
-1. Verify `ThreeRealms-v1.0.0.zip` against the SHA-256 in the release notes. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
+**[Download v1.0.1 for Windows](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/download/v1.0.1/ThreeRealms-v1.0.1.zip)** · [Release notes and SHA-256](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.1) · [v1.0.0 in-game checks](DevelopmentPlan.md#第六十六輪實機補驗)
+
+The release ZIP contains the source and launcher. The first launch builds the editor locally. Keep your previous editor folder, backups, designs and settings separate. We tested the v1.0.1 guide and quest tree with isolated saves. The v1.0.0 in-game checks covered loading, equipping a custom weapon, saving, reloading and restoring one isolated sample per game on Steam version 2.7.3.0.
+
+1. Verify `ThreeRealms-v1.0.1.zip` against the SHA-256 in the release notes. Extract it into a new writable folder reserved for this editor. Keep `src` and `tools` together. Double-click `啟動修改器.cmd`. Before building or starting the editor, the launcher removes Windows download marks from files in that folder and its subfolders. If Windows blocks the launcher itself, right-click the trusted ZIP, select **Properties → Unblock → Apply** if available, then extract it again into a new folder. The first launch uses the .NET Framework 4.x C# compiler to build the editor. An existing EXE in the folder takes priority.
 2. In the upper right, choose **English** under **介面語言**. Select your **Game** and **Save slot**. Check **Game folder**, choose an installed text language, then click **Load data** to read dialogue in that language.
 3. To edit a test slot, select a member under **Party**. Use **Inventory** to add an item or **Items → Use template** to start a custom design. Check the selected slot and member before saving. **Save** writes a local slot after backup. **Save copy…** creates a new local slot for a complete Steam cloud copy.
 4. In Baldur’s Gate EE, open **World & variables → Story & NPCs → Quest map…**. Search for `@DORN` to follow Dorn across campaigns. In Siege of Dragonspear, search for `All the Way to the Bank` and open **Guide…** to compare the possible sources of Teera’s quest progress. You can also choose **Main quests**, **Side quests**, **People**, **Companion quests** or **Variables**. From **World & variables → Variables**, select a code and click **Quest lookup…** to open the same map. Filter by trigger, outcome and next-step conditions. The map follows the selected save while open. Use **Refresh now** to recheck it. Unknown means that the available evidence cannot establish what happened. In BG2EE, **Cross-game imports** lists 13 import conditions. Look for **Excluded**, **Blocked** or **Check next**. A completed conversation can be one step in a longer quest. If the save becomes unreadable, the last snapshot is marked **Stale** and recommendations stop.
@@ -53,7 +57,7 @@ English is available for all 546 curated profile titles and summaries across the
 
 ## 下載與開啟
 
-1. 從[正式版頁面](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.0)下載 `ThreeRealms-v1.0.0.zip`，核對頁面列出的 SHA-256。完整解壓到僅供修改器使用、可寫入的新資料夾，保留 `src` 和 `tools`。GitHub 的 **Code → Download ZIP** 會隨分支更新。
+1. 從[正式版頁面](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.0.1)下載 `ThreeRealms-v1.0.1.zip`，核對頁面列出的 SHA-256。完整解壓到僅供修改器使用、可寫入的新資料夾，保留 `src` 和 `tools`。GitHub 的 **Code → Download ZIP** 會隨分支更新。
 2. 雙擊 **`啟動修改器.cmd`**。啟動器會先用 Windows PowerShell 解除同資料夾和子資料夾內一般檔案的下載標記，跳過連結與 `.git`。首次啟動會使用 Windows 的 .NET Framework 4.x C# 編譯器，在同一資料夾建立並開啟 `柏德之門與冰風之谷修改器.exe`。
 3. 用右上方「切換遊戲」選作品，從「存檔槽」核對隊伍人數與儲存時間。找不到進度時，按「自動尋找」、「選擇資料夾…」或「開啟 GAM…」。手動開啟 `BALDUR.GAM` 或 `.cloud` 時，先核對這份進度屬於哪款遊戲。
 4. 要查物品、職業專精或劇情來源，請核對「遊戲資料夾」與語系，再按「載入圖鑑」。若路徑不對，按「選擇遊戲…」指定含 `chitin.key` 的遊戲安裝資料夾。
@@ -88,10 +92,13 @@ English is available for all 546 curated profile titles and summaries across the
 
 回到遊戲後，請先讀取修改過的槽位，再繼續遊玩。若直接從先前的遊戲畫面存檔，可能會用舊進度覆蓋修改。
 
-### 六個主分頁
+<a id="六個主分頁"></a>
+
+### 七個主分頁
 
 | 我想做什麼 | 從哪裡開始 | 可以做的事 |
 | --- | --- | --- |
+| 查攻略、任務分支或人物關係 | 遊戲攻略（開啟時先顯示） | 搜尋任務、節點、變數、人名或腳本代號，開啟流程圖、下一步攻略、人物履歷及關係圖。 |
 | 調整隊員與隊伍 | 角色與隊伍 | 六項屬性、生命、經驗、金幣、名譽、身分、職業專精、武器專擅與職業技能。升級由遊戲處理，兼職或已轉職角色的職業與專精供查閱。 |
 | 整理裝備和物資 | 角色背包 | 選隊員，搜尋、加入或刪除物品。可堆疊物品會先補入相容堆疊。刪除任務物品、鑰匙或容器前請核對用途。 |
 | 查武器、護甲或彈藥 | 物品圖鑑 | 按類別、名稱、代碼找物品，查看原文、攻擊方式與彈藥需求，也能直接選作範本。 |
@@ -101,7 +108,12 @@ English is available for all 546 curated profile titles and summaries across the
 
 ## 查任務與人物
 
-從「世界狀態與遊戲變數」進入。要對照本機的腳本或對話，先載入圖鑑。首次查詢時可按「載入腳本索引」，部分入口也會自動掃描。
+打開「遊戲攻略」即可瀏覽所選作品的摘要。選好存檔後可直接開啟下列查詢。
+
+- **左側查任務**　在《冰風之谷》輸入 `DAMIEN_QUEST`，選任務，再用下拉選單選節點。按「任務流程圖…」看分支，或在圖鑑載入後按「下一步攻略…」核對條件。
+- **右側查人物**　在《柏德之門》一代輸入「明斯克」或 `MINSC`，按「人物履歷…」或「NPC 關係圖…」。勾選「只看有關係紀錄的人物」可縮小名單。沒有收錄關係的角色仍可查履歷。
+
+關閉查詢會回到原本的選擇。按「前往紀錄」才切回對應紀錄。「世界狀態與遊戲變數」原有入口仍可使用。要對照本機的腳本或對話，先載入圖鑑。首次查詢時可按「載入腳本索引」，部分入口也會自動掃描。
 
 ### 依已存進度查攻略
 
@@ -110,7 +122,16 @@ English is available for all 546 curated profile titles and summaries across the
 3. 例如在《冰風之谷》搜尋 `DAMIEN_QUEST`，選「任務」及「進行中」。歸還漁獲並存回同槽後，若階段為 2、具備完成日誌 #34119 且沒有衝突，圖會標示已完成，提示去找加斯帕。即使這條任務已離開篩選清單，仍可看原節點及新結果。
 4. 查詢窗開著時會定期檢查**原先選定的槽**，也可按「立即更新」。讀回較早進度時圖會跟著回退。改存另一槽請回主窗選取。尚未存檔的遊戲事件、編輯草稿及對照槽不會推進已存進度。
 
-**看圖決定下一步**　先載入本機腳本索引，再從「進展」篩選「互斥」或「卡關」。點節點看右欄的已存證據和原因。藍色「建議核對」可用「回到目前進度」定位。按「下一步攻略…」查看來源。若同時出現相反證據，請回遊戲查日誌和對話。
+**讀懂 RPG 任務樹**　從「遊戲攻略 → 任務流程圖…」進入。寬度足夠時分支左右並排，縮小視窗後沿側線向下閱讀。箭頭表示上下游關係。點節點或用 Tab、Enter 查右欄的已存證據與條件，滑鼠停在節點上可看完整名稱、代碼及草稿值。
+
+| 畫面標記 | 如何判讀 |
+| --- | --- |
+| 綠色勾號、藍色沙漏 | 已完成、進行中。以該節點的已存證據為準。 |
+| 灰色鎖頭、紅色斜線 | 未觸發、互斥路線。紅色虛線標出互斥分支。 |
+| 紫色問號、驚嘆號 | 問號表示證據不足。驚嘆號旁會說明卡關、失敗、錯過或證據衝突。 |
+| 金色雙框、金色「下一步」 | 雙框是目前點選處。「下一步」是建議核對的目標，仍要回遊戲完成條件。 |
+
+**看圖決定下一步**　先載入本機圖鑑。樹頂的「已存進度」可定位有證據的節點。「下一步」會跳到建議查看的節點，有多條可能路線時可自行選擇。例如二代已付費加入影賊時，可查看艾朗的碼頭差事及另一方的互斥路線。按「下一步攻略…」查看來源。資料過期或證據衝突時，建議會暫停，請先核對同槽日誌、對話或重新讀取。
 
 - 二代搜尋 `ZGARODR1JOB`，在本篇或《巴爾王座》都能查觀察者堡壘。切到「任務」可分清委託、開門、轉輪、交易、警告與封印。死亡紀錄無法證明領過酬勞。若已告別結算，「回到目前進度」會帶到結算節點。
 - 查 `ROMANCEVAMPIRE` 時，共同紀錄只表示有人被擄。另查艾黎、阿諾門、賈希拉或維康妮亞的個別紀錄，祭壇淨化後還有重逢對話。多人紀錄衝突時會停下推薦。
@@ -284,6 +305,8 @@ English is available for all 546 curated profile titles and summaries across the
 - **還原自製物品或 DLC 整合**　套用同代碼物品會影響所有引用它的存檔。套用前請另備份整份遊戲安裝，含文字表。還原時關閉遊戲和修改器，將現有安裝移到別處保留，再把完整備份複製回原路徑。龍矛整合使用安裝目錄旁已核對完成的整合前備份。存檔與物品定義需配對還原。
 
 ## 近期更新
+
+**[v1.0.1 遊戲攻略與任務樹](DevelopmentPlan.md#v101-遊戲攻略與任務樹)**　從首頁查任務或 NPC，點選任務樹節點查看條件及分支。樹頂可直接跳到已存進度或下一步。遊戲存回目前槽位時自動更新，另存新槽後請在主窗重新選槽。
 
 | 功能 | 開發紀錄 |
 | --- | --- |

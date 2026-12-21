@@ -193,9 +193,24 @@ namespace ThreeRealms
         void ShowNpcProfile(string key) { BrowseStory(key,true); }
         void ShowQuestFlow(string key) { BrowseStory(key,false); }
 
-        void BrowseStory(string key,bool people,bool fromVariable=false)
+        GameGuideView guidePage;
+        internal GameGuideView CreateGuide(Action reveal)
+        {
+            guidePage=new GameGuideView(Ui);
+            guidePage.OpenQuest+=(flow,position,next)=>{
+                // One variable may occur in several routes or at several positions in a route.
+                var start=new QuestFlowDialog.Bookmark {Flow=flow,Position=position,Search=""};
+                BrowseStory(start.Key,false,false,start,next,reveal);
+            };
+            guidePage.OpenPerson+=(script,relations)=>BrowseStory(StoryCatalog.Death+script,true,false,null,relations,reveal);
+            return guidePage;
+        }
+
+        void BrowseStory(string key,bool people,bool fromVariable=false,QuestFlowDialog.Bookmark previous=null,
+            bool detail=false,Action reveal=null)
         {
             if(target==null || rules.Length==0) return;
+            Control owner=reveal==null ? (Control)this : guidePage;
             bool returnToVariables=fromVariable;
             var before=target;
             var source=comparisonSession;
@@ -205,7 +220,6 @@ namespace ThreeRealms
             var roster=npcs.AllRules();
             var actors=NpcHistory.PeopleByEvent(roster,NpcPortrait.For(game.Id));
             string filterScript=null;
-            QuestFlowDialog.Bookmark previous=null;
             string person=people ? key : null;
             Func<bool> current=()=>target==before && source==comparisonSession && profile==game && catalog==resources;
             // Dispose each modal before handing off, even when following the same event many times.
@@ -220,10 +234,15 @@ namespace ThreeRealms
                         before.Game.Globals,other,available,previous==null ? null : previous.Key,Ui))
                     {
                         dialog.InspectRelation=map=>current() ? Inspect(map,dialog) : DialogResult.Cancel;
+                        if(detail)
+                        {
+                            detail=false;
+                            dialog.Shown+=delegate {if(current()) dialog.OpenRelations();};
+                        }
                         InspectionInvalidated+=dialog.InvalidateProfile;
                         try
                         {
-                            if(Inspect(dialog,this)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
+                            if(Inspect(dialog,owner)!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
                         }
                         finally { InspectionInvalidated-=dialog.InvalidateProfile; }
                         key=dialog.SelectedName;
@@ -249,7 +268,13 @@ namespace ThreeRealms
                         dialog.SetEvidence(before.Game,index);
                         dialog.SourceChanged+=delegate {if(current() && SlotChanged!=null) SlotChanged(before);};
                         dialog.Watch(before,current);
-                        if(resources!=null && index==null)
+                        if(detail)
+                        {
+                            detail=false;
+                            // The guide action already requests the index and validates the live selection.
+                            dialog.Shown+=delegate {if(current()) dialog.OpenGuide();};
+                        }
+                        else if(resources!=null && index==null)
                             dialog.Shown+=async delegate {
                                 Func<bool> visible=()=>current() && !dialog.IsDisposed && dialog.Visible;
                                 if(visible() && await ScanIndex(dialog,visible) && visible())
@@ -298,7 +323,7 @@ namespace ThreeRealms
                                 InspectVersion(report,dialog);
                             return active() ? snapshot : null;
                         };
-                        DialogResult result=Inspect(dialog,this);
+                        DialogResult result=Inspect(dialog,owner);
                         if(current() && SlotChanged!=null && before.ContentChanged()) SlotChanged(before);
                         if(result!=DialogResult.OK || !current() || dialog.SelectedName==null) return;
                         key=dialog.SelectedName;
@@ -314,6 +339,7 @@ namespace ThreeRealms
                         showSources=dialog.SourcesRequested;
                     }
                 }
+                if(reveal!=null) reveal();
                 if(!returnToVariables) GoToRecord(key);
                 else if(Current==null || !String.Equals(Current.Name,key,StringComparison.OrdinalIgnoreCase)) ShowRaw(key);
                 if(showSources && FocusedVariable()==key) LoadIndex(true);
@@ -495,6 +521,7 @@ namespace ThreeRealms
             profile = game;
             catalog = resources;
             target = session;
+            if(guidePage!=null) guidePage.SetContext(game==null ? null : game.Id,session!=null,resources!=null);
             if (newSlot)
             {
                 inspected = null;

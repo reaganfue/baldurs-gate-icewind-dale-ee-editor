@@ -2,7 +2,15 @@
 
 適用於 Windows 上的《柏德之門 1：加強版》、《柏德之門 2：加強版》和《冰風之谷：加強版》。各遊戲的存檔、圖鑑語系與自製物品會分開管理。請將「tools」資料夾留在執行檔旁，套用自製物品時會使用隨附的 WeiDU。
 
-繁中與英文介面（第 64 輪原始碼建置版）
+遊戲攻略（v1.0.1）
+
+啟動後先顯示「遊戲攻略」。左側輸入任務名稱或變數代碼，選擇任務及下拉選單中的節點，再按「任務流程圖…」或「下一步攻略…」。右側輸入人名或腳本代號，按「人物履歷…」或「NPC 關係圖…」。若未收錄關係，可勾選「只看有關係紀錄的人物」改查其他人物。
+
+未選存檔時可先看摘要。選好存檔後可開啟詳情，下一步攻略還需要載入圖鑑。只查攻略無須儲存。也可從「世界狀態與遊戲變數」進入原有查詢。
+
+任務樹會跟著目前選定的存檔槽更新。綠色勾號表示已完成，藍色沙漏是進行中，灰鎖是未觸發，紅色斜線是互斥路線。紫色問號表示證據不足。金色雙框顯示你正在查看的節點。按樹頂「已存進度」回看已存證據，按「下一步」查看建議，有多條路線時可自行選擇。資料過期時先等遊戲存完，再按「立即更新」。遊戲另存新槽後請回主窗重新選槽。
+
+繁中與英文介面
 
 右上角「介面語言」選 English 即時換語。要切回繁中，在 Interface 選「繁體中文」。正常關閉後記住選擇。個人履歷、任務流程及下一步攻略也能直接切換。這只改顯示，不會替你儲存草稿或更換圖鑑。遊戲台詞仍用「載入圖鑑」旁選取的語系。未翻譯內容維持原文。
 
@@ -12,8 +20,10 @@
 
 English quick start
 
+Version 1.0.1 opens on Game guide. Search for a quest or variable, then choose a step to see the quest map or next steps. Search for a name or script ID on the right to open an NPC profile or relationship map. Select a save to open details and load game data for next steps.
+
 Extract the whole source ZIP into a new writable folder reserved for the editor on Windows. The launcher clears download marks in that folder and its subfolders. If Windows blocks the launcher itself, verify the ZIP source, use Properties → Unblock → Apply on the ZIP if available, and extract it again into a new folder. Keep src and tools together. Double-click 啟動修改器.cmd to build and start the editor. In the upper right, choose English under 介面語言. Close normally to remember your choice.
-Select Game and Save slot. Choose your installed text language beside Load data. Open World & variables → Story & NPCs → Quest map… and search for @DORN in BGEE. For Teera in Siege of Dragonspear, search for All the Way to the Bank. Open Guide… to compare sources. Browsing needs no save. English coverage is partial. Untranslated features still show Chinese.
+Select Game and Save slot. Choose your installed text language beside Load data. Open World & variables → Story & NPCs → Quest map… and search for @DORN in BGEE. For Teera in Siege of Dragonspear, search for All the Way to the Bank. Open Guide… to compare sources. You can close the guide without saving. English coverage is partial. Untranslated features still show Chinese.
 
 Try Rescuing Dynaheir in BGEE or Jaheira · Romance eligibility in BG2EE. All 462 Baldur’s Gate profile titles and summaries are in English. Other quest notes and some diagnostics still appear in Chinese. In Item design, open Edit effects… and choose Edit effect… to inspect the current settings, references and warnings. Changing the interface keeps your custom text and game text language.
 In Icewind Dale EE, select a save, load data and open World & variables. Under Story & NPCs, open Quest map… and search for @HOBART. Choose Trials of the Luremaster. Select a step and use Guide… or Conditions… to check what to do next. The 53 maps and 84 profiles are read only. Dialogue uses your game data language.
