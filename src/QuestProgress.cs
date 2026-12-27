@@ -62,7 +62,7 @@ namespace ThreeRealms
         internal bool Aggregate(QuestFlow flow)
         {
             return TaskKey(flow)!=null || game=="IWDEE" && (flow.Steps.All(s=>s.Key.Equals("DAMIEN_QUEST",StringComparison.OrdinalIgnoreCase)) ||
-                flow.Steps.All(s=>s.Key.Equals("DRUNK_QUEST",StringComparison.OrdinalIgnoreCase)));
+                flow.Steps.All(s=>s.Key.Equals("DRUNK_QUEST",StringComparison.OrdinalIgnoreCase))) || GuideTask(flow);
         }
         internal QuestFact Read(QuestFlow flow,int position,int level)
         {
@@ -72,7 +72,8 @@ namespace ThreeRealms
                 if(!tasks.TryGetValue(flow,out task))
                 {
                     string key=TaskKey(flow);
-                    tasks[flow]=task=key==null ? Assess(flow.Steps[0],true) : TaskState(flow,key);
+                    task=key!=null ? TaskState(flow,key) : GuideTask(flow) ? GuideSummary(flow) : Assess(flow.Steps[0],true);
+                    tasks[flow]=task;
                 }
                 return task;
             }

@@ -65,7 +65,7 @@ namespace ThreeRealms
             return Pending();
         }
 
-        QuestFact Recorded(QuestStep s,QuestResult state,string zh,string en,bool shared=false)
+        QuestFact Recorded(QuestStep s,QuestResult state,string zh,string en,bool shared=false,string evidenceKey=null)
         {
             var f=new QuestFact();
             if(index==null || index.Incomplete || !index.Readable) return Unverified(f);
@@ -79,7 +79,8 @@ namespace ThreeRealms
                 return f.Explain("本機未找到對應寫入，請核對版本與模組。","No matching local write. Check the installation and mods.");
             if(writers.Length>1 && !shared)
                 return f.Explain("同值有多個寫入來源，請核對日誌。","Several sources set this value. Check the journal.");
-            string tag=s.Key+"="+s.Value+" · "+s.Source+"\r\n";
+            string source=evidenceKey!=null && shared ? String.Join(" / ",writers) : s.Source;
+            string tag=(evidenceKey ?? s.Key)+"="+s.Value+" · "+source+"\r\n";
             if(writers.Length>1)
             {
                 zh+=" 多處可寫入，僅確認目前狀態。";
