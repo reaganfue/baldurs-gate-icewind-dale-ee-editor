@@ -12,7 +12,7 @@ namespace ThreeRealms
         internal QuestResult Result=QuestResult.Unknown;
         internal string Zh="",En="",Route;
         internal bool Terminal,Conflict,NextBlocked;
-        internal QuestStep EvidenceStep;
+        internal QuestStep EvidenceStep,SuggestedStep;
         internal bool Excluded {get {return Result==QuestResult.Excluded;}}
         internal bool Blocked {get {return !Terminal && !Conflict && (Triggered!=true || NextBlocked) && Eligible==false;}}
         internal QuestFact Explain(string zh,string en) { Zh=zh;En=en;return this; }

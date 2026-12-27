@@ -35,11 +35,11 @@ namespace ThreeRealms
             Check(box.Items.Count!=0 && box.GetItemText(box.Items[i]).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0,"no "+name+" "+text);
             box.SelectedIndex=i;
         }
-        static QuestFlowDialog View(string game,string anchor,SaveData data=null,bool en=false)
+        static QuestFlowDialog View(string game,string anchor,SaveData data=null,bool en=false,QuestFlow[] maps=null)
         {
             data=data ?? SaveData.Parse(sample);
             var actors=NpcHistory.PeopleByEvent(StoryCatalog.Npcs(game,data,null,null).ToArray(),NpcPortrait.For(game));
-            var dialog=new QuestFlowDialog(SystemFonts.MessageBoxFont,game,QuestFlow.For(game),StoryCatalog.Story(game).ToArray(),
+            var dialog=new QuestFlowDialog(SystemFonts.MessageBoxFont,game,maps ?? QuestFlow.For(game),StoryCatalog.Story(game).ToArray(),
                 anchor,"slot A",null,data.Globals,null,false,null,actors,null,null,new UiLanguage(en ? "en" : null));
             var attach=typeof(QuestFlowDialog).GetMethod("SetEvidence",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
             if(attach!=null) attach.Invoke(dialog,new object[]{data,game=="IWDEE" ? index : null});
@@ -313,6 +313,34 @@ namespace ThreeRealms
                     Check(List(d).Items.Count==1 && d.Selection.Value==2 && Proof(d).Contains("#34144"),"rollback");
                 }
                 Check(File.ReadAllBytes(slot.Target).SequenceEqual(early),"unexpected write");
+            });
+            Case("SharedClueRefresh",delegate {
+                var start=With("KNOW_ORRICK",1);
+                var slot=new SaveSession(TempSlot(start.Bytes));
+                var answered=SaveData.Parse(start.Bytes);
+                answered.Globals.Set("ORRICK_HELP",1);
+                using(var d=View("IWDEE","KNOW_ORRICK",slot.Game))
+                {
+                    Watch(d,slot,()=>true);
+                    Get<TextBox>(d,"FlowSearch").Text="KNOW_ORRICK";
+                    Pick(d,"Level","任務");
+                    var next=Get<Button>(d,"FlowNextHint");
+                    var values=Get<TextBox>(d,"FlowValues");
+                    Check(next.Enabled && !Get<Button>(d,"FlowCurrent").Enabled,"ambiguous clue was pinned");
+                    next.PerformClick();
+                    Check(d.Selection.Source=="DORRICK.DLG" && values.Text.Contains("未記錄"),"wrong clue target");
+                    File.WriteAllBytes(slot.Target,answered.Bytes);
+                    RefreshMap(d);
+                    Check(Proof(d).Contains("已完成") && Proof(d).Contains("ORRICK_HELP=1") &&
+                        values.Text.Contains("已存　1") && !next.Enabled,"task and value disagree after refresh");
+                    Check(Get<Button>(d,"FlowCurrent").Enabled && Get<Button>(d,"FlowNode3").AccessibleName.Contains("已完成"),
+                        "confirmed Orrick answer still unmarked");
+                    File.WriteAllBytes(slot.Target,start.Bytes);
+                    RefreshMap(d);
+                    Check(Proof(d).Contains("進行中") && !Proof(d).Contains("ORRICK_HELP=1") &&
+                        values.Text.Contains("未記錄") && next.Enabled,"task and value disagree after rollback");
+                }
+                Check(File.ReadAllBytes(slot.Target).SequenceEqual(start.Bytes),"unexpected clue write");
             });
             Case("PinnedSlotRevision",delegate {
                 var slot=new SaveSession(TempSlot(early));
@@ -663,11 +691,24 @@ namespace ThreeRealms
                 }
             });
             Case("QuestWithoutAggregate",delegate {
-                using(var d=View("BGEE","HELPMINSC",With("HELPMINSC",1)))
+                // The shipped Minsc map now has a task rule. A separate,
+                // unregistered map with the same steps must still fall back.
+                var original=QuestFlow.For("BGEE").Single(f=>f.Steps[0].Key=="HELPMINSC");
+                var other=new QuestFlow(original.Book,original.Title,original.Summary,original.Steps);
+                using(var d=View("BGEE","HELPMINSC",With("HELPMINSC",1),false,new[]{other}))
                 {
                     Get<TextBox>(d,"FlowSearch").Text="HELPMINSC";
                     Pick(d,"Level","任務");Pick(d,"Trigger","已觸發");
                     Check(d.Selection!=null && d.Selection.Value==1 && Proof(d).Contains("節點摘要"),"missing fallback");
+                }
+            });
+            Case("RegisteredQuestWithoutIndex",delegate {
+                using(var d=View("BGEE","HELPMINSC",With("HELPMINSC",1)))
+                {
+                    Get<TextBox>(d,"FlowSearch").Text="HELPMINSC";
+                    Pick(d,"Level","任務");
+                    Check(d.Selection!=null && !Proof(d).Contains("節點摘要") && Proof(d).Contains("待核對") &&
+                        !Get<Button>(d,"FlowNextHint").Enabled,"unverified task received a suggestion");
                 }
             });
             Case("PersonWindowReturn",delegate {
