@@ -67,6 +67,7 @@ namespace ThreeRealms
         {
             var ids=Enumerable.Range(0,flow.Steps.Length).ToArray();
             if(HasConflict(flow) || (Aggregate(flow) && Read(flow,0,2).Terminal)) return new int[0];
+            if(GuideTask(flow)) return GuideTargets(flow,Read(flow,0,2));
             Func<int,bool> candidate=i=>{
                 var fact=Read(flow,i,0);
                 return fact.Triggered!=true && !fact.Terminal && !fact.Blocked;

@@ -60,6 +60,7 @@ namespace ThreeRealms
                 {
                     var step=evidence.Read(Current,0,2).EvidenceStep;
                     if(step!=null) choices=new[]{Array.IndexOf(Current.Steps,step)};
+                    if(evidence.GuideTask(Current)) { ChooseStep(locate,choices); return; }
                 }
                 if(choices.Length==0) choices=positions.Where(i=>evidence.Read(Current,i,0).Triggered==true &&
                     evidence.Read(Current,i,0).Terminal).ToArray();
@@ -133,6 +134,10 @@ namespace ThreeRealms
                 Enumerable.Range(0,flow.Steps.Length).Select(i=>evidence.Read(flow,i,0)).ToArray();
             UpdateTrail(flow,facts);
             if(flow==null) return;
+            // The quest view may identify exactly one saved milestone even if
+            // the step view cannot establish the full history of that branch.
+            if(level.SelectedIndex==2 && savedSteps.Length==1 && evidence.GuideTask(flow))
+                facts[savedSteps[0]]=evidence.Read(flow,0,2);
             var selected=hits.Where(h=>h.Flow==Current).Select(h=>h.Position).ToArray();
             for(int i=0;i<facts.Length;i++)
             {
@@ -167,10 +172,11 @@ namespace ThreeRealms
                 var task=evidence.Aggregate(flow) ? evidence.Read(flow,0,2) : null;
                 int proof=task==null || task.EvidenceStep==null ? -1 : Array.IndexOf(flow.Steps,task.EvidenceStep);
                 // Never use display order, the selected node, or a draft/reference match as progress.
-                savedSteps=proof>=0 ? new[]{proof} : Enumerable.Range(0,facts.Length)
+                bool authored=evidence.GuideTask(flow);
+                savedSteps=proof>=0 ? new[]{proof} : authored ? new int[0] : Enumerable.Range(0,facts.Length)
                     .Where(i=>facts[i].Triggered==true && !facts[i].Excluded &&
                         (task==null || !task.Terminal || facts[i].Result==task.Result)).ToArray();
-                var known=task!=null && task.Triggered==true ? task : savedSteps.Length==1 ? facts[savedSteps[0]] : null;
+                var known=task!=null && (authored || task.Triggered==true) ? task : savedSteps.Length==1 ? facts[savedSteps[0]] : null;
                 if(savedSteps.Length==1)
                     here=(known.Blocked ? T("卡關","Blocked") : outcome.Items[(int)known.Result].ToString())+"   "+StepName(savedSteps[0]);
                 else if(savedSteps.Length>1)
@@ -213,7 +219,7 @@ namespace ThreeRealms
             {
                 if(evidence.Read(flow,0,2).Terminal) return false;
                 string key=flow.Steps[0].Key.ToUpperInvariant();
-                if(key=="ZGARODR1JOB" || key=="BD_SDD223" || key=="OHN_MIRONDA_PLOT")
+                if(evidence.GuideTask(flow) || key=="ZGARODR1JOB" || key=="BD_SDD223" || key=="OHN_MIRONDA_PLOT")
                     return !stale && evidence.Suggestions(flow).Contains(position);
             }
             return !stale && !fact.Excluded && !fact.Blocked && !evidence.HasConflict(flow) &&
@@ -222,11 +228,13 @@ namespace ThreeRealms
         internal string SavedHeading(QuestFlow flow,QuestStep step)
         {
             int i=Array.IndexOf(flow.Steps,step);
-            var fact=evidence.Read(flow,i,0);
-            string message=T("已存進度  ","Saved progress  ")+Marker(fact)+"\r\n"+Directions(flow,fact)+(fact.Blocked ? "" : (ui.English ? fact.En : fact.Zh)+"\r\n");
-            if(evidence.Aggregate(flow))
+            var task=evidence.Aggregate(flow) ? evidence.Read(flow,0,2) : null;
+            bool direct=task!=null && task.EvidenceStep==step && evidence.GuideTask(flow);
+            var fact=direct ? task : evidence.Read(flow,i,0);
+            string title=direct ? T("已存任務  ","Saved quest  ") : T("已存進度  ","Saved progress  ");
+            string message=title+Marker(fact)+"\r\n"+Directions(flow,fact)+(fact.Blocked ? "" : (ui.English ? fact.En : fact.Zh)+"\r\n");
+            if(task!=null && !direct)
             {
-                var task=evidence.Read(flow,0,2);
                 message+=T("已存任務  ","Saved quest  ")+Marker(task)+"\r\n"+(ui.English ? task.En : task.Zh)+"\r\n";
             }
             if(Moved) return message;
