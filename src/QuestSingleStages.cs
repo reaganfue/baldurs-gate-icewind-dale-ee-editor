@@ -46,18 +46,20 @@ namespace ThreeRealms
             int reference=counter && n>=0 && n<8 ? 0 : n.Value;
             var stage=stages.SingleOrDefault(s=>s.Value==reference);
             if(stage==null) return Pending();
+            var matching=flow.Steps.Where(s=>s.Value==reference).ToArray();
             if(stage.Result!=QuestResult.Unknown)
-                return Stage(flow,key,stage.Result,stage.Zh,stage.En,stage.Shared);
+                return matching.Length>1 ? SharedSummary(key,n.Value,matching,stage) :
+                    Stage(flow,key,stage.Result,stage.Zh,stage.En,stage.Shared);
 
             var fact=new QuestFact();
             if(!stage.Condition) return fact.Explain(tag+stage.Zh,tag+stage.En);
             // Check the actual read in the specified resource. A matching GLOBAL
             // alone cannot establish that a conversation or a reward occurred.
-            var step=flow.Steps.Single(s=>s.Value==reference);
-            bool supported=BranchEvidence.ForValue(index,key,n.Value,false).Any(p=>p.Exact &&
+            var reads=BranchEvidence.ForValue(index,key,n.Value,false);
+            bool supported=matching.All(step=>reads.Any(p=>p.Exact &&
                 Same(p.Source,step.Source) && p.Conditions.Any(c=>Same(c.Name,key) &&
                 c.Instruction.Evaluate(n)==true && (!counter || c.Instruction.Value==8 &&
-                (n==8 ? c.Instruction.RequiresValue : c.Instruction.Evaluate(8)==false))));
+                (n==8 ? c.Instruction.RequiresValue : c.Instruction.Evaluate(8)==false)))));
             if(!supported) return Unverified(fact);
             fact.Eligible=!counter || n==8;
             return fact.Explain(tag+stage.Zh+" 僅核對此條件，未確認事件發生。",

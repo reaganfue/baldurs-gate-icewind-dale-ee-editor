@@ -67,7 +67,10 @@ namespace ThreeRealms
         {
             var ids=Enumerable.Range(0,flow.Steps.Length).ToArray();
             if(HasConflict(flow) || (Aggregate(flow) && Read(flow,0,2).Terminal)) return new int[0];
-            if(GuideTask(flow)) return GuideTargets(flow,Read(flow,0,2));
+            // Neera's saved ingredient count selects a particular dialogue
+            // source even when two nodes share value 15. Keep that check below.
+            if(GuideTask(flow) && !Same(flow.Steps[0].Key,"BD_NEERA_PLOT"))
+                return GuideTargets(flow,Read(flow,0,2));
             Func<int,bool> candidate=i=>{
                 var fact=Read(flow,i,0);
                 return fact.Triggered!=true && !fact.Terminal && !fact.Blocked;

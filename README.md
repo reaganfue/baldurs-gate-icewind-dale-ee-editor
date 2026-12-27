@@ -12,11 +12,11 @@ Windows 使用者請完整解壓 `ThreeRealms-v1.0.1.zip` 到全新資料夾，�
 
 > **v1.0.1** 啟動後直接進入「[遊戲攻略](#查任務與人物)」。選擇任務及節點，按「任務流程圖…」即可查看 RPG 任務樹、已存進度與下一步。任務圖和人物履歷可能包含劇透，查閱時無須寫回存檔。
 
-> **開發版新增 77 條整體任務判讀**，共支援 129／445 條。想試用請下載上方的開發中原始碼，解壓到新資料夾，再執行 `啟動修改器.cmd`。[用布寧的委託試一次](#依已存進度查攻略)。v1.0.1 正式版維持 52 條。
+> **這份原始碼支援全部 445 條攻略的整體判讀**。在任務流程圖將層級切到「任務」，即可查看存檔證據、待核對項目和下一步。[用布寧的委託試一次](#依已存進度查攻略)。v1.0.1 正式版支援 52 條。
 
 ## English quick start
 
-**Development build** — Select **Quest** in the quest map to see the overall status for 129 of 445 quests. The other 316 show step summaries. The v1.0.1 download covers 52 quests at this level. To try the new rules, extract the [main branch](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/archive/refs/heads/main.zip) into a new folder and run `啟動修改器.cmd`.
+**Development build** — This source tree includes quest summaries for all 445 maps. Select **Quest** in the quest map. Shared outcomes can leave the exact conversation unconfirmed. The v1.0.1 download includes 52 summaries. For a fresh build, extract the source version you want into a new folder and run `啟動修改器.cmd`.
 
 Version 1.0.1 opens on **Game guide**. Search for a quest or variable on the left and choose a step for **Quest map…** or **Next steps…**. On the right, look up a character by name or script ID and open **NPC profile…** or **NPC relationships…**. Summaries are available without a save. Select a save for details and load game data for next steps.
 
@@ -257,9 +257,11 @@ English is available for all 546 curated profile titles and summaries across the
 
 第 53～55 輪使用《冰風之谷》2.7.3.0 安裝資源及 12 份 Steam 雲端進度副本。部分進度曾經編輯。兩份有製盾等待紀錄，四份有歸還漁獲的完成日誌。附魔、老傑德結局、巢狀容器及不同開口者另用隔離變體測試。遊戲內實際觸發、領取和另存重讀仍待驗證。
 
-目前原始碼的 445 條攻略中，**129 條提供整體任務判讀**，一代含龍矛 59 條、二代含王座 55 條、冰風之谷 15 條。其餘 316 條仍顯示節點摘要。進入「遊戲攻略」開啟任務流程，把判斷層級切到「任務」，即可查看已存進度。遇到同值多條路線或只能確認前置條件時，請依提示核對日誌與現場。
+這份原始碼的 **445 條攻略都提供整體任務判讀**，一代含龍矛 213 條、二代含王座 179 條、冰風之谷 53 條。進入「遊戲攻略」開啟任務流程，把判斷層級切到「任務」，即可查看已存進度。切換到其他節點或修改草稿，不會改變已存判讀。
 
-上述數字包含 [Q01～Q06 的新增判讀](DevelopmentPlan.md#任務攻略-q01-q06)，尚未收錄於 v1.0.1 正式版。第 62～64 輪的 52 條整體判讀及逐節點模擬結果保留在[當時的統計及驗證限制](DevelopmentPlan.md#第六十二至六十四輪隔離驗收)。涵蓋條數只計有判讀規則的攻略，實際進度依存檔證據而定。
+例如明斯克的 `HELPMINSC=2` 可能來自救援對話或逾時，請再查戴娜黑的去向。冰風之谷的 `LLEW_SHIELD=1` 表示已委託製盾，還要核對遊戲時間才能判斷何時取件。若存檔或本機遊戲資料不足，畫面會保留待核對狀態。
+
+詳見 [Q01～Q06 的 77 條判讀](DevelopmentPlan.md#任務攻略-q01-q06) 和 [Q07～Q40 的 316 條判讀與驗收範圍](DevelopmentPlan.md#任務攻略-q07-q40)。v1.0.1 正式版的 52 條與逐節點模擬結果另見[當時的統計及驗證限制](DevelopmentPlan.md#第六十二至六十四輪隔離驗收)。
 
 第 43 輪在一代 2.7.3.0 的簡中（`zh_CN`）與英文（`en_US`）遊戲資源下，用同一存檔的隔離副本核對介面切換、台詞、草稿與整槽備份還原。其他版本、實際第三方模組與遊戲內事件尚待驗證。
 
@@ -324,7 +326,7 @@ English is available for all 546 curated profile titles and summaries across the
 
 ## 近期更新
 
-**[開發版 · 整體任務判讀](DevelopmentPlan.md#任務攻略-q01-q06)**　新增一代 39 條、二代 27 條及冰風之谷 11 條。可核對植物園缺少的捐贈、押金失竊與收款紀錄，以及多個對話共用同一數值時仍需查證的結果。
+**[開發版 · 整體任務判讀](DevelopmentPlan.md#任務攻略-q07-q40)**　相較於 v1.0.1 新增一代 193 條、二代 151 條及冰風之谷 49 條。可查多項收集進度、同值分支及互相矛盾的結局。涵蓋條數只計有判讀規則的攻略，實際結果取決於存檔和本機遊戲資料。
 
 **[v1.0.1 遊戲攻略與任務樹](DevelopmentPlan.md#v101-遊戲攻略與任務樹)**　從首頁查任務或 NPC，點選任務樹節點查看條件及分支。樹頂可直接跳到已存進度或下一步。遊戲存回目前槽位時自動更新，另存新槽後請在主窗重新選槽。
 

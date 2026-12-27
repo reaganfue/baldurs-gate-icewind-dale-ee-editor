@@ -11,6 +11,8 @@ namespace ThreeRealms
         static class GuideMaps
         {
             internal static readonly Dictionary<QuestFlow,SingleStage[]> Singles=new Dictionary<QuestFlow,SingleStage[]>();
+            internal static readonly Dictionary<QuestFlow,ImportItem> Imports=new Dictionary<QuestFlow,ImportItem>();
+            internal static readonly Dictionary<QuestFlow,Func<RouteEvidence,QuestFact>> Routes=new Dictionary<QuestFlow,Func<RouteEvidence,QuestFact>>();
             internal static readonly Dictionary<QuestFlow,string> Owners=Build();
             static Dictionary<QuestFlow,string> Build()
             {
@@ -34,12 +36,32 @@ namespace ThreeRealms
                              first.Value==3 && Same(first.Source,"DWKNGHT.DLG")));
                     if(!pilot)
                     {
-                        var stages=id=="BGEE" ? CoastStages(flow.Book,key) :
-                            id=="BG2EE" ? AmnStages(flow.Book,key) : DaleStages(flow.Book,key);
-                        if(stages==null || flow.Steps.Any(s=>!Same(s.Key,key))) continue;
+                        if(flow.Steps.Any(s=>!Same(s.Key,key)))
+                        {
+                            var rule=RouteRule(id,flow);
+                            if(rule==null) continue;
+                            Routes.Add(flow,rule);
+                            result.Add(flow,id);
+                            continue;
+                        }
                         var values=flow.Steps.Where(s=>s.Value.HasValue).Select(s=>s.Value.Value).ToArray();
-                        if(values.Distinct().Count()!=values.Length ||
-                            !values.OrderBy(v=>v).SequenceEqual(stages.Select(s=>s.Value).OrderBy(v=>v))) continue;
+                        var distinct=values.Distinct().OrderBy(v=>v).ToArray();
+                        bool repeated=distinct.Length!=values.Length;
+                        if(repeated && id=="BG2EE" && flow.Book==QuestBook.Main)
+                        {
+                            var item=ImportItem.Rules.SingleOrDefault(r=>r.Followup!=null && Same(r.Variable,key));
+                            if(item!=null && flow.Steps.Any(s=>Same(s.Source,item.Followup) && s.Value==1) &&
+                                flow.Steps.Any(s=>Same(s.Source,"BDSODIMP.BCS") && s.Value==1))
+                            {
+                                Imports.Add(flow,item);
+                                result.Add(flow,id);
+                                continue;
+                            }
+                        }
+                        var stages=repeated ? SharedStages(id,flow.Book,key) :
+                            id=="BGEE" ? CoastStages(flow.Book,key) :
+                            id=="BG2EE" ? AmnStages(flow.Book,key) : DaleStages(flow.Book,key);
+                        if(stages==null || !distinct.SequenceEqual(stages.Select(s=>s.Value).OrderBy(v=>v))) continue;
                         Singles.Add(flow,stages);
                     }
                     result.Add(flow,id);
@@ -75,9 +97,13 @@ namespace ThreeRealms
                 (globals.Find(s.Key)!=null && globals.Find(s.Key).ReadOnlyReason!=null)))
                 return new QuestFact().Explain("來源已被覆寫，或存檔有無法辨識的欄位。","An override or unreadable field prevents verification.");
 
+            Func<RouteEvidence,QuestFact> route;
+            if(GuideMaps.Routes.TryGetValue(flow,out route)) return new RouteEvidence(this,flow).Resolve(route);
             var first=flow.Steps[0];
             string key=first.Key.ToUpperInvariant();
             int? n=Value(key);
+            ImportItem item;
+            if(GuideMaps.Imports.TryGetValue(flow,out item)) return ImportSummary(item,n);
             SingleStage[] stages;
             if(GuideMaps.Singles.TryGetValue(flow,out stages)) return SingleSummary(flow,key,n,stages);
             switch(key)
@@ -224,13 +250,20 @@ namespace ThreeRealms
         int[] GuideTargets(QuestFlow flow,QuestFact task)
         {
             if(task.Triggered!=true || task.Blocked || task.Conflict || task.Terminal) return new int[0];
+            if(GuideMaps.Routes.ContainsKey(flow))
+            {
+                int i=Array.IndexOf(flow.Steps,task.SuggestedStep);
+                if(i<0) return new int[0];
+                var step=Read(flow,i,0);
+                return step.Triggered==true || step.Terminal || step.Blocked ? new int[0] : new[]{i};
+            }
             string key=flow.Steps[0].Key.ToUpperInvariant();
             SingleStage[] stages;
             if(GuideMaps.Singles.TryGetValue(flow,out stages))
             {
                 int? n=Value(key);
                 var stage=stages.SingleOrDefault(s=>s.Value==n);
-                if(stage==null || !stage.Next.HasValue) return new int[0];
+                if(stage==null || !stage.Next.HasValue || flow.Steps.Count(s=>s.Value==stage.Next)!=1) return new int[0];
                 return Enumerable.Range(0,flow.Steps.Length).Where(i=>flow.Steps[i].Value==stage.Next &&
                     VerifiedTarget(flow.Steps[i])).ToArray();
             }
