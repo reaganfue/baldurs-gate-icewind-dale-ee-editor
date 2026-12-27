@@ -2,6 +2,26 @@
 
 ## 開發進度總覽
 
+### v1.1.0 功能凍結與正式版驗收
+
+2026-12-28 起凍結現有功能。後續以存檔安全、相容性及可重現的操作問題為維護重點。保留現有七個主分頁、手動還原、Windows 啟動器與存檔格式。未排入新功能或擴充攻略的工作。
+
+相較於 v1.0.1，三作的整體任務判讀從 52 條增加到 445 條，包含 [Q01～Q06](#任務攻略-q01-q06) 的 77 條和 [Q07～Q40](#任務攻略-q07-q40) 的 316 條。在「任務流程圖…」選「任務」可查看整體進度。單一節點不足以判明結果時，仍保留待核對項目。
+
+| 範圍 | 本版檢查與結果 |
+| --- | --- |
+| 存檔與還原 | 三作各以完整隔離副本跑 `SessionChecks` 與 `ReleaseChecks`。本機寫回、備份中斷、外部改檔、雲端另存、角色與物品修改、重讀及整槽還原通過。三作分別還原 7、5、8 個檔案，原封包與對照槽不變。 |
+| 操作與提示 | 英文介面現在能區分另存時「其他修改器正在建立槽位」與「沒有可用槽號」。隔離模擬兩種失敗，原封包不變，也沒有產生額外槽位。`LocalizationChecks` 核對兩語提示，`GameGuideChecks` 三作分別通過 42、41、41 項。 |
+| 攻略 | `QuestSummaryChecks` 411 項通過，涵蓋 445 張圖、2,478 個節點輸入。`QuestTreeChecks` 檢查每張圖的五種寬度。其餘攻略回歸見下方重跑說明。 |
+| 建置與啟動 | `LauncherChecks.ps1` 六項通過。`WorldBuildChecks` 對建置後的 EXE 執行兩代組及一代簡中、英文遊戲資料組，分別有 50、9、9 項通過。兩個語系組均核對還原後重開及五檔內容一致。 |
+
+**重跑方式**　使用全新可寫目錄，保留 `src`、`tests` 與 `tools`。執行 `build.ps1`、`tests/LauncherChecks.ps1`。沿用下方各輪的編譯方式與測試輸入，所有存檔使用隔離副本。三作依序為 BGEE、BG2EE、IWDEE。
+
+- 基礎檢查共 13 次。各一次 `SaveDataChecks`、`InventoryChecks`、`GlobalVariableChecks`、`CharacterSkillsChecks`、`DiscoveryChecks`、`TranslationChecks`（一般模式）及 `LocalizationChecks`。另每作各跑一次 `SessionChecks` 和 `ReleaseChecks`，後者傳作品代號、遊戲資源副本、完整多人隊伍雲端副本與 `en_US`，使用一般武器 `SW1H01`。
+- 攻略檢查共 9 次。`QuestSummaryChecks` 用 `all`、`GuideQueryChecks` 用第 6 階段、`QuestArcChecks` 用第 64 輪、`QuestOutcomeChecks` 用第 61 輪，另跑 `StoryMapChecks`、`QuestTreeChecks` 與三作 `GameGuideChecks`。成品檢查共 3 次，依第 66 輪方式執行 `WorldBuildChecks`。
+
+以上 25 次執行均退出 0，78 個隔離輸入檔的 SHA-256 前後一致。這次驗到 Windows 編輯器與檔案往返。三作遊戲內讀槽、換裝、另存再讀和還原的歷史紀錄屬於 [v1.0.0](#第六十六輪實機補驗)。本版未逐條實玩 445 條任務，部分攻略仍只有中文。封包的來源提交與 SHA-256 以 [v1.1.0 發行說明](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/releases/tag/v1.1.0) 為準。
+
 ### 任務攻略 Q07-Q40
 
 接續 [PR #55](https://github.com/reaganfue/baldurs-gate-icewind-dale-ee-editor/pull/55) 合併版 `b45e2ad`。開發版補完 316 條整體判讀，保留前 129 條。任務地圖仍有 445 張、2,478 個節點。v1.0.1 的發行檔未變動。

@@ -426,6 +426,16 @@ namespace ThreeRealms
             const string pathHint = @"X:\Test\000000012-Edited\BALDUR.GAM";
             string notice = UiLanguage.EnglishMessage("這份雲端草稿已另存，請先核對本機槽：" + pathHint);
             Need(notice.Contains("already saved") && notice.EndsWith(pathHint), "Cloud retry needs a translated destination");
+            const string busy = "其他修改器正在建立槽位，請稍後再試。";
+            const string full = "沒有可用的本機存檔槽位編號。";
+            var english = new UiLanguage("en");
+            var chinese = new UiLanguage("zh-Hant");
+            string wait = english.Message(busy), limit = english.Message(full);
+            Need(wait.Contains("Another editor") && wait.Contains("try again") &&
+                limit.Contains("slot number") && !limit.Contains("try again") &&
+                chinese.Message(busy)==busy && chinese.Message(full)==full,
+                "Cloud copy must distinguish a busy editor from exhausted slot numbers: " + wait + " / " + limit);
+            Console.WriteLine("PASS local slot contention and slot limit in both languages");
             const string backupPath = @"X:\Test\game";
             string pending = UiLanguage.EnglishMessage("上次整合《龍矛圍城》尚未完成核對。請先保留現況，依使用說明檢查備份，勿重複安裝。\r\n"+backupPath);
             string partial = UiLanguage.EnglishMessage("備份未完成，尚未整合遊戲。請勿使用這份暫存備份還原：\r\n"+backupPath+".partial\r\nlocked");

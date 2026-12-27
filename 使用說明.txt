@@ -2,11 +2,13 @@
 
 適用於 Windows 上的《柏德之門 1：加強版》、《柏德之門 2：加強版》和《冰風之谷：加強版》。各遊戲的存檔、圖鑑語系與自製物品會分開管理。請將「tools」資料夾留在執行檔旁，套用自製物品時會使用隨附的 WeiDU。
 
-遊戲攻略（v1.0.1）
+遊戲攻略（v1.1.0）
 
 啟動後先顯示「遊戲攻略」。左側輸入任務名稱或變數代碼，選擇任務及下拉選單中的節點，再按「任務流程圖…」或「下一步攻略…」。右側輸入人名或腳本代號，按「人物履歷…」或「NPC 關係圖…」。若未收錄關係，可勾選「只看有關係紀錄的人物」改查其他人物。
 
 未選存檔時可先看摘要。選好存檔後可開啟詳情，下一步攻略還需要載入圖鑑。只查攻略無須儲存。也可從「世界狀態與遊戲變數」進入原有查詢。
+
+三款遊戲共 445 張任務圖。選好存檔並載入圖鑑，在「任務流程圖…」把「判斷層級」切到「任務」。若想看某一步的條件，可再切回「節點」。完成單一步驟時，整條任務仍可能進行中。
 
 任務樹會跟著目前選定的存檔槽更新。綠色勾號表示已完成，藍色沙漏是進行中，灰鎖是未觸發，紅色斜線是互斥路線。紫色問號表示證據不足。金色雙框顯示你正在查看的節點。按樹頂「已存進度」回看已存證據，按「下一步」查看建議，有多條路線時可自行選擇。資料過期時先等遊戲存完，再按「立即更新」。遊戲另存新槽後請回主窗重新選槽。
 
@@ -20,7 +22,7 @@
 
 English quick start
 
-Version 1.0.1 opens on Game guide. Search for a quest or variable, then choose a step to see the quest map or next steps. Search for a name or script ID on the right to open an NPC profile or relationship map. Select a save to open details and load game data for next steps.
+Version 1.1.0 opens on Game guide. Search for a quest or variable, then choose a step to see the quest map or next steps. Search for a name or script ID on the right to open an NPC profile or relationship map. Select a save to open details and load game data for next steps. All 445 maps include a summary. In Quest map…, select Quest to check the whole quest.
 
 Extract the whole source ZIP into a new writable folder reserved for the editor on Windows. The launcher clears download marks in that folder and its subfolders. If Windows blocks the launcher itself, verify the ZIP source, use Properties → Unblock → Apply on the ZIP if available, and extract it again into a new folder. Keep src and tools together. Double-click 啟動修改器.cmd to build and start the editor. In the upper right, choose English under 介面語言. Close normally to remember your choice.
 Select Game and Save slot. Choose your installed text language beside Load data. Open World & variables → Story & NPCs → Quest map… and search for @DORN in BGEE. For Teera in Siege of Dragonspear, search for All the Way to the Bank. Open Guide… to compare sources. You can close the guide without saving. English coverage is partial. Untranslated features still show Chinese.
@@ -110,9 +112,9 @@ S 表示對話狀態，R 表示回應。隊員所在地取自存檔，草稿值�
 21. 同代帶入、調整相關紀錄、同段或對話分支條件、跨代繼承與二代物品標記只保留最近一批的復原紀錄。按鈕依操作顯示「復原帶入」、「復原調整」、「復原繼承」或「復原標記」。要撤回時請在儲存、切槽或另改該批項目前操作。回到「變數與事件」選「修改紀錄」可逐筆核對或復原。確定後再按上方儲存按鈕。
 22. 在「劇情與人物」按「任務流程…」，選一條路線。例如搜尋崔斯特，點豺狼人計數，再點協助與未協助的分支。右側會比較已存、草稿、同代對照和參照值。「下一個同值分支」可查其他共用數值的結果。按「前往紀錄」才回到該條件，單純看圖不會改值。
     也可在「變數與事件」選代碼，按「攻略查詢…」。在圖上選篇章、主線、支線、人物、夥伴任務或變數，再選分支和節點。觸發、進展及下一步條件可一起篩選。無法判定時請核對日誌及來源。
-    開著查詢窗存回同槽，流程圖會按已存進度更新。要換槽請回主窗選取。讀取失敗時等存檔完成再按「立即更新」。草稿與對照不計入已存進度。若圖上顯示「舊快照」，只能比對上次讀取結果。
+    開著查詢窗存回同槽，流程圖會按已存進度更新。要換槽請回主窗選取。首次未能讀取時只能查攻略，請等遊戲存完再按「立即更新」。草稿與對照不計入已存進度。若圖上顯示「舊快照」，只能比對上次讀取結果。
     在二代選「跨代繼承」看 13 條匯入條件。選進展「互斥」查另一條路線，選「卡關」看尚缺的條件。按「回到目前進度」可定位建議核對的節點，再開「下一步攻略…」。有衝突時回遊戲核對日誌和對話。
-    想看任務整體進度，請把「判斷層級」改成「任務」。目前 52 條有整體判讀，另 393 條顯示節點摘要。詳細攻略分列已存的節點、任務和草稿。
+    想看任務整體進度，請把「判斷層級」改成「任務」。若數個分支留下相同紀錄，只會顯示能確定的共同進度。詳細攻略分列已存的節點、任務和草稿。
     ・二代兩篇都可搜尋 ZGARODR1JOB。開門、轉輪、交易和封印分開。深淵魔王死亡無法證明戰鬥地點或已獲報酬。
     ・搜尋 ROMANCEVAMPIRE。先看被擄紀錄，再查哪位戀人已淨化、哪位已重逢。多人紀錄衝突時，先查同一槽的日誌。
     ・龍矛搜尋 BD_SDD223，核對卡立德的據點或隊內請託、寶石 MISC33 和贈禮時間。離隊的對話入口不套用隊內計時。
@@ -142,6 +144,7 @@ S 表示對話狀態，R 表示回應。隊員所在地取自存檔，草稿值�
 2. 若來源是 Steam .cloud 副本，按「另存本機新槽…」。到遊戲讀檔畫面選有「編輯副本」字樣的本機槽。
 3. 若修改器提示槽位被外部更新，先記下正在改的數值，再按「重新載入」或 F5，核對後重新輸入。
 4. 若儲存中斷或寫入後無法重讀，先核對輸出位置、原槽、備份及本機新槽。已寫入就重開核對。結果不明時不要重送。重新開啟雲端來源後再次另存可能產生第二槽。
+   若提示其他修改器正在建立槽位，請等它完成後再試。若提示沒有可用的槽位編號，請先核對本機存檔資料夾中最大的槽號，保留原有存檔。
 5. 按「開啟備份」核對遊戲、時間及槽名。路徑中任何一層資料夾以 .partial 結尾，都不可用來還原。關閉遊戲和修改器，將現行槽移到別處保留，再把完整備份槽複製回原存檔根目錄，重新載入核對。只有原先開啟的 GAM 沒有同目錄的 SAV 時，才能只還原 GAM。
 6. 自製物品會影響所有引用相同代碼的槽。套用前另備份完整遊戲安裝及文字表。要復原時關閉遊戲和修改器，先保留現行安裝，再把已核對過的整份安裝備份複製回原位置。龍矛整合請使用安裝目錄旁的完整整合前備份。保留與存檔相符的物品設計、代碼和語系。
 
