@@ -399,6 +399,8 @@ namespace ThreeRealms
             {"目前槽已變更或被占用。請重新核對進度，草稿已保留。","The current save changed or is in use. Review it again. Your draft is intact."},
             {"遊戲或其他程式已變更這個存檔。請重新載入，再套用修改。","The save changed on disk. Reload it before applying your changes again."},
             {"另一個修改器正在儲存同一個槽位。","Another editor is saving this slot."},
+            {"其他修改器正在建立槽位，請稍後再試。","Another editor is creating a local save slot. Wait a moment and try again."},
+            {"沒有可用的本機存檔槽位編號。","No local save slot numbers are available. Check the highest slot number in the save folder."},
             {"備份位置不能在目前的存檔槽裡。","Choose a backup location outside the current slot."},
             {"備份驗證失敗，請檢查可用空間。","Backup verification failed. Check available disk space."},
             {"暫存檔驗證失敗。","Temporary file verification failed."},
