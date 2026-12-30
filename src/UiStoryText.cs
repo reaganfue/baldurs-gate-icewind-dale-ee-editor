@@ -182,6 +182,12 @@ namespace ThreeRealms
         internal string Evidence(string text)
         {
             if(!English || String.IsNullOrEmpty(text)) return text;
+            string translated=Text(text);
+            if(translated!=text) return translated;
+            // Dialogue references can append the original function name to an instruction.
+            int function=text.LastIndexOf('（');
+            if(function>0 && function+1<text.Length && text[function+1]<128 && text.EndsWith("）",StringComparison.Ordinal))
+                return Evidence(text.Substring(0,function))+" ("+text.Substring(function+1,text.Length-function-2)+")";
             if(text.StartsWith("左 ",StringComparison.Ordinal) && text.Contains(Environment.NewLine+"右 "))
             {
                 var sides=text.Split(new[]{Environment.NewLine+"右 "},StringSplitOptions.None);
@@ -199,11 +205,32 @@ namespace ThreeRealms
                     .Replace("未判明指令 #","Unknown instruction #")
                     .Replace("部分判斷、物品參數或擇一範圍未判明，請核對原始條件。","Some checks, items or alternatives are unclear. Verify the source.")
                     .Replace("；",", ").Replace("。",". ");
+            if(text.StartsWith("當 ",StringComparison.Ordinal))
+            {
+                const string gate=" = 0 時，";
+                int at=text.IndexOf(gate,StringComparison.Ordinal);
+                if(at>0) return "If "+text.Substring(2,at-2)+" = 0, "+Evidence(text.Substring(at+gate.Length));
+            }
+            if(text.StartsWith("增減 ",StringComparison.Ordinal) && text.EndsWith(" 並將本值設為 1",StringComparison.Ordinal))
+                return "Adjust "+text.Substring(3).Replace(" 並將本值設為 1"," and set this value to 1");
+            if(text.StartsWith("讀取 ",StringComparison.Ordinal) && text.Contains(" 的當前值並加到 "))
+                return "Read "+text.Substring(3).Replace(" 的當前值並加到 ","'s value and add it to ");
+            if(text.Contains(" 加上 ") && text.EndsWith(" 的當前值",StringComparison.Ordinal))
+                return text.Replace(" 加上 "," plus ").Replace(" 的當前值","'s value");
+            if(text.StartsWith("隨機擲骰",StringComparison.Ordinal))
+                return text.Replace("隨機擲骰","Roll ").Replace("，將結果寫入本值"," and store the result here");
+            if(text.StartsWith("設定隨機長度的計時器，時間參數 ",StringComparison.Ordinal))
+                return text.Replace("設定隨機長度的計時器，時間參數 ","Set a random timer, duration ").Replace(" 至 "," to ");
+            if(text=="檢查計時器的到期時點，對結果取否定") return "Check timer expiration (negated)";
+            text=text.Replace("未辨識的參數","unknown argument");
+            if(text=="調整本值，增量參數 未辨識") return "Adjust value by an unknown amount";
             foreach(var pair in evidencePrefixes)
                 if(text.StartsWith(pair.Key,StringComparison.Ordinal)) return pair.Value+text.Substring(pair.Key.Length);
-            return Text(text);
+            return text;
         }
         static readonly Dictionary<string,string> evidencePrefixes=new Dictionary<string,string> {
+            {"設定實際時間計時器，時間參數 ","Set real-time timer, time argument "},
+            {"調整本值，增量參數 ","Adjust value by "},
             {"設定遊戲時間計時器，時間參數 ","Set game timer, time argument "},
             {"檢查計時器已到期，對結果取否定","Check timer expired (negated)"},
             {"檢查計時器尚未到期，對結果取否定","Check timer not expired (negated)"},

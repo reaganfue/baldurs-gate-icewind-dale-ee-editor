@@ -366,7 +366,7 @@ namespace ThreeRealms
             if (data == null || e.RowIndex < 0 || e.RowIndex >= shown.Count) return;
             var rule = shown[e.RowIndex];
             var row = data.Globals.Find(rule.Key);
-            if (e.ColumnIndex == 0) e.Value = ui.Text(rule.Title);
+            if (e.ColumnIndex == 0) e.Value = ui.Caption(rule.Title);
             else if (e.ColumnIndex == 3) e.Value = comparison == null ? "" : ValueText(comparison.Find(rule.Key));
             else if (e.ColumnIndex == 2) e.Value = ValueText(row);
             else if (npc) e.Value = rule.Key.Substring(StoryCatalog.Death.Length);
@@ -391,7 +391,7 @@ namespace ThreeRealms
             var rule = Selected;
             var row = rule == null ? null : data.Globals.Find(rule.Key);
             var reason = rule == null ? null : Blocked(rule,row);
-            title.Text = ui.Text(rule == null ? "沒有符合的紀錄" : rule.Title);
+            title.Text = ui.Caption(rule == null ? "沒有符合的紀錄" : rule.Title);
             key.Text = rule == null ? "" : rule.Key;
             if (rule == null) info.Text = ui.English ? (data==null ? "Select a save." : "Try a different search or filter.") :
                 data == null ? "請先選擇存檔。" :
@@ -402,9 +402,9 @@ namespace ThreeRealms
                 string related = String.Join("　",rule.Related.Select(name => name + " = " + ValueText(data.Globals.Find(name))));
                 var missing = StoryCatalog.MissingSources(rule,index);
                 var other = comparison == null ? null : comparison.Find(rule.Key);
-                info.Text = ui.English ? (reason==null ? "" : ui.Text(reason)+"\r\n")+ui.Compare(rule,data.Globals,comparison)+
+                info.Text = ui.English ? (reason==null ? "" : ui.Message(reason)+"\r\n")+ui.Compare(rule,data.Globals,comparison)+
                     (comparison!=null && !WorldEntry.CanCompare(row,other) ? "\r\nCannot compare reliably." : "")+
-                    "\r\n"+ui.Text(rule.Description)+(related=="" ? "" : "\r\nRelated: "+related)+"\r\nSources: "+rule.Sources+
+                    "\r\n"+ui.Text(rule.Description)+(related=="" ? "" : "\r\nRelated: "+related)+"\r\nSources: "+ui.Sources(rule.Sources)+
                     (missing==null ? "" : missing.Length==0 ? "\r\nAll listed sources found." :
                     "\r\nDirect references not found: "+String.Join(", ",missing)+". Check your version and mods.") :
                     (reason == null ? "" : reason+"\r\n") + "目前　" + Describe(rule,row) +
@@ -464,7 +464,7 @@ namespace ThreeRealms
                 note = "覆蓋已處理標記可能重複配置物品";
             preview.ForeColor = note == null ? ReferenceUi.Ink : Color.Firebrick;
             string delta = pick == null ? "" : ValueText(row) + " → " + pick.Value + "　";
-            preview.Text = rule == null ? "" : delta + (note != null ? note + (ui.English ? " – check before applying." : "，請核對。") :
+            preview.Text = rule == null ? "" : delta + (note != null ? ui.Text(note) + (ui.English ? " – check before applying." : "，請核對。") :
                 ui.Text(pick == null ? "只更新草稿，儲存後請重新讀檔。" : apply.Enabled ? "只調整此欄位" : "與目前相同"));
         }
         void UpdateDraft(bool revert)

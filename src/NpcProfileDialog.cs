@@ -311,7 +311,7 @@ namespace ThreeRealms
                         var row=new WorldEntry(rule.Key,local.Find(rule.Key),other==null ? null : other.Find(rule.Key),true,null);
                         bool extension=rule!=p.Person && p.Portrait!=null && !p.Portrait.Keys.Contains(rule.Key,StringComparer.OrdinalIgnoreCase);
                         string caption=rule==p.Person ? ui.Text("死亡計數") :
-                            (extension ? (ui.English ? "Linked · " : "延伸｜") : "")+ui.Text(rule.Title);
+                            (extension ? (ui.English ? "Linked · " : "延伸｜") : "")+ui.Caption(rule.Title);
                         if(routes.Contains(rule.Key)) caption=(ui.English ? "Map · " : "流程｜")+caption;
                         int i=grid.Rows.Add(caption,ui.Text(row.OriginalText),ui.Text(row.ValueText),
                             ui.Text(other==null ? "未選對照" : row.ComparisonText));
@@ -346,8 +346,8 @@ namespace ThreeRealms
             }
             key.Text=rule.Key;
             values.Text=ui.Compare(rule,local,other);
-            detail.Text=(ui.English ? ui.Text(rule.Title)+" · " : "")+person.Association(rule,ui.Text)+"\r\n"+
-                ui.Text(rule.Description)+(ui.English ? "\r\nSource: " : "\r\n出處　")+rule.Sources;
+            detail.Text=(ui.English ? ui.Caption(rule.Title)+" · " : "")+person.Association(rule,ui.Text)+"\r\n"+
+                ui.Text(rule.Description)+(ui.English ? "\r\nSource: " : "\r\n出處　")+ui.Sources(rule.Sources);
             status.Text=ui.English ? "Links do not prove order or who killed an NPC." : "關聯供查閱，無法據此推斷事件順序或擊殺者。";
             if(!flow.Enabled && rule!=person.Person) status.Text=ui.English ? "No map. See the record." : "這筆劇情尚未整理流程。可前往紀錄核對條件。";
         }

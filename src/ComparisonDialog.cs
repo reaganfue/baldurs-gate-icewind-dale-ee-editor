@@ -179,7 +179,7 @@ namespace ThreeRealms
                         if (!change.Entry.Matches(query,caption) && !UiLanguage.Matches(change.Entry.Caption,caption)) continue;
                     }
                     var item = change.Entry;
-                    int i = table.Rows.Add(marked,ui.Text(item.Caption),item.Name,ui.Text(item.ValueText),ui.Text(item.ComparisonText),ui.Text(change.ActionText));
+                    int i = table.Rows.Add(marked,ui.Caption(item.Caption),item.Name,ui.Text(item.ValueText),ui.Text(item.ComparisonText),ui.Text(change.ActionText));
                     var row = table.Rows[i];
                     row.Tag = change;
                     if (change.Blocked!=null)
@@ -215,7 +215,7 @@ namespace ThreeRealms
             }
             detail.Text = change.Name + "　" + (ui.Message(change.Blocked) ??
                 (before+" → "+after+(change.Pending ? (ui.English ? "  Replaces draft. Saved value: " : "　將取代先前草稿，存檔原值 ")+ui.Text(change.Entry.OriginalText) : ""))) +
-                "\r\n" + ui.Text(change.Entry.Detail);
+                "\r\n" + ui.Detail(change.Entry.Detail);
         }
 
         void Toggle()

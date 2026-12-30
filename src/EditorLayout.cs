@@ -109,7 +109,7 @@ namespace ThreeRealms
             paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,94));
             paths.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,108));
-            paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,121));
+            paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,174));
             paths.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,101));
             paths.RowStyles.Add(new RowStyle(SizeType.Percent,50));
             paths.RowStyles.Add(new RowStyle(SizeType.Percent,50));
@@ -118,14 +118,20 @@ namespace ThreeRealms
             paths.Controls.Add(ActionButton("選擇遊戲…","BrowseInstall",()=>Browse(true)),2,0);
             languages.AccessibleName="圖鑑語言";
             languages.FormattingEnabled=true;
+            languages.DropDownWidth=250;
             languages.Format+=delegate(object sender,ListControlConvertEventArgs e) {
                 string code=e.ListItem as string;
                 switch(code) {
-                    case "zh_TW": case "zh_Hant": e.Value="繁體中文"; break;
-                    case "zh_CN": case "zh_Hans": e.Value="簡體中文"; break;
+                    case "zh_TW": case "zh_Hant": e.Value=prefs.Ui.English ? "Traditional Chinese" : "繁體中文"; break;
+                    case "zh_CN": case "zh_Hans": e.Value=prefs.Ui.English ? "Simplified Chinese" : "簡體中文"; break;
                     case "en_US": e.Value="English"; break;
                     default:
-                        try { if(code!=null)e.Value=CultureInfo.GetCultureInfo(code.Replace('_','-')).NativeName; }
+                        try
+                    {
+                        if(code==null) break;
+                        var culture=CultureInfo.GetCultureInfo(code.Replace('_','-'));
+                        e.Value=prefs.Ui.English ? culture.EnglishName : culture.NativeName;
+                    }
                         catch(CultureNotFoundException) { e.Value=code; }
                         break;
                 }

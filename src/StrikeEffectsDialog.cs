@@ -124,14 +124,14 @@ namespace ThreeRealms
                 body.SetColumnSpan(detail, 4);
                 body.Controls.Add(spellDescription, 0, 7);
                 body.SetColumnSpan(spellDescription, 4);
-                add = ActionButton("新增效果", AddEffect);
-                update = ActionButton("更新所選", UpdateEffect);
-                remove = ActionButton("移除所選", RemoveEffect);
+                add = ActionButton(ui, "新增效果", AddEffect);
+                update = ActionButton(ui, "更新所選", UpdateEffect);
+                remove = ActionButton(ui, "移除所選", RemoveEffect);
                 body.Controls.Add(add, 1, 8);
                 body.Controls.Add(update, 2, 8);
                 body.Controls.Add(remove, 3, 8);
                 var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Dock = DockStyle.Fill };
-                var confirm = ActionButton("確認變更", delegate { DialogResult = DialogResult.OK; }, true);
+                var confirm = ActionButton(ui, "確認變更", delegate { DialogResult = DialogResult.OK; }, true);
                 body.Controls.Add(cancel, 2, 9);
                 body.Controls.Add(confirm, 3, 9);
                 CancelButton = cancel;

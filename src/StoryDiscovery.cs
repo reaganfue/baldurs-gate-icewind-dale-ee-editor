@@ -69,11 +69,13 @@ namespace ThreeRealms
         readonly string totals;
         bool updating;
 
-        internal StoryDiscovery(Font font,string game,ResourceCatalog catalog,WorldReferences index,GlobalVariables globals)
+        readonly UiLanguage ui;
+        internal StoryDiscovery(Font font,string game,ResourceCatalog catalog,WorldReferences index,GlobalVariables globals,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             Font=font;
             Name="StoryDiscovery";
-            Text="發掘線索  ·  "+game+"  ·  唯讀";
+            Text=ui.Text("發掘線索  ·  ")+game+ui.Text("  ·  唯讀");
             StartPosition=FormStartPosition.CenterParent;
             ShowInTaskbar=false;
             MinimumSize=new Size(850,510);
@@ -84,14 +86,14 @@ namespace ThreeRealms
             this.globals=globals;
             all=DiscoveryCandidate.Collect(game,catalog,index);
             int people=all.Count(x=>x.Person);
-            totals="劇情 "+(all.Length-people)+"  ·  人物 "+people;
+            totals=ui.Text("劇情 ")+(all.Length-people)+ui.Text("  ·  人物 ")+people;
             var layout=ReferenceUi.Table(2);
             layout.Padding=new Padding(12);
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,41));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,59));
             foreach(int h in new[]{38,38,0,62,36})
                 layout.RowStyles.Add(h==0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,h));
-            var heading=ReferenceUi.Caption("  未收錄候選    "+totals+"    ｜    劇情可能是一般旗標，人物可能是怪物或共用代號。");
+            var heading=ReferenceUi.Caption(ui.Text("  未收錄候選    ")+totals+ui.Text("    ｜    劇情可能是一般旗標，人物可能是怪物或共用代號。"));
             heading.BackColor=ReferenceUi.Plum;
             heading.ForeColor=Color.White;
             layout.Controls.Add(heading,0,0);
@@ -100,23 +102,23 @@ namespace ThreeRealms
             bar.Padding=new Padding(0,3,0,0);
             foreach(int w in new[]{123,169,142,0,155})
                 bar.ColumnStyles.Add(w==0 ? new ColumnStyle(SizeType.Percent,100) : new ColumnStyle(SizeType.Absolute,w));
-            kind.Items.AddRange(new object[]{"全部線索","劇情變數","人物代號"});
+            kind.Items.AddRange(new object[]{ui.Text("全部線索"),ui.Text("劇情變數"),ui.Text("人物代號")});
             kind.SelectedIndex=0;
-            source.Items.AddRange(new object[]{"全部來源","有對話引用","有腳本引用","目前僅見生物檔"});
+            source.Items.AddRange(new object[]{ui.Text("全部來源"),ui.Text("有對話引用"),ui.Text("有腳本引用"),ui.Text("目前僅見生物檔")});
             source.SelectedIndex=0;
             bar.Controls.Add(kind,0,0);
             bar.Controls.Add(source,1,0);
-            bar.Controls.Add(ReferenceUi.Caption("代號、名稱或來源"),2,0);
+            bar.Controls.Add(ReferenceUi.Caption(ui.Text("代號、名稱或來源")),2,0);
             bar.Controls.Add(query,3,0);
             bar.Controls.Add(recorded,4,0);
             layout.Controls.Add(bar,0,1);
             layout.SetColumnSpan(bar,2);
             layout.Controls.Add(list,0,2);
             layout.Controls.Add(detail,1,2);
-            var scope=ReferenceUi.Caption((index.Incomplete ? "腳本索引不完整。":"")+
-                (catalog.Warnings.Count>0 ? "圖鑑有 "+catalog.Warnings.Count+" 項讀取警告。":"")+
-                "依本代劇情表、NPC 履歷排除已收錄項。只查已載入的 CRE、主封存及覆寫資料夾的 BCS／DLG 引用。"+
-                "獨立 DLC 腳本、使用者目錄及動態名稱可能遺漏。");
+            var scope=ReferenceUi.Caption((index.Incomplete ? ui.Text("腳本索引不完整。"):"")+
+                (catalog.Warnings.Count>0 ? ui.Text("圖鑑有 ")+catalog.Warnings.Count+ui.Text(" 項讀取警告。"):"")+
+                ui.Text("依本代劇情表、NPC 履歷排除已收錄項。只查已載入的 CRE、主封存及覆寫資料夾的 BCS／DLG 引用。")+
+                ui.Text("獨立 DLC 腳本、使用者目錄及動態名稱可能遺漏。"));
             scope.Name="DiscoveryScope";
             scope.ForeColor=ReferenceUi.Muted;
             layout.Controls.Add(scope,0,3);
@@ -124,7 +126,7 @@ namespace ThreeRealms
             var footer=ReferenceUi.Table(2);
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));
-            var close=ReferenceUi.Button("關閉","DiscoveryClose");
+            var close=ReferenceUi.Button(ui.Text("關閉"),"DiscoveryClose");
             CancelButton=close;
             close.DialogResult=DialogResult.Cancel;
             footer.Controls.Add(count,0,0);
@@ -137,9 +139,20 @@ namespace ThreeRealms
             source.SelectedIndexChanged+=delegate { Filter(); };
             query.TextChanged+=delegate { Filter(); };
             recorded.CheckedChanged+=delegate { Filter(); };
+            ui.BindCaptions(this);
+            list.FormattingEnabled=true;
+            list.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                var hit=e.ListItem as DiscoveryCandidate;
+                if(hit!=null) e.Value=DescribeCandidate(hit);
+            };
             Filter();
         }
 
+        string DescribeCandidate(DiscoveryCandidate hit)
+        {
+            return ui.English ? (hit.Person ? "NPC" : "Story")+"  ·  "+hit.Id+
+                (hit.Title=="" ? "" : "  "+hit.Title) : hit.ToString();
+        }
         void Filter()
         {
             string term=StoryCatalog.Traditional(query.Text.Trim());
@@ -158,8 +171,8 @@ namespace ThreeRealms
                 if(matches.Length!=0) list.SelectedIndex=Math.Max(0,Array.IndexOf(matches,selected));
             }
             finally { list.EndUpdate(); updating=false; }
-            count.Text=matches.Length==0 ? "沒有符合的線索，請調整搜尋或取消篩選。" :
-                "符合 "+matches.Length+" 筆    ｜    僅供查證，不加入正式目錄或修改進度。";
+            count.Text=matches.Length==0 ? ui.Text("沒有符合的線索，請調整搜尋或取消篩選。") :
+                ui.Text("符合 ")+matches.Length+ui.Text(" 筆    ｜    僅供查證，不加入正式目錄或修改進度。");
             Describe();
         }
 
@@ -168,31 +181,31 @@ namespace ThreeRealms
             var hit=list.SelectedItem as DiscoveryCandidate;
             if(hit==null) { detail.Clear(); return; }
             var text=new StringBuilder();
-            text.AppendLine(hit.ToString());
+            text.AppendLine(DescribeCandidate(hit));
             var evidence=new List<string>();
-            if(hit.HasDialogue) evidence.Add("有對話引用（.DLG）");
-            if(hit.HasScript) evidence.Add("有腳本引用（.BCS）");
-            if(hit.CreatureOnly) evidence.Add("目前僅見生物檔（.CRE）");
-            text.AppendLine("本次掃描  ·  "+String.Join("、",evidence));
+            if(hit.HasDialogue) evidence.Add(ui.Text("有對話引用（.DLG）"));
+            if(hit.HasScript) evidence.Add(ui.Text("有腳本引用（.BCS）"));
+            if(hit.CreatureOnly) evidence.Add(ui.Text("目前僅見生物檔（.CRE）"));
+            text.AppendLine(ui.Text("本次掃描  ·  ")+String.Join(ui.Text("、"),evidence));
             if(index.Incomplete || catalog.Warnings.Count>0)
-                text.AppendLine("部分資源未能讀取，可能遺漏其他來源。");
+                text.AppendLine(ui.Text("部分資源未能讀取，可能遺漏其他來源。"));
             var row=globals.Find(hit.Key);
-            text.AppendLine("進度  ·  "+hit.Key+"  ｜  "+(row==null ? "未記錄" :
-                row.ReadOnlyReason!=null ? "無法判讀："+row.ReadOnlyReason :
-                "已存 "+(row.Original.HasValue ? row.Original.ToString() : "未記錄")+
-                (row.Changed ? "  →  草稿 "+(row.Value.HasValue ? row.Value.ToString() : "待刪除") : "")));
-            text.AppendLine(hit.Person ? "死亡紀錄或生物代號無法證明此人已死，也可能對應多個個體。" :
-                "引用只表示遊戲可能讀寫此值，無法證明任務已觸發。");
-            text.AppendLine().AppendLine("來源  ·  "+hit.Files.Length+" 個檔案");
+            text.AppendLine(ui.Text("進度  ·  ")+hit.Key+ui.Text("  ｜  ")+(row==null ? ui.Text("未記錄") :
+                row.ReadOnlyReason!=null ? ui.Text("無法判讀：")+ui.Message(row.ReadOnlyReason) :
+                ui.Text("已存 ")+(row.Original.HasValue ? row.Original.ToString() : ui.Text("未記錄"))+
+                (row.Changed ? ui.Text("  →  草稿 ")+(row.Value.HasValue ? row.Value.ToString() : ui.Text("待刪除")) : "")));
+            text.AppendLine(hit.Person ? ui.Text("死亡紀錄或生物代號無法證明此人已死，也可能對應多個個體。") :
+                ui.Text("引用只表示遊戲可能讀寫此值，無法證明任務已觸發。"));
+            text.AppendLine().AppendLine(ui.Text("來源  ·  ")+hit.Files.Length+ui.Text(" 個檔案"));
             var details=index.Details(hit.Key).ToLookup(r=>r.Source,StringComparer.OrdinalIgnoreCase);
             foreach(string file in hit.Files)
             {
                 string name;
                 if(file.EndsWith(".CRE",StringComparison.OrdinalIgnoreCase) &&
                     catalog.EffectCreatures.TryGetValue(file.Substring(0,file.Length-4),out name))
-                    text.AppendLine(file+"  ·  "+(name.Length==0 ? "無顯示名稱" : StoryCatalog.Traditional(name)));
+                    text.AppendLine(file+"  ·  "+(name.Length==0 ? ui.Text("無顯示名稱") : StoryCatalog.Traditional(name)));
                 else text.AppendLine(file);
-                foreach(var entry in details[file]) text.AppendLine("    "+entry.Kind+"  "+entry.Expression);
+                foreach(var entry in details[file]) text.AppendLine("    "+ui.Text(entry.Kind)+"  "+ui.Evidence(entry.Expression));
             }
             detail.Text=text.ToString();
         }

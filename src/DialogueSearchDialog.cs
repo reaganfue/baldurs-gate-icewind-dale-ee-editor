@@ -29,12 +29,14 @@ namespace ThreeRealms
         internal Func<DialogueRoute,string> Open;
         internal string SelectedName { get; private set; }
 
-        internal DialogueSearchDialog(Font font,WorldReferences index,ResourceCatalog catalog,string slot)
+        readonly UiLanguage ui;
+        internal DialogueSearchDialog(Font font,WorldReferences index,ResourceCatalog catalog,string slot,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             this.index=index;
             this.catalog=catalog;
             Name="DialogueSearchDialog";
-            Text="搜尋對話";
+            Text=ui.Text("搜尋對話");
             Font=font;
             StartPosition=FormStartPosition.CenterParent;
             MinimizeBox=false;
@@ -47,7 +49,7 @@ namespace ThreeRealms
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach(int h in new[]{34,39,31,0,90,42,38})
                 body.RowStyles.Add(h==0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,h));
-            var title=ReferenceUi.Caption("  本機對話　·　"+catalog.Language+"　　　目前槽　"+slot);
+            var title=ReferenceUi.Caption(ui.Text("  本機對話　·　")+catalog.Language+ui.Text("　　　目前槽　")+slot);
             title.BackColor=ReferenceUi.Plum;
             title.ForeColor=Color.White;
             title.AutoEllipsis=true;
@@ -57,13 +59,13 @@ namespace ThreeRealms
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,105));
             mode.Name="DialogueMode";
-            mode.Items.AddRange(new[]{"全部欄位","角色台詞","玩家答覆","對話檔","變數代碼"});
+            mode.Items.AddRange(new[]{ui.Text("全部欄位"),ui.Text("角色台詞"),ui.Text("玩家答覆"),ui.Text("對話檔"),ui.Text("變數代碼")});
             mode.SelectedIndex=0;
             bar.Controls.Add(mode,0,0);
             bar.Controls.Add(query,1,0);
             bar.Controls.Add(find,2,0);
             body.Controls.Add(bar,0,1);
-            body.Controls.Add(ReferenceUi.Caption("輸入一句話、文字編號（如 #2459）、對話檔名或變數代碼。每個回應分開列出。"),0,2);
+            body.Controls.Add(ReferenceUi.Caption(ui.Text("輸入一句話、文字編號（如 #2459）、對話檔名或變數代碼。每個回應分開列出。")),0,2);
             hits.Name="DialogueHits";
             hits.VirtualMode=true;
             hits.RowTemplate.Height=33;
@@ -74,8 +76,8 @@ namespace ThreeRealms
             };
             body.Controls.Add(hits,0,3);
             body.Controls.Add(preview,0,4);
-            var note=ReferenceUi.Caption("沒有全域變數的對話也能搜尋。找到台詞無法證明曾經選過這句或事件一定會發生。\r\n"+
-                index.ReadFailures+"只查安裝內主封存及覆寫資料夾中已讀取的對話。未涵蓋獨立 DLC 封包及使用者資料夾。");
+            var note=ReferenceUi.Caption(ui.Text("沒有全域變數的對話也能搜尋。找到台詞無法證明曾經選過這句或事件一定會發生。\r\n")+
+                index.LocalizedFailures(ui)+ui.Text("只查安裝內主封存及覆寫資料夾中已讀取的對話。未涵蓋獨立 DLC 封包及使用者資料夾。"));
             note.ForeColor=ReferenceUi.Muted;
             note.AutoEllipsis=true;
             body.Controls.Add(note,0,5);
@@ -87,11 +89,12 @@ namespace ThreeRealms
             status.AutoEllipsis=true;
             footer.Controls.Add(status,0,0);
             footer.Controls.Add(open,1,0);
-            var close=ReferenceUi.Button("關閉","CloseDialogueSearch");
+            var close=ReferenceUi.Button(ui.Text("關閉"),"CloseDialogueSearch");
             close.DialogResult=DialogResult.Cancel;
             footer.Controls.Add(close,2,0);
             body.Controls.Add(footer,0,6);
             Controls.Add(body);
+            ui.BindCaptions(this);
             AcceptButton=find;
             CancelButton=close;
             query.TextChanged+=delegate { ResetSearch(); };
@@ -127,14 +130,14 @@ namespace ThreeRealms
             preview.Clear();
             open.Enabled=false;
             find.Enabled=query.Text.Trim().Length!=0;
-            status.Text=find.Enabled ? "按 Enter 或「搜尋」開始查找。" : "請輸入搜尋內容。";
+            status.Text=find.Enabled ? ui.Text("按 Enter 或「搜尋」開始查找。") : ui.Text("請輸入搜尋內容。");
         }
         async void Search()
         {
             ResetSearch();
             if(!find.Enabled) return;
             find.Enabled=false;
-            status.Text="正在搜尋本機對話…";
+            status.Text=ui.Text("正在搜尋本機對話…");
             string text=query.Text.Trim();
             int field=mode.SelectedIndex;
             using(var request=new CancellationTokenSource())
@@ -148,13 +151,13 @@ namespace ThreeRealms
                     hits.RowCount=result.Length;
                     if(result.Length>0) hits.CurrentCell=hits[0,0];
                     Describe();
-                    status.Text=result.Length==0 ? "沒有符合的對話。請檢查圖鑑語系、改用較短的字句或換個搜尋範圍。" :
-                        "找到 "+result.Length+" 筆　雙擊一列查看對話與條件。";
+                    status.Text=result.Length==0 ? ui.Text("沒有符合的對話。請檢查圖鑑語系、改用較短的字句或換個搜尋範圍。") :
+                        ui.Text("找到 ")+result.Length+ui.Text(" 筆　雙擊一列查看對話與條件。");
                 }
                 catch(OperationCanceledException) { if(!request.IsCancellationRequested) throw; }
                 catch(Exception error)
                 {
-                    if(pending==request) status.Text="無法完成搜尋。"+error.Message;
+                    if(pending==request) status.Text=ui.Text("無法完成搜尋。")+ui.Message(error.Message);
                 }
                 finally
                 {
@@ -215,11 +218,11 @@ namespace ThreeRealms
         string Speech(int id)
         {
             string value=catalog.GetSearchableText(id);
-            return "#"+id+"　"+(String.IsNullOrWhiteSpace(value) ? "此語系找不到文字" : value);
+            return "#"+id+"　"+(String.IsNullOrWhiteSpace(value) ? ui.Text("此語系找不到文字") : value);
         }
         string Answer(DialogueRoute route)
         {
-            return route.Transition<0 ? "沒有回應" : route.HasReply ? Speech(route.ReplyText) : "無答覆文字";
+            return route.Transition<0 ? ui.Text("沒有回應") : route.HasReply ? Speech(route.ReplyText) : ui.Text("無答覆文字");
         }
         void Display(object sender,DataGridViewCellValueEventArgs e)
         {
@@ -231,7 +234,7 @@ namespace ThreeRealms
                 case 1: e.Value=item.State+" / "+(item.Transition<0 ? "—" : item.Transition.ToString()); break;
                 case 2: e.Value=Speech(item.ActorText); break;
                 case 3: e.Value=Answer(item); break;
-                case 4: e.Value=String.Join("、",Keys(item).Distinct(StringComparer.OrdinalIgnoreCase)).ToUpperInvariant(); break;
+                case 4: e.Value=String.Join(ui.Text("、"),Keys(item).Distinct(StringComparer.OrdinalIgnoreCase)).ToUpperInvariant(); break;
             }
         }
         DialogueRoute Current
@@ -246,7 +249,7 @@ namespace ThreeRealms
         {
             var item=Current;
             open.Enabled=item!=null;
-            preview.Text=item==null ? "" : "角色台詞　"+Speech(item.ActorText)+"\r\n玩家答覆　"+Answer(item);
+            preview.Text=item==null ? "" : ui.Text("角色台詞　")+Speech(item.ActorText)+ui.Text("\r\n玩家答覆　")+Answer(item);
         }
     }
 }

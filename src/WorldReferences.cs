@@ -303,6 +303,15 @@ namespace ThreeRealms
                     String.Join("、", failures) + "）。" : "";
             }
         }
+        internal string LocalizedFailures(UiLanguage ui)
+        {
+            if(!ui.English || !Incomplete) return ReadFailures;
+            return "Unreadable resources: "+failureCount+" ("+String.Join(", ",failures.Select(ui.Text))+"). ";
+        }
+        internal string LocalizedWarning(UiLanguage ui)
+        {
+            return ui.English ? LocalizedFailures(ui)+ui.Text("僅查安裝內主封存及覆寫資料夾中的 BCS、DLG 已辨識直接引用。未涵蓋獨立 DLC 封包、使用者資料夾及動態產生的名稱。") : Warning;
+        }
         internal string Warning
         {
             get

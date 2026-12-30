@@ -300,8 +300,8 @@ namespace ThreeRealms
             string note=!p.Exact ? "候選位置，不能反推進度" : lines.Length==0 ? "未解析到變數前置，仍須核對遊戲內條件" :
                 !p.Simple ? "只核對單項，整段仍待確認" : "逐項核對此段前置";
             var route=p.Route;
-            string speech=route==null ? "" : "\r\n\r\n"+ui.Text("角色台詞")+"　"+DialogueDialog.Words(catalog,route.ActorText)+
-                (route.HasReply ? "\r\n\r\n"+ui.Text("玩家答覆")+"　"+DialogueDialog.Words(catalog,route.ReplyText) : "");
+            string speech=route==null ? "" : "\r\n\r\n"+ui.Text("角色台詞")+"　"+DialogueDialog.Words(catalog,route.ActorText,ui)+
+                (route.HasReply ? "\r\n\r\n"+ui.Text("玩家答覆")+"　"+DialogueDialog.Words(catalog,route.ReplyText,ui) : "");
             string context=mode.SelectedIndex==0 ? "" : p.Source+"　"+ui.Evidence(p.Label)+"\r\n"+ui.Text(mode.SelectedIndex==1 ?
                 "寫入前的條件可能已改變。現在不符合，仍不能排除這條路徑。" :
                 "只有讀取目前值的單項符合，請再核對其他條件。")+"\r\n";

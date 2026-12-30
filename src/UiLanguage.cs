@@ -435,6 +435,7 @@ namespace ThreeRealms
         static UiLanguage()
         {
             AddCharacterText();
+            AddToolText();
             AddItemText();
             AddItemDialogText();
             AddEffectText();
@@ -454,6 +455,9 @@ namespace ThreeRealms
             AddEffectGuide270To367();
             foreach(var pair in IwdStory.English)
                 if(!story.ContainsKey(pair.Key)) story.Add(pair.Key,pair.Value);
+            AddStoryRules();
+            AddCoastQuests();
+            AddAmnQuests();
         }
 
         internal bool English {get;private set;}
@@ -482,14 +486,68 @@ namespace ThreeRealms
             const string prefix="變數型別 ",suffix=" 無法確認為整數，僅供查閱。";
             if(message.StartsWith(prefix,StringComparison.Ordinal) && message.EndsWith(suffix,StringComparison.Ordinal))
                 return "Unrecognized variable type "+message.Substring(prefix.Length,message.Length-prefix.Length-suffix.Length)+". Read only.";
+            // BackupGame puts the literal staging path on its own line before the cause.
+            if(message.StartsWith(partialBackup,StringComparison.Ordinal))
+            {
+                int cause=message.IndexOf("\r\n",partialBackup.Length,StringComparison.Ordinal);
+                if(cause>=0) return diagnosticPrefixes[partialBackup]+
+                    message.Substring(partialBackup.Length,cause+2-partialBackup.Length)+EnglishMessage(message.Substring(cause+2));
+            }
             foreach(var pair in diagnosticPrefixes)
                 if(message.StartsWith(pair.Key,StringComparison.Ordinal)) return pair.Value+message.Substring(pair.Key.Length);
             string english;
-            return captions.TryGetValue(message,out english) ? english : message;
+            if(captions.TryGetValue(message,out english)) return english;
+            int line=message.IndexOf("\r\n",StringComparison.Ordinal);
+            if(line>0) return EnglishMessage(message.Substring(0,line))+message.Substring(line);
+            foreach(var template in diagnosticTemplates)
+                if(message.StartsWith(template[0],StringComparison.Ordinal) && message.EndsWith(template[1],StringComparison.Ordinal)
+                    && message.Length>=template[0].Length+template[1].Length)
+                    return template[2]+message.Substring(template[0].Length,message.Length-template[0].Length-template[1].Length)+template[3];
+            const string minimum="最低",limit="超出可儲存的範圍。";
+            if(message.StartsWith(minimum,StringComparison.Ordinal) && message.EndsWith(limit,StringComparison.Ordinal) &&
+                message.Length>minimum.Length+limit.Length &&
+                captions.TryGetValue(message.Substring(minimum.Length,message.Length-minimum.Length-limit.Length),out english))
+                return "Minimum "+english+" is outside the supported range.";
+            int range=message.IndexOf("須介於 ",StringComparison.Ordinal);
+            if(range>0 && message.EndsWith("。",StringComparison.Ordinal) && captions.TryGetValue(message.Substring(0,range),out english))
+                return english+" must be between "+message.Substring(range+4).TrimEnd('。').Replace(" 到 "," and ")+".";
+            return message;
         }
+        // Prefix, suffix, English prefix, English suffix. The middle is a literal ID, filename or value.
+        static readonly string[][] diagnosticTemplates={
+            new[]{"WeiDU 語系是 ","。請在圖鑑切換至相同語系再套用。","WeiDU uses ",". Load the same game data language before applying."},
+            new[]{"無法寫入遊戲文字表 ","。請確認檔案可寫入後再試，或勾選「沿用遊戲名稱與說明」套用物品數值。","Cannot write game text table ",". Make the file writable and retry, or choose Keep game name and description to apply stats only."},
+            new[]{"上次套用使用 "," 語系，請先切回該語系完成套用。","The last installation used ",". Switch back to that language to finish."},
+            new[]{"找到既有的 ","。請核對之前的安裝與備份，已停止自動整合。","Found an existing ",". Automatic merge stopped. Check previous installations and backups."},
+            new[]{"備份與整合需要約 "," GB 可用空間。請先釋出空間。","Backup and merge require about "," GB free. Make space first."},
+            new[]{"缺少 tools 中的 ","。請重新完整解壓修改器。","Missing from tools: ",". Extract the entire editor again."},
+            new[]{"《龍矛圍城》缺少索引或 "," 文字表。請核對已安裝的 DLC 與語系。","Siege of Dragonspear lacks an index or the "," text table. Check installed DLC and languages."},
+            new[]{"不支援的遊戲檔案格式，需要 ","。","Unsupported game file format. Expected ","."},
+            new[]{"整合後無法核對物品 ","。","Could not verify this item after merging: ","."},
+            new[]{"玩家資料夾的 "," 文字表優先於遊戲。請先核對玩家文字表，修改器會保留該檔。若只需修改數值，可勾選「沿用遊戲名稱與說明」。",
+                "The user folder's "," text table takes priority. Check this file first. It will be preserved. To apply stats only, keep the game name and description."},
+        };
+        internal string ResourceWarning(string value)
+        {
+            if(!English) return value;
+            int split=value.IndexOf('：');
+            if(split>=0) return value.Substring(0,split)+": "+EnglishMessage(value.Substring(split+1));
+            return EnglishMessage(value).Replace(" 的 BIF 編號超出 chitin.key 範圍。"," has a BIF number outside chitin.key.");
+        }
+        const string partialBackup="備份未完成，尚未整合遊戲。請勿使用這份暫存備份還原：\r\n";
         static readonly Dictionary<string,string> diagnosticPrefixes=new Dictionary<string,string> {
+            {"WeiDU 尚未完成上次套用。請檢視 ","WeiDU did not finish the previous installation. Check "},
+            {"DLC 中缺少 ","Missing from DLC: "},
+            {"DLC 資源過大：","DLC resource too large: "},
+            {"DLC 封存找不到 ","Missing from DLC archive: "},
+            {"找到其他覆寫資源，為避免覆蓋已停止整合。請先核對模組與備份。\r\n","Other overrides found. Merge stopped to avoid overwriting them. Check mods and backups.\r\n"},
+            {"遊戲內含連結資料夾，無法確保備份完整：","Linked folder found. Cannot guarantee a complete backup: "},
+            {"遊戲內含連結檔案，無法確保備份完整：","Linked file found. Cannot guarantee a complete backup: "},
+            {"DLC Merger 未完成整合。請檢視 ","DLC Merger did not finish. Check "},
+            {"WeiDU 未完成套用。請檢視 ","WeiDU installation did not finish. Check "},
+            {"WeiDU 未完成復原。請檢視 ","WeiDU recovery did not finish. Check "},
             {"上次整合《龍矛圍城》尚未完成核對。請先保留現況，依使用說明檢查備份，勿重複安裝。\r\n","The last Siege of Dragonspear merge was not verified. Keep the current files and check the backup. Do not reinstall.\r\n"},
-            {"備份未完成，尚未整合遊戲。請勿使用這份暫存備份還原：\r\n","Backup incomplete. The game was not merged. Do not restore from this partial backup:\r\n"},
+            {partialBackup,"Backup incomplete. The game was not merged. Do not restore from this partial backup:\r\n"},
             {"這份雲端草稿已另存，請先核對本機槽：","This cloud draft was already saved. Check the local slot first: "},
             {"遊戲或其他程式已變更這個存檔。請重新載入，再套用修改。 同時寫入的版本保存在 ","Save changed. Reload before editing. Concurrent version preserved at "},
             {"寫入後槽位再次變更，原始備份位於 ","Save changed again after writing. Original backup: "},
@@ -593,6 +651,12 @@ namespace ThreeRealms
             bar.Controls.Add(heading,0,0);
             bar.Controls.Add(Picker(),1,0);
             return bar;
+        }
+
+        internal static string SlotLabel(Slot slot,bool english)
+        {
+            return english && slot.IsCloud ?
+                System.IO.Path.GetFileNameWithoutExtension(slot.GamPath)+" [Steam Cloud copy]" : slot.Label;
         }
 
         internal string Game(GameProfile game)

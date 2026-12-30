@@ -62,7 +62,7 @@ namespace ThreeRealms
             use.Enabled = false;
             list.Format += delegate(object sender,ListControlConvertEventArgs e) {
                 var slot = (Slot)e.ListItem;
-                e.Value = slot.SavedAt.ToString("yyyy-MM-dd HH:mm") + "　" + slot.PartySize + (ui.English ? " in party  " : " 人　") + slot.Label;
+                e.Value = slot.SavedAt.ToString("yyyy-MM-dd HH:mm") + "　" + slot.PartySize + (ui.English ? " in party  " : " 人　") + UiLanguage.SlotLabel(slot,ui.English);
             };
             list.SelectedIndexChanged += delegate {
                 var slot = list.SelectedItem as Slot;
@@ -95,7 +95,7 @@ namespace ThreeRealms
             }
             catch (Exception e)
             {
-                if (!IsDisposed) status.Text = (ui.English ? "Search failed. Browse for a save. " : "自動尋找失敗，仍可另選檔案。") + e.Message;
+                if (!IsDisposed) status.Text = (ui.English ? "Search failed. Browse for a save. " : "自動尋找失敗，仍可另選檔案。") + ui.Message(e.Message);
             }
         }
         void Choose(string path)

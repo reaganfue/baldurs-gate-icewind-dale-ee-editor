@@ -121,10 +121,12 @@ namespace ThreeRealms
             };
             var flows=QuestFlow.For(game);
             var rules=StoryCatalog.Story(game).ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
+            // Keep the earlier landmark checks and cover every other path, including shared rules.
+            foreach(string title in titles) flows.Single(f=>f.Title==title);
             var gaps=new List<string>();
-            foreach(string title in titles)
+            foreach(var flow in flows)
             {
-                var flow=flows.Single(f=>f.Title==title);
+                string title=flow.Title;
                 var fields=new List<string>{flow.Title,flow.Summary};
                 foreach(var step in flow.Steps)
                 {
@@ -137,7 +139,7 @@ namespace ThreeRealms
                         gaps.Add(title+" / "+source);
             }
             if(gaps.Count!=0) Console.WriteLine("FAIL {0} incomplete quest fields {1}, first {2}",game,gaps.Count,gaps.First());
-            else Console.WriteLine("PASS {0} complete English quest paths {1}",game,titles.Length);
+            else Console.WriteLine("PASS {0} complete English quest paths {1}",game,flows.Length);
             return gaps.Count==0;
         }
 
@@ -211,10 +213,19 @@ namespace ThreeRealms
                 }
             }
             if(args.Contains("--strict") && Missing.Count!=0) return 1;
-            // Eight new steps add 24 fields. The complete Keep path removes 70 gaps.
+            var brage=first["BRAGERIDDLE"];
+            if(!UiLanguage.Matches(brage.Title,"Brage") || !UiLanguage.Matches(brage.Title,"布雷吉") ||
+                !English.Text(brage.Description).Contains("death") || !English.Text(brage.Label(1)).Contains("Correct") ||
+                !English.Text(brage.Label(3)).Contains("hostile") ||
+                !English.Text(second["BD_SOD_IMPORT_10"].Title).Contains("Buckler of the Fist +2"))
+            {
+                Console.WriteLine("FAIL bilingual search, Brage outcomes or imported item name");
+                return 1;
+            }
+            // Enforce zero missing fields even without --strict.
             // IWDEE checks its own catalog in IwdStoryChecks.
-            if(total!=13467 || Missing.Count!=8585 || English.Text("死亡計數為零")!="Death count is zero" ||
-                fingerprint!="55CCF386C9B25931EB1DC261CC383035FA7497E73E263D5752F0EF10878B6A71")
+            if(total!=13467 || Missing.Count!=0 || English.Text("死亡計數為零")!="Death count is zero" ||
+                fingerprint!="E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855")
             {
                 Console.WriteLine("FAIL source field count or translation gaps changed. Review --list against the previous revision.");
                 return 1;

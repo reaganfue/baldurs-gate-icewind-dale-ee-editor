@@ -114,8 +114,8 @@ namespace ThreeRealms
                 body.Controls.Add(charges, 1, 2);
                 body.Controls.Add(Caption("耗盡時"), 0, 3);
                 body.Controls.Add(depletion, 1, 3);
-                update = ActionButton("更新使用設定", delegate { UpdateSkill(); });
-                remove = ActionButton("移除技能", RemoveSkill);
+                update = ActionButton(ui, "更新使用設定", delegate { UpdateSkill(); });
+                remove = ActionButton(ui, "移除技能", RemoveSkill);
                 body.Controls.Add(update, 2, 2);
                 body.SetColumnSpan(update, 2);
                 body.Controls.Add(remove, 2, 3);
@@ -127,8 +127,8 @@ namespace ThreeRealms
                 body.Controls.Add(Caption("技能範本"), 0, 5);
                 donors.MaxDropDownItems = 14;
                 body.Controls.Add(donors, 1, 5);
-                add = ActionButton("新增技能", AddSkill);
-                replace = ActionButton("取代所選", ReplaceSkill);
+                add = ActionButton(ui, "新增技能", AddSkill);
+                replace = ActionButton(ui, "取代所選", ReplaceSkill);
                 body.Controls.Add(add, 2, 5);
                 body.Controls.Add(replace, 3, 5);
                 var note = Caption("新增或取代技能預設不限次數。穿戴後可在遊戲的「使用物品」選擇技能。");
@@ -137,7 +137,7 @@ namespace ThreeRealms
                 body.Controls.Add(note, 0, 6);
                 body.SetColumnSpan(note, 4);
                 var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Dock = DockStyle.Fill };
-                var confirm = ActionButton("確認變更", ConfirmChanges, true);
+                var confirm = ActionButton(ui, "確認變更", ConfirmChanges, true);
                 body.Controls.Add(cancel, 2, 7);
                 body.Controls.Add(confirm, 3, 7);
                 CancelButton = cancel;

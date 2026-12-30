@@ -28,16 +28,18 @@ namespace ThreeRealms
         bool binding;
         internal string SelectedName { get; private set; }
 
+        readonly UiLanguage ui;
         internal SectionDialog(Font font,ReferenceSection[] sections,WorldReference focus,
             Func<string,WorldEntry> lookup,string slot,string comparison,
-            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit)
+            Func<string,StoryRule> findRule,Func<Form,ReferenceSection,StoryRule,string> edit,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             this.lookup=lookup;
             this.findRule=findRule;
             this.sections=sections;
             this.focus=focus;
             Name="SectionDialog";
-            Text="同段條件　｜　"+focus.Source;
+            Text=ui.Text("同段條件　｜　")+focus.Source;
             Font=font;
             StartPosition=FormStartPosition.CenterParent;
             MinimizeBox=false;
@@ -50,8 +52,8 @@ namespace ThreeRealms
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach(int h in new[]{34,39,0,86,46,36})
                 body.RowStyles.Add(h==0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,h));
-            var title=ReferenceUi.Caption("  "+focus.Source+"　　　目前槽　"+slot+
-                (comparison==null ? "" : "　　　同代對照　"+comparison));
+            var title=ReferenceUi.Caption("  "+focus.Source+ui.Text("　　　目前槽　")+slot+
+                (comparison==null ? "" : ui.Text("　　　同代對照　")+comparison));
             title.AutoEllipsis=true;
             title.BackColor=ReferenceUi.Plum;
             title.ForeColor=Color.White;
@@ -59,13 +61,13 @@ namespace ThreeRealms
             var choose=ReferenceUi.Table(2);
             choose.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,155));
             choose.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            choose.Controls.Add(ReferenceUi.Caption("引用位置（共 "+sections.Length+" 段）"),0,0);
+            choose.Controls.Add(ReferenceUi.Caption(ui.Text("引用位置（共 ")+sections.Length+ui.Text(" 段）")),0,0);
             picker.Name="SectionPicker";
             foreach (var section in sections)
             {
                 var others=section.Conditions.Where(c=>c.Instruction!=focus).Select(c=>c.Name)
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(3);
-                picker.Items.Add(section.Label+"　·　"+section.Conditions.Length+" 條判斷　"+String.Join("、",others));
+                picker.Items.Add(ui.Evidence(section.Label)+"　·　"+section.Conditions.Length+ui.Text(" 條判斷　")+String.Join(ui.Text("、"),others));
             }
             choose.Controls.Add(picker,1,0);
             body.Controls.Add(choose,0,1);
@@ -79,7 +81,7 @@ namespace ThreeRealms
             actions.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
             actions.RowTemplate.MinimumHeight=31;
             actions.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
-            var triggers=new TabPage("條件判斷");
+            var triggers=new TabPage(ui.Text("條件判斷"));
             triggers.Controls.Add(list);
             responses.Controls.Add(actions);
             pages.TabPages.Add(triggers);
@@ -94,13 +96,15 @@ namespace ThreeRealms
             footer.Controls.Add(hint,0,0);
             footer.Controls.Add(open,1,0);
             footer.Controls.Add(right,2,0);
-            var back=ReferenceUi.Button("返回引用","BackToReferences");
+            var back=ReferenceUi.Button(ui.Text("返回引用"),"BackToReferences");
             back.DialogResult=DialogResult.Cancel;
             CancelButton=back;
             footer.Controls.Add(adjust,3,0);
             footer.Controls.Add(back,4,0);
             body.Controls.Add(footer,0,5);
             Controls.Add(body);
+            ui.BindCaptions(this);
+            ui.BindCaptions(responses); // Attached only when the selected block has actions.
             picker.SelectedIndexChanged+=delegate { Populate(); };
             list.CurrentCellChanged+=delegate { if(!binding) Describe(); };
             actions.CurrentCellChanged+=delegate { if(!binding) Describe(); };
@@ -154,7 +158,7 @@ namespace ThreeRealms
                     var rule=condition.Instruction;
                     var entry=lookup(condition.Name);
                     var result=new ReferenceResult(rule,entry,lookup);
-                    var row=list.Rows[list.Rows.Add(entry.Name,rule.Expression,result.SavedText,result.DraftText,result.OtherText)];
+                    var row=list.Rows[list.Rows.Add(entry.Name,ui.Evidence(rule.Expression),ui.Evidence(result.SavedText),ui.Evidence(result.DraftText),ui.Evidence(result.OtherText))];
                     row.Tag=condition;
                     if (rule==focus) selected=row.Index;
                     if (result.Changed) row.Cells[3].Style.BackColor=ReferenceUi.Gold;
@@ -166,8 +170,8 @@ namespace ThreeRealms
                 foreach(var action in ActiveSection.Actions)
                 {
                     var entry=lookup(action.Name);
-                    var row=actions.Rows[actions.Rows.Add(action.Response,entry.Name,action.Instruction.Expression,
-                        entry.OriginalText,entry.ValueText,entry.ComparisonText)];
+                    var row=actions.Rows[actions.Rows.Add(action.Response,entry.Name,ui.Evidence(action.Instruction.Expression),
+                        ui.Text(entry.OriginalText),ui.Text(entry.ValueText),ui.Text(entry.ComparisonText))];
                     row.Tag=action;
                     if (entry.Changed) row.Cells[4].Style.BackColor=ReferenceUi.Gold;
                     if (entry.Differs) row.Cells[5].Style.BackColor=Color.FromArgb(219,237,249);
@@ -175,7 +179,7 @@ namespace ThreeRealms
                 }
                 if(actions.RowCount>0)
                 {
-                    responses.Text="腳本動作（"+actions.RowCount+"）";
+                    responses.Text=ui.Text("腳本動作（")+actions.RowCount+ui.Text("）");
                     if(!pages.TabPages.Contains(responses)) pages.TabPages.Add(responses);
                     actions.CurrentCell=actions[0,response];
                 }
@@ -186,14 +190,14 @@ namespace ThreeRealms
         }
         string Values(string key)
         {
-            return Values(lookup(key),list.Columns[4].Visible);
+            return Values(lookup(key),list.Columns[4].Visible,ui);
         }
-        internal static string Values(WorldEntry row,bool compare)
+        internal static string Values(WorldEntry row,bool compare,UiLanguage ui)
         {
-            return row.Name+"　"+row.Caption+"　　已存 "+row.OriginalText+"　→　草稿 "+row.ValueText+
-                (compare ? "　　對照 "+row.ComparisonText : "")+
-                (row.Local!=null && row.Local.ReadOnlyReason!=null ? "\r\n目前槽　"+row.Local.ReadOnlyReason : "")+
-                (row.Compared!=null && row.Compared.ReadOnlyReason!=null ? "\r\n同代對照　"+row.Compared.ReadOnlyReason : "");
+            return row.Name+"　"+ui.Caption(row.Caption)+ui.Text("　　已存 ")+ui.Text(row.OriginalText)+ui.Text("　→　草稿 ")+ui.Text(row.ValueText)+
+                (compare ? ui.Text("　　對照 ")+ui.Text(row.ComparisonText) : "")+
+                (row.Local!=null && row.Local.ReadOnlyReason!=null ? ui.Text("\r\n目前槽　")+ui.Message(row.Local.ReadOnlyReason) : "")+
+                (row.Compared!=null && row.Compared.ReadOnlyReason!=null ? ui.Text("\r\n同代對照　")+ui.Message(row.Compared.ReadOnlyReason) : "");
         }
         void Describe()
         {
@@ -201,23 +205,23 @@ namespace ThreeRealms
             if(ViewingActions)
             {
                 var action=actions.CurrentRow==null ? null : actions.CurrentRow.Tag as SectionAction;
-                detail.Text=action==null ? "" : Values(action.Name)+"\r\n回應 "+action.Response+"　"+action.Instruction.Expression;
+                detail.Text=action==null ? "" : Values(action.Name)+ui.Text("\r\n回應 ")+action.Response+"　"+ui.Evidence(action.Instruction.Expression);
                 open.Enabled=action!=null;
-                open.Text=open.AccessibleName="前往動作變數";
-                note.Text="只列出這條腳本規則中可辨識的全域變數寫入。不同回應可能擇一執行，同一回應可多次改動同一變數。\r\n已存及草稿是目前的值。查閱動作不會執行腳本，也不會套用其結果。";
-                hint.Text="腳本動作僅供查閱。";
+                open.Text=open.AccessibleName=ui.Text("前往動作變數");
+                note.Text=ui.Text("只列出這條腳本規則中可辨識的全域變數寫入。不同回應可能擇一執行，同一回應可多次改動同一變數。\r\n已存及草稿是目前的值。查閱動作不會執行腳本，也不會套用其結果。");
+                hint.Text=ui.Text("腳本動作僅供查閱。");
                 return;
             }
             adjust.Enabled=EditableRule()!=null;
-            hint.Text=adjust.Enabled ? "可逐列調整有中文選項的條件。" : "本段沒有中文選項，可前往變數查閱。";
-            note.Text="只列出同一條件段內可辨識的變數判斷。各列獨立核對，可能另有「或」、持有物品或人物狀態等條件。\r\n"+
-                "「—」表示無法直接求值。即使每列都符合，也無法保證觸發事件。";
+            hint.Text=adjust.Enabled ? ui.Text("可逐列調整有中文選項的條件。") : ui.Text("本段沒有中文選項，可前往變數查閱。");
+            note.Text=ui.Text("只列出同一條件段內可辨識的變數判斷。各列獨立核對，可能另有「或」、持有物品或人物狀態等條件。\r\n")+
+                ui.Text("「—」表示無法直接求值。即使每列都符合，也無法保證觸發事件。");
             var row=Current;
             bool pair=row!=null && row.Instruction.IsPair;
             open.Enabled=row!=null;
-            open.Text=open.AccessibleName=pair ? "前往左側變數" : "前往選定紀錄";
+            open.Text=open.AccessibleName=pair ? ui.Text("前往左側變數") : ui.Text("前往選定紀錄");
             right.Enabled=pair;
-            detail.Text=row==null ? "" : pair ? "左　"+Values(row.Instruction.LeftKey)+"\r\n右　"+Values(row.Instruction.RightKey) :
+            detail.Text=row==null ? "" : pair ? ui.Text("左　")+Values(row.Instruction.LeftKey)+ui.Text("\r\n右　")+Values(row.Instruction.RightKey) :
                 Values(row.Name);
         }
         void Navigate(bool toRight)

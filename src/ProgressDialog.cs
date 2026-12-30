@@ -34,16 +34,18 @@ namespace ThreeRealms
         internal Func<Task<WorldReferences>> LoadSources;
         internal Func<string,string> BrowseSources;
 
+        readonly UiLanguage ui;
         internal ProgressDialog(Font font,string slot,string comparison,IEnumerable<WorldEntry> rows,
-            StoryRule[] story,Func<string,StoryRule> find,WorldReferences references,bool available)
+            StoryRule[] story,Func<string,StoryRule> find,WorldReferences references,bool available,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             canScan=available;
             index=references;
             entries=rows;
             rules=story;
             lookup=find;
             Name="ProgressDialog";
-            Text="檢查進度";
+            Text=ui.Text("檢查進度");
             StartPosition=FormStartPosition.CenterParent;
             Font=font;
             MinimizeBox=false;
@@ -56,7 +58,7 @@ namespace ThreeRealms
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach(int height in new[]{34,34,36,-43,42,-57,36,40})
                 body.RowStyles.Add(height<0 ? new RowStyle(SizeType.Percent,-height) : new RowStyle(SizeType.Absolute,height));
-            var title=ReferenceUi.Caption("  目前進度　"+slot+(comparison==null ? "" : "　　　唯讀對照　"+comparison));
+            var title=ReferenceUi.Caption(ui.Text("  目前進度　")+slot+(comparison==null ? "" : ui.Text("　　　唯讀對照　")+comparison));
             title.AutoEllipsis=true;
             title.BackColor=ReferenceUi.Plum;
             title.ForeColor=Color.White;
@@ -72,7 +74,7 @@ namespace ThreeRealms
             group.Items.AddRange(new[]{"本次摘要","待儲存","分支重疊","已解除","未對照","無法判讀","全部分支"});
             group.SelectedIndex=0;
             filters.Controls.Add(group,0,0);
-            filters.Controls.Add(ReferenceUi.Caption("名稱或代碼"),1,0);
+            filters.Controls.Add(ReferenceUi.Caption(ui.Text("名稱或代碼")),1,0);
             filters.Controls.Add(search,2,0);
             shown.TextAlign=ContentAlignment.MiddleCenter;
             filters.Controls.Add(shown,3,0);
@@ -104,10 +106,10 @@ namespace ThreeRealms
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,134));
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,142));
             buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,94));
-            var close=ReferenceUi.Button("關閉","ReviewClose");
+            var close=ReferenceUi.Button(ui.Text("關閉"),"ReviewClose");
             close.DialogResult=DialogResult.Cancel;
             CancelButton=close;
-            buttons.Controls.Add(ReferenceUi.Caption("檢查只供核對，分支重疊不代表進度有誤。"),0,0);
+            buttons.Controls.Add(ReferenceUi.Caption(ui.Text("檢查只供核對，分支重疊不代表進度有誤。")),0,0);
             buttons.Controls.Add(related,1,0);
             buttons.Controls.Add(open,2,0);
             buttons.Controls.Add(close,3,0);
@@ -128,6 +130,8 @@ namespace ThreeRealms
                 else Inspect(field.Name);
             };
             search.TextChanged+=delegate { Filter(null); };
+            ui.BindCaptions(this);
+            ui.Format(group);
             group.SelectedIndexChanged+=delegate { Filter(null); };
             Inspect(null);
         }
@@ -143,9 +147,9 @@ namespace ThreeRealms
             if (index!=null && !group.Items.Contains("判斷改變")) group.Items.Add("判斷改變");
             results=ProgressReview.Inspect(entries,rules).OrderByDescending(i=>i.Overlap)
                 .ThenByDescending(i=>i.Resolved).ThenByDescending(i=>i.Changed).ToArray();
-            counts.Text="待儲存 "+results.Count(r=>r.Changed)+" 筆　　分支重疊 "+results.Count(r=>r.Overlap)+
-                " 組　　已解除 "+results.Count(r=>r.Resolved)+" 組　　未對照 "+results.Count(r=>r.Unknown)+
-                " 筆　　無法判讀 "+results.Count(r=>r.Unreadable)+" 筆";
+            counts.Text=ui.Text("待儲存 ")+results.Count(r=>r.Changed)+ui.Text(" 筆　　分支重疊 ")+results.Count(r=>r.Overlap)+
+                ui.Text(" 組　　已解除 ")+results.Count(r=>r.Resolved)+ui.Text(" 組　　未對照 ")+results.Count(r=>r.Unknown)+
+                ui.Text(" 筆　　無法判讀 ")+results.Count(r=>r.Unreadable)+ui.Text(" 筆");
             Filter(keep);
         }
         void Filter(string keep)
@@ -159,10 +163,10 @@ namespace ThreeRealms
                 int selected=-1;
                 foreach (var item in results)
                 {
-                    if (group.Text=="判斷改變" && (!item.Changed || !Conditions(item.Fields[0]).Any(r=>r.Changed))) continue;
-                    if (!item.Includes(group.Text) || (item.Title.IndexOf(caption,StringComparison.OrdinalIgnoreCase)<0 &&
+                    if ((string)group.SelectedItem=="判斷改變" && (!item.Changed || !Conditions(item.Fields[0]).Any(r=>r.Changed))) continue;
+                    if (!item.Includes((string)group.SelectedItem) || (!UiLanguage.Matches(item.Title,caption) && ui.Caption(item.Title).IndexOf(query,StringComparison.OrdinalIgnoreCase)<0 &&
                         !item.Fields.Any(f=>f.Matches(query,caption)))) continue;
-                    var row=list.Rows[list.Rows.Add(item.Category,item.Title,item.Saved,item.Draft,item.State)];
+                    var row=list.Rows[list.Rows.Add(ui.Text(item.Category),ui.Caption(item.Title),ui.ProgressCount(item.Saved),ui.ProgressCount(item.Draft),ui.Text(item.State))];
                     row.Tag=item;
                     if (item.Overlap || item.Unreadable) row.Cells[4].Style.BackColor=ReferenceUi.Gold;
                     if (previous!=null && item.Group==previous.Group && item.Fields.Any(f=>f.Name==keep))
@@ -172,7 +176,7 @@ namespace ThreeRealms
                         selected=row.Index;
                 }
                 if (list.RowCount>0) list.CurrentCell=list[0,Math.Max(0,selected)];
-                shown.Text="顯示 "+list.RowCount+" 項";
+                shown.Text=ui.Text("顯示 ")+list.RowCount+ui.Text(" 項");
             }
             finally { binding=false; }
             ShowFields(keep);
@@ -184,14 +188,14 @@ namespace ThreeRealms
             try
             {
                 detail.Rows.Clear();
-                note.Text="這個分類和搜尋條件下沒有符合的紀錄。";
+                note.Text=ui.Text("這個分類和搜尋條件下沒有符合的紀錄。");
                 if (item!=null)
                 {
                     var first=item.Fields[0];
-                    note.Text=item.Group!=null ? "同組有兩項以上等於 "+item.Group.Value+
-                        " 時列為重疊。只計算目前進度可判讀的欄位。" :
-                        item.Unreadable ? first.Local.ReadOnlyReason : item.Unknown ?
-                        "此值沒有對應的中文階段，請核對遊戲版本與模組。原數字會保留。" : first.Detail;
+                    note.Text=item.Group!=null ? ui.Text("同組有兩項以上等於 ")+item.Group.Value+
+                        ui.Text(" 時列為重疊。只計算目前進度可判讀的欄位。") :
+                        item.Unreadable ? ui.Message(first.Local.ReadOnlyReason) : item.Unknown ?
+                        ui.Text("此值沒有對應的中文階段，請核對遊戲版本與模組。原數字會保留。") : ui.Detail(first.Detail);
                     string query=search.Text.Trim(), caption=StoryCatalog.Query(query);
                     var match=item.Fields.FirstOrDefault(f=>f.Name==keep) ??
                         item.Fields.FirstOrDefault(f=>String.Equals(f.Name,query,StringComparison.OrdinalIgnoreCase)) ??
@@ -201,10 +205,10 @@ namespace ThreeRealms
                     foreach (var field in item.Fields)
                     {
                         var rule=lookup(field.Name);
-                        string description=ProgressReview.Invalid(field) ? field.Local.ReadOnlyReason :
-                            !field.Value.HasValue ? field.ValueText : rule==null ? "原始數值" : rule.Describe(field.Value);
-                        var row=detail.Rows[detail.Rows.Add(field.Caption,field.Name,field.OriginalText,field.ValueText,
-                            field.ComparisonText,description)];
+                        string description=ProgressReview.Invalid(field) ? ui.Message(field.Local.ReadOnlyReason) :
+                            !field.Value.HasValue ? ui.Text(field.ValueText) : rule==null ? ui.Text("原始數值") : ui.Describe(rule,field.Value);
+                        var row=detail.Rows[detail.Rows.Add(ui.Caption(field.Caption),field.Name,ui.Text(field.OriginalText),ui.Text(field.ValueText),
+                            ui.Text(field.ComparisonText),description)];
                         row.Tag=field;
                         if (field.Changed) row.Cells[3].Style.BackColor=ReferenceUi.Gold;
                         if (field==match) selected=row.Index;
@@ -222,10 +226,10 @@ namespace ThreeRealms
             var rule=field==null ? null : lookup(field.Name);
             related.Enabled=rule!=null && !ProgressReview.Invalid(field) && StoryCatalog.RelatedKeys(rule).Any();
             sources.Enabled=!loading && (index==null ? canScan : open.Enabled);
-            sources.AccessibleName=sources.Text=loading ? "查詢中…" : index==null ? "載入腳本索引" : "查看引用…";
-            impact.Text=loading ? "正在讀取遊戲腳本與對話…" :
-                index==null ? (canScan ? "尚未載入腳本索引。載入後可篩選「判斷改變」。" : "請先載入遊戲圖鑑，才能檢查腳本條件。") :
-                (index.Incomplete ? "部分資源無法讀取。　" : "")+(field==null ? "" : DescribeImpact(field));
+            sources.AccessibleName=sources.Text=loading ? ui.Text("查詢中…") : index==null ? ui.Text("載入腳本索引") : ui.Text("查看引用…");
+            impact.Text=loading ? ui.Text("正在讀取遊戲腳本與對話…") :
+                index==null ? (canScan ? ui.Text("尚未載入腳本索引。載入後可篩選「判斷改變」。") : ui.Text("請先載入遊戲圖鑑，才能檢查腳本條件。")) :
+                (index.Incomplete ? ui.Text("部分資源無法讀取。　") : "")+(field==null ? "" : DescribeImpact(field));
         }
         IEnumerable<ReferenceResult> Conditions(WorldEntry field)
         {
@@ -239,17 +243,17 @@ namespace ThreeRealms
         string DescribeImpact(WorldEntry field)
         {
             var conditions=Conditions(field).ToArray();
-            if (conditions.Length==0) return "未找到可直接核對的整數判斷。";
-            if (ProgressReview.Invalid(field)) return "目前值無法判讀，無法核對條件變化。";
+            if (conditions.Length==0) return ui.Text("未找到可直接核對的整數判斷。");
+            if (ProgressReview.Invalid(field)) return ui.Text("目前值無法判讀，無法核對條件變化。");
             if (!field.Original.HasValue || !field.Value.HasValue)
-                return "已存 "+field.OriginalText+" → 草稿 "+field.ValueText+"，無法比較前後判斷。";
+                return ui.Text("已存 ")+ui.Text(field.OriginalText)+ui.Text(" → 草稿 ")+ui.Text(field.ValueText)+ui.Text("，無法比較前後判斷。");
             int yes=conditions.Count(r=>r.Changed && r.Draft==true);
             int no=conditions.Count(r=>r.Changed && r.Draft==false);
             int unknown=conditions.Count(r=>!r.Saved.HasValue || !r.Draft.HasValue);
-            string change=yes+no!=0 ? "變為符合 "+yes+" 條　　不再符合 "+no+" 條" :
-                unknown==0 ? "結果未變" : unknown==conditions.Length ? "" : "可比較的結果未變";
-            return "單條數值判斷 "+conditions.Length+" 條　　"+change+
-                (unknown==0 ? "" : "　無法比較 "+unknown+" 條");
+            string change=yes+no!=0 ? ui.Text("變為符合 ")+yes+ui.Text(" 條　　不再符合 ")+no+ui.Text(" 條") :
+                unknown==0 ? ui.Text("結果未變") : unknown==conditions.Length ? "" : ui.Text("可比較的結果未變");
+            return ui.Text("單條數值判斷 ")+conditions.Length+ui.Text(" 條　　")+change+
+                (unknown==0 ? "" : ui.Text("　無法比較 ")+unknown+ui.Text(" 條"));
         }
         internal async Task LoadIndex()
         {

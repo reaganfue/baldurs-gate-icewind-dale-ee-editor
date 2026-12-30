@@ -14,10 +14,10 @@
 
 繁中與英文介面
 
-右上角「介面語言」選 English 即時換語。要切回繁中，在 Interface 選「繁體中文」。正常關閉後記住選擇。個人履歷、任務流程及下一步攻略也能直接切換。這只改顯示，不會替你儲存草稿或更換圖鑑。遊戲台詞仍用「載入圖鑑」旁選取的語系。未翻譯內容維持原文。
+右上角「介面語言」選 English 即時換語。要切回繁中，在 Interface 選「繁體中文」。正常關閉後記住選擇。個人履歷、關係圖、任務流程及下一步攻略也能直接切換。這只改顯示，不會替你儲存草稿或更換圖鑑。遊戲台詞仍用「載入圖鑑」旁選取的語系。自訂文字、路徑和遊戲代碼保持原樣。
 
 選隊員用 Party，編輯背包用 Inventory，查物品和帶入範本用 Items，編輯設計用 Item design，查看或修改加成用 Bonuses。換語後保留已選對象和輸入文字。本機完整槽用 Save，Steam 完整副本用 Save copy… 另存本機新槽。
-在任務流程搜尋 The Rise of Sarevok 或 Finding Irenicus in Hell。兩代已收錄的 462 筆人物簡介有英文，另有 47 張流程的英文步驟與條件。物品設計按 Edit effects…，選擇效果後按 Edit effect…，勾選 Advanced fields 查參數、原有代碼與警告。
+在任務流程搜尋 The Rise of Sarevok 或 Finding Irenicus in Hell。兩代已收錄的 462 筆人物簡介有英文，一代 213 張、二代 179 張流程均含英文步驟與條件。物品設計按 Edit effects…，選擇效果後按 Edit effect…，勾選 Advanced fields 查參數、原有代碼與警告。
 冰風之谷三篇均可在任務流程選單切換。從個人履歷搜尋 Hjollder、Larrel 或 Hobart Stubbletoes，再按「此人任務…」。需要比對遊戲原文時，請先載入圖鑑。
 
 English quick start

@@ -45,9 +45,9 @@ namespace ThreeRealms
                 body.Controls.Add(modes,1,1);
                 var cancel = new Button {Text="取消",Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel};
                 body.Controls.Add(cancel,0,2);
-                var ok = ActionButton("確認變更", delegate {
+                var ok = ActionButton(ui, "確認變更", delegate {
                     try { charges.Commit(); form.DialogResult=DialogResult.OK; }
-                    catch (InvalidDataException ex) { MessageBox.Show(form,ex.Message,form.Text); }
+                    catch (InvalidDataException ex) { MessageBox.Show(form,ui.Message(ex.Message),form.Text); }
                 },true);
                 body.Controls.Add(ok,1,2);
                 form.AcceptButton=ok;
@@ -157,18 +157,18 @@ namespace ThreeRealms
                 body.Controls.Add(selectionHint, 1, 3);
                 selectionHint.AutoEllipsis = true;
                 body.Controls.Add(currentAmount, 2, 3);
-                update = ActionButton("更新數值", UpdateEffect);
-                fields = ActionButton("編輯效果…", EditFields);
-                remove = ActionButton("移除效果", RemoveEffect);
+                update = ActionButton(ui, "更新數值", UpdateEffect);
+                fields = ActionButton(ui, "編輯效果…", EditFields);
+                remove = ActionButton(ui, "移除效果", RemoveEffect);
                 body.Controls.Add(update, 3, 3);
                 body.Controls.Add(fields, 4, 3);
                 body.Controls.Add(Caption("快速加入"), 0, 4);
                 body.Controls.Add(options, 1, 4);
                 options.MaxDropDownItems = 18;
                 body.Controls.Add(addAmount, 2, 4);
-                add = ActionButton("加入效果", AddEffect);
+                add = ActionButton(ui, "加入效果", AddEffect);
                 body.Controls.Add(add, 3, 4);
-                replace = ActionButton("取代所選", ReplaceEffect);
+                replace = ActionButton(ui, "取代所選", ReplaceEffect);
                 body.Controls.Add(replace, 4, 4);
                 body.Controls.Add(remove, 4, 5);
 
@@ -176,13 +176,13 @@ namespace ThreeRealms
                 note.ForeColor = Muted;
                 body.Controls.Add(note, 0, 5);
                 body.SetColumnSpan(note, 2);
-                addAdvanced = ActionButton("新增效果…", AddAdvanced);
+                addAdvanced = ActionButton(ui, "新增效果…", AddAdvanced);
                 body.Controls.Add(addAdvanced, 2, 5);
                 body.SetColumnSpan(addAdvanced, 2);
                 var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Dock = DockStyle.Fill };
                 var confirm = new Button { Text = "確認變更", DialogResult = DialogResult.OK, Dock = DockStyle.Fill,
                     BackColor = Plum, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-                usage = ActionButton("能力使用設定…", EditUsage);
+                usage = ActionButton(ui, "能力使用設定…", EditUsage);
                 body.Controls.Add(usage, 0, 6);
                 body.Controls.Add(cancel, 3, 6);
                 body.Controls.Add(confirm, 4, 6);

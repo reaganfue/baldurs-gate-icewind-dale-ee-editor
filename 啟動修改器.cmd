@@ -35,6 +35,7 @@ rem Walk one level at a time so Windows PowerShell never descends into junctions
     "Unblock-EditorFolder $root.FullName"
 if errorlevel 1 (
     echo 無法解除下載標記。請關閉占用檔案的程式，或確認 ZIP 來源可信後解除封鎖，再解壓到獨立的新資料夾。
+    echo Couldn't unblock the files. Close apps using them, verify the ZIP is trusted, then unblock and extract it to a new folder.
     goto failure
 )
 
@@ -44,6 +45,7 @@ if exist "%editor_exe%" goto launch
 :build
 if not exist "%editor_root%src\Program.cs" (
     echo 找不到修改器原始碼。請先完整解壓 GitHub 下載的 ZIP。
+    echo Editor source files missing. Extract the entire GitHub ZIP before starting the editor.
     goto failure
 )
 
@@ -51,10 +53,12 @@ set "editor_compiler=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if not exist "%editor_compiler%" set "editor_compiler=%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
 if not exist "%editor_compiler%" (
     echo 找不到 .NET Framework 4.x 的 C# 編譯器。
+    echo Could not find the .NET Framework 4.x C# compiler.
     goto failure
 )
 
 echo 正在建置柏德之門與冰風之谷修改器...
+echo Building the Baldur's Gate and Icewind Dale editor...
 "%editor_compiler%" /nologo /target:winexe /platform:anycpu /codepage:65001 /optimize+ /warn:4 /out:"%editor_exe%" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.Linq.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "%editor_root%src\*.cs"
 if errorlevel 1 goto failure
 if not exist "%editor_exe%" goto failure
@@ -70,6 +74,7 @@ exit /b 0
 
 :failure
 echo 無法開啟或建置修改器。請參考上方訊息。
+echo Could not start or build the editor. See the messages above.
 if defined editor_codepage chcp %editor_codepage% >nul
 if /i "%editor_mode%"=="--build-only" exit /b 1
 pause

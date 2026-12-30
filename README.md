@@ -43,7 +43,7 @@ The release ZIP contains the source and launcher. The first launch builds the ed
 13. For `Drunk_Quest`, look for one speaker with both Intelligence 16 and Charisma 15 or higher. Compare the saved journal with stage 3 to distinguish delivery from advice. For `HAILEE_JOKE`, check who starts the conversation or ask either parent.
 14. Try `CDPelts` for Orrick’s cloak and armor, `Know_Edion` for the first conversation with Skaldar, and `AR9701_visited` for the southwest tower riddle. Open **Conditions…** on the selected step to check local evidence.
 
-English is available for all 546 curated profile titles and summaries across the three games, 53 Icewind Dale maps and 47 Baldur’s Gate maps. Game dialogue follows the selected data language. Some older tools, including detailed dialogue and script section windows, still show Chinese. Tests used installed IWDEE resources, 12 isolated cloud save copies and controlled changes in memory. In-game outcomes remain unverified.
+To switch back, select **繁體中文** under **Interface**. The editor remembers the choice when you close it normally. This source build includes English for 546 curated profiles and 445 quest maps across the three games, including dialogue and script tools, NPC relationships and the import planner. Search by English or Chinese title or by script ID. Game dialogue and original item names follow the game data language. Switching the interface leaves your drafts and custom text intact. Tests used installed IWDEE resources, 12 isolated cloud save copies and controlled changes in memory. In-game outcomes remain unverified.
 
 **Recovery.** After an interruption or a failed reload, check the saved path and existing local copies before trying again. Reopening the cloud source starts a new session and can create a second slot. In **Open backups**, match the game, time and slot. Skip any path containing a folder ending in `.partial`. Close the game and editor, preserve the current slot elsewhere and copy the entire backed-up slot back under its original save root. Restore just the GAM only if you originally opened a standalone GAM without a companion SAV. Reopen and check the party and values.
 
@@ -79,9 +79,9 @@ English is available for all 546 curated profile titles and summaries across the
 - **編輯時換語**　英文版的 **Party、Inventory、Items、Item design、Bonuses** 對應角色與隊伍、角色背包、物品圖鑑、物品設計和屬性加成。物品類別會換語，原名和台詞跟隨圖鑑。自訂名稱、故事與要寫進遊戲的自動說明會保留原文。
 - **用英文找人或事件**　一代個人履歷搜尋 `Armored Figure` 可找到沙洛佛克。二代搜尋 `Drizzt (return journey)` 可和墓園的崔斯特分開看。劇情搜尋 `Joining the fight against Bodhi` 會定位到 `DRIZZTFIGHTBODHI`，代表協助承諾，實際到場還要看其他條件。
 
-兩代 **462 筆 NPC 履歷的標題及簡介**均有英文。第 41～43 輪補齊 46 張主線、同伴和戀愛流程的英文標題、摘要、步驟、說明與關聯條件。第 64 輪加入觀察者堡壘，合計 47 張。二代可用 `Watcher's Keep` 查這張圖。一代任務圖可查 `The Rise of Sarevok`，二代可查 `Finding Irenicus in Hell` 或 `Romance Eligibility and Harper Events`。戀愛資格、交談進度和確認關係分開記錄。
+兩代 **462 筆 NPC 履歷的標題及簡介**均有英文。目前原始碼版已補齊一代 213 張、二代 179 張流程的英文標題、摘要、步驟、說明與關聯條件。NPC 關係圖、對話分支、腳本條件、進度檢查及跨代繼承也會跟隨介面語言。二代可用 `Watcher's Keep` 查這張圖。一代任務圖可查 `The Rise of Sarevok`，二代可查 `Finding Irenicus in Hell` 或 `Romance Eligibility and Harper Events`。戀愛資格、交談進度和確認關係分開記錄。
 
-在 **Item design → Edit effects… → Edit effect…** 勾選 **Advanced fields**，可查參數、選值、引用資源和預覽。例子可用 `#206` 查法術免疫，或用 `#344` 查對指定生物的武器附魔。建議先看預覽的限制與警告，未知數值可保留。其他劇情、部分診斷及未辨識的模組文字仍可能顯示中文。[查看翻譯範圍與限制](DevelopmentPlan.md#第四十三輪翻譯覆蓋率)
+在 **Item design → Edit effects… → Edit effect…** 勾選 **Advanced fields**，可查參數、選值、引用資源和預覽。例子可用 `#206` 查法術免疫，或用 `#344` 查對指定生物的武器附魔。建議先看預覽的限制與警告，未知數值可保留。遊戲及模組文字、作業系統傳回的錯誤、路徑和自訂內容會保留原文。[查看雙語檢查方式](DevelopmentPlan.md#雙語介面檢查)
 
 ## 第一次編輯
 

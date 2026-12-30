@@ -63,6 +63,11 @@ namespace ThreeRealms
             tips.SetToolTip(saveDesign,"儲存設計。滑鼠右鍵可匯出為 WeiDU 模組。");
             groups.SelectedIndexChanged+=delegate {if(!changingDesign && !updating) FillTemplates(null);};
             templates.SelectedIndexChanged+=delegate {if(!changingDesign && !updating)UpdateDesignButtons();};
+            saved.FormattingEnabled=true;
+            saved.Format+=delegate(object sender,ListControlConvertEventArgs e) {
+                var error=e.ListItem as DesignReadError;
+                if(error!=null) e.Value=error.Display(ui.English);
+            };
             saved.SelectedIndexChanged+=delegate {if(!changingDesign && !updating)WithErrors(ChooseSavedDesign);};
             saved.MouseDown+=delegate(object sender,MouseEventArgs e) {
                 if(e.Button!=MouseButtons.Right)return;
@@ -117,6 +122,19 @@ namespace ThreeRealms
             }
             finally {templates.EndUpdate();changingDesign=prior;UpdateDesignButtons();}
         }
+        sealed class DesignReadError
+        {
+            readonly string fileName,message;
+            internal DesignReadError(string path,string message)
+            {
+                fileName=Path.GetFileName(path);
+                this.message=message;
+            }
+            internal string Display(bool english)
+            {
+                return fileName+"　"+(english ? UiLanguage.EnglishMessage(message) : message);
+            }
+        }
         void ReloadSaved(string select)
         {
             bool prior=changingDesign;
@@ -133,7 +151,7 @@ namespace ThreeRealms
                         var item=ItemWorkshop.Load(file,game);saved.Items.Add(item);
                         if(String.Equals(item.Code,select,StringComparison.OrdinalIgnoreCase))saved.SelectedItem=item;
                     }
-                    catch(Exception ex) {saved.Items.Add(Path.GetFileName(file)+"　"+ex.Message);}
+                    catch(Exception ex) {saved.Items.Add(new DesignReadError(file,ex.Message));}
                 }
             }
             finally
@@ -165,7 +183,8 @@ namespace ThreeRealms
             var selected=saved.SelectedItem as ItemDesign;
             if(selected==null)
             {
-                if(saved.SelectedItem!=null)Report("無法讀取設計："+saved.SelectedItem,"Cannot read design: "+saved.SelectedItem);
+                var error=saved.SelectedItem as DesignReadError;
+                if(error!=null)Report("無法讀取設計："+error.Display(false),"Cannot read design: "+error.Display(true));
                 return;
             }
             if(draft!=null && selected.Code==draft.Code)return;
@@ -318,7 +337,7 @@ namespace ThreeRealms
                     using(var pick=new OpenFileDialog {Title=ui.Text("選擇本作的設計備份"),Filter=ui.English ? "Designs and backups|*.xml;*.bak" : "設計與備份|*.xml;*.bak",InitialDirectory=root})
                         if(pick.ShowDialog(dialog)==DialogResult.OK)
                             try {restored=ItemWorkshop.ReadBackup(pick.FileName,game);dialog.DialogResult=DialogResult.OK;}
-                            catch(Exception ex){MessageBox.Show(dialog,ex.Message,ui.Text("無法讀取設計"));}
+                            catch(Exception ex){MessageBox.Show(dialog,ui.Message(ex.Message),ui.Text("無法讀取設計"));}
                 };
                 footer.Controls.Add(accept);footer.Controls.Add(cancel);footer.Controls.Add(file);layout.Controls.Add(footer,0,3);
                 dialog.Controls.Add(layout);dialog.AcceptButton=accept;dialog.CancelButton=cancel;
@@ -420,7 +439,7 @@ namespace ThreeRealms
                     catch(Exception ex)
                     {
                         error=mergeBackup==null ? ex : new IOException(
-                            (ui.English ? "Siege of Dragonspear merged, but item installation failed.\r\nBackup " : "《龍矛圍城》已整合，但物品套用失敗。\r\n整合前備份：")+mergeBackup+"\r\n\r\n"+ex.Message,ex);
+                            (ui.English ? "Siege of Dragonspear merged, but item installation failed.\r\nBackup " : "《龍矛圍城》已整合，但物品套用失敗。\r\n整合前備份：")+mergeBackup+"\r\n\r\n"+ui.Message(ex.Message),ex);
                     }
                     finally
                     {

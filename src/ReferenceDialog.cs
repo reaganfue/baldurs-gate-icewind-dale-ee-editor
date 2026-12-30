@@ -179,7 +179,7 @@ namespace ThreeRealms
             showSection.Click+=delegate {
                 var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
                 if (current==null || sections.Length==0) return;
-                using (var section=new SectionDialog(Font,sections,current.Instruction,lookup,slot,comparison,findRule,edit))
+                using (var section=new SectionDialog(Font,sections,current.Instruction,lookup,slot,comparison,findRule,edit,ui))
                 {
                     if (inspect(section,this)!=DialogResult.OK || DialogResult==DialogResult.Cancel) return;
                     SelectedName=section.SelectedName;
@@ -189,7 +189,7 @@ namespace ThreeRealms
             showDialogue.Click+=delegate {
                 var current=list.CurrentRow==null ? null : list.CurrentRow.Tag as ReferenceResult;
                 if (current==null || routes.Length==0) return;
-                using (var dialog=new DialogueDialog(Font,routes,current.Instruction,lookup,slot,comparison,findRule,edit,catalog,index,variables))
+                using (var dialog=new DialogueDialog(Font,routes,current.Instruction,lookup,slot,comparison,findRule,edit,catalog,index,variables,language:ui))
                 {
                     if (inspect(dialog,this)!=DialogResult.OK || DialogResult==DialogResult.Cancel) return;
                     SelectedName=dialog.SelectedName;
