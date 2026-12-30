@@ -829,7 +829,7 @@ namespace ThreeRealms
 
             private void ShowFieldError(string message)
             {
-                MessageBox.Show(this, ui.Text(message), ui.Text("請檢查效果參數"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, ui.Message(message), ui.Text("請檢查效果參數"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 

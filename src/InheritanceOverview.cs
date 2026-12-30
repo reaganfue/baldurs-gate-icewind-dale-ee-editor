@@ -30,10 +30,12 @@ namespace ThreeRealms
         internal string OpenKey { get; private set; }
         bool cancelled;
 
-        internal InheritanceOverview(string source, string target, Font font)
+        readonly UiLanguage ui;
+        internal InheritanceOverview(string source, string target, Font font,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             Name = "InheritanceOverview";
-            Text = "跨代繼承總覽";
+            Text = ui.Text("跨代繼承總覽");
             Font = font;
             StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.White;
@@ -44,15 +46,15 @@ namespace ThreeRealms
             var body = ReferenceUi.Table();
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             Controls.Add(body);
-            AddRow(body, Slot("一代", source), 27);
-            AddRow(body, Slot("二代", target), 27);
+            AddRow(body, Slot(ui.Text("一代"), source), 27);
+            AddRow(body, Slot(ui.Text("二代"), target), 27);
             var tools = ReferenceUi.Table(4);
             foreach (int width in new[]{ 146, 131, 0, 226 })
                 tools.ColumnStyles.Add(width == 0 ? new ColumnStyle(SizeType.Percent,100) : new ColumnStyle(SizeType.Absolute,width));
-            scope.Items.AddRange(new[]{"全部項目","原版欄位","已勾選","將變更","無法帶入的欄位","崔斯特","物品條件","龍矛物品"});
+            scope.Items.AddRange(new[]{ui.Text("全部項目"),ui.Text("原版欄位"),ui.Text("已勾選"),ui.Text("將變更"),ui.Text("無法帶入的欄位"),ui.Text("崔斯特"),ui.Text("物品條件"),ui.Text("龍矛物品")});
             scope.SelectedIndex = 0;
             tools.Controls.Add(scope,0,0);
-            tools.Controls.Add(ReferenceUi.Caption("名稱、代號或變數"),1,0);
+            tools.Controls.Add(ReferenceUi.Caption(ui.Text("名稱、代號或變數")),1,0);
             tools.Controls.Add(search,2,0);
             count.TextAlign = ContentAlignment.MiddleRight;
             tools.Controls.Add(count,3,0);
@@ -67,15 +69,16 @@ namespace ThreeRealms
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,165));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,92));
-            footer.Controls.Add(ReferenceUi.Caption("唯讀預覽　只帶入勾選的原版欄位。物品列的二代數字是標記。"),0,0);
+            footer.Controls.Add(ReferenceUi.Caption(ui.Text("唯讀預覽　只帶入勾選的原版欄位。物品列的二代數字是標記。")),0,0);
             footer.Controls.Add(open,1,0);
-            var close = ReferenceUi.Button("關閉","OverviewClose");
+            var close = ReferenceUi.Button(ui.Text("關閉"),"OverviewClose");
             close.DialogResult = DialogResult.Cancel;
             close.Click += delegate { CancelOverview(); };
             FormClosing += delegate { if (DialogResult != DialogResult.OK) CancelOverview(); };
             CancelButton = close;
             footer.Controls.Add(close,2,0);
             AddRow(body,footer,34);
+            ui.BindCaptions(this);
             table.SelectionChanged += delegate { Describe(); };
             scope.SelectedIndexChanged += delegate { RefreshRows(); };
             search.TextChanged += delegate { RefreshRows(); };
@@ -95,9 +98,9 @@ namespace ThreeRealms
             DialogResult = DialogResult.Cancel;
         }
 
-        static Control Slot(string title, string path)
+        Control Slot(string title, string path)
         {
-            return new TextBox { Text = title + "　" + path, AccessibleName = title + "存檔", ReadOnly = true,
+            return new TextBox { Text = title + "　" + path, AccessibleName = title + ui.Text("存檔"), ReadOnly = true,
                 Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Color.White, ForeColor = ReferenceUi.Muted };
         }
 
@@ -115,11 +118,11 @@ namespace ThreeRealms
             string saved = target == null ? ImportItemsDialog.SecondUnavailable : ImportItemsDialog.Saved(record);
             string draft = target == null ? ImportItemsDialog.SecondUnavailable : InheritanceView.ValueText(record);
             var line = new Line { Key = key, Variable = variable, Chosen = chosen, Changed = changed, Blocked = blocked,
-                Values = new[] { label + Environment.NewLine + key, source, saved, draft, projected ?? draft, status },
-                Note = label + "　" + variable + "　·　" + status + Environment.NewLine + note };
-            if (record != null && record.ReadOnlyReason != null) line.Note += "　" + record.ReadOnlyReason;
+                Values = new[] { ui.Text(label) + Environment.NewLine + key, source, ui.Text(saved), ui.Text(draft), ui.Text(projected ?? draft), status },
+                Note = ui.Text(label) + "　" + variable + "　·　" + status + Environment.NewLine + note };
+            if (record != null && record.ReadOnlyReason != null) line.Note += "　" + ui.Message(record.ReadOnlyReason);
             lines.Add(line);
-            return projected ?? draft;
+            return ui.Text(projected ?? draft);
         }
 
         bool Matches(Line line)
@@ -149,7 +152,7 @@ namespace ThreeRealms
                 if (line.Changed) row.DefaultCellStyle.BackColor = Color.FromArgb(222,243,230);
                 if (line.Blocked) row.DefaultCellStyle.ForeColor = ReferenceUi.Muted;
             }
-            count.Text = table.RowCount + " / " + lines.Count + " 項　整批將變更 " + lines.Count(l => l.Changed) + " 欄";
+            count.Text = table.RowCount + " / " + lines.Count + ui.Text(" 項　整批將變更 ") + lines.Count(l => l.Changed) + ui.Text(" 欄");
             Describe();
         }
 
@@ -158,10 +161,10 @@ namespace ThreeRealms
             string key = table.CurrentRow == null ? null : table.CurrentRow.Tag as string;
             var line = lines.FirstOrDefault(l => l.Key == key);
             open.Enabled = line != null;
-            open.Text = line == null || line.Legacy ? "返回核對" :
-                key == InheritanceView.DrizztDeath ? "查看崔斯特紀錄…" : "查看物品條件…";
+            open.Text = line == null || line.Legacy ? ui.Text("返回核對") :
+                key == InheritanceView.DrizztDeath ? ui.Text("查看崔斯特紀錄…") : ui.Text("查看物品條件…");
             open.AccessibleName = open.Text;
-            detail.Text = line == null ? "沒有符合的項目。請清除搜尋文字或切換篩選範圍。" : line.Note;
+            detail.Text = line == null ? ui.Text("沒有符合的項目。請清除搜尋文字或切換篩選範圍。") : line.Note;
         }
     }
 }

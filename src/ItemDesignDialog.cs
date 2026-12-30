@@ -137,7 +137,7 @@ namespace ThreeRealms
             commonLabel.ForeColor = Plum;
             designFields.Controls.Add(commonLabel, 0, 5);
             designFields.SetColumnSpan(commonLabel, 3);
-            designFields.Controls.Add(ActionButton("數值說明…", ShowDesignFieldHelp), 3, 5);
+            designFields.Controls.Add(ActionButton(ui, "數值說明…", ShowDesignFieldHelp), 3, 5);
             DesignRow(6, 0, "價格（金幣）", price);
             DesignRow(6, 2, "重量", weight);
             DesignRow(7, 0, "最大堆疊量", stack);
@@ -214,11 +214,11 @@ namespace ThreeRealms
         }
         private Button DesignAction(string text, Action action)
         {
-            return ActionButton(text,delegate
+            return ActionButton(ui, text,delegate
             {
                 if (design == null) return;
                 try { Commit(); action(); }
-                catch (Exception ex) { MessageBox.Show(this,ex.Message,text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
+                catch (Exception ex) { MessageBox.Show(this,ui.Message(ex.Message),ui.Text(text),MessageBoxButtons.OK,MessageBoxIcon.Information); }
             });
         }
         private void VisibleRow(int row, bool show, int height)
@@ -411,7 +411,7 @@ namespace ThreeRealms
             catch (Exception ex)
             {
                 RefreshAttack();
-                MessageBox.Show(this,ex.Message,ui.Text("無法修改武器傷害"),MessageBoxButtons.OK,MessageBoxIcon.Information);
+                MessageBox.Show(this,ui.Message(ex.Message),ui.Text("無法修改武器傷害"),MessageBoxButtons.OK,MessageBoxIcon.Information);
             }
         }
         internal void Commit()
@@ -575,7 +575,7 @@ namespace ThreeRealms
                 Dock = DockStyle.Fill, AccessibleName = label, TextAlign = HorizontalAlignment.Right, Margin = new Padding(4, 6, 4, 0) };
         }
 
-        private static Button ActionButton(string text, Action action, bool emphasis = false)
+        private static Button ActionButton(UiLanguage ui, string text, Action action, bool emphasis = false)
         {
             var button = new Button { Text = text, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 3, 4) };
             if (emphasis)
@@ -589,8 +589,8 @@ namespace ThreeRealms
             button.Click += delegate
             {
                 try { action(); }
-                catch (InvalidDataException ex) { MessageBox.Show(button,ex.Message,button.Text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
-                catch (ArgumentException ex) { MessageBox.Show(button,ex.Message,button.Text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
+                catch (InvalidDataException ex) { MessageBox.Show(button,ui.Message(ex.Message),button.Text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
+                catch (ArgumentException ex) { MessageBox.Show(button,ui.Message(ex.Message),button.Text,MessageBoxButtons.OK,MessageBoxIcon.Information); }
             };
             return button;
         }

@@ -17,11 +17,13 @@ namespace ThreeRealms
 
         internal string SelectedVariable { get { return table.CurrentRow == null ? null : (string)table.CurrentRow.Cells[3].Value; } }
 
+        readonly UiLanguage ui;
         internal ImportItemsDialog(SaveData first, string firstSlot, string firstUnavailable, SaveData second,
-            string secondSlot, Font font)
+            string secondSlot, Font font,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             Name = "ImportItems";
-            Text = "跨代物品條件";
+            Text = ui.Text("跨代物品條件");
             Font = font;
             StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.White;
@@ -33,40 +35,40 @@ namespace ThreeRealms
             var layout = ReferenceUi.Table(2);
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            AddSlot(layout, 0, "一代來源", "ImportFirstSlot", firstSlot);
-            AddSlot(layout, 1, "二代目標", "ImportSecondSlot", secondSlot);
+            AddSlot(layout, 0, ui.Text("一代來源"), "ImportFirstSlot", firstSlot);
+            AddSlot(layout, 1, ui.Text("二代目標"), "ImportSecondSlot", secondSlot);
 
             var sod = second == null ? null : second.Globals.Find(Sod);
-            string sodStatus = second == null ? SecondUnavailable : "已存 " + Saved(sod) + "　草稿 " + Draft(sod);
-            var prerequisite = ReferenceUi.Caption("龍矛物品另須 " + Sod + " = 1（BDSODIMP）　" + sodStatus);
+            string sodStatus = second == null ? ui.Text(SecondUnavailable) : ui.Text("已存 ") + ui.Text(Saved(sod)) + ui.Text("　草稿 ") + Draft(sod);
+            var prerequisite = ReferenceUi.Caption(ui.Text("龍矛物品另須 ") + Sod + ui.Text(" = 1（BDSODIMP）　") + sodStatus);
             prerequisite.Name = "ImportSodCondition";
             AddWide(layout, prerequisite, 2, SizeType.Absolute, 27);
 
-            table = BagLayout.Grid("跨代物品條件",
-                new[] { "物品", "代碼", "一代持有", "二代開場標記", "二代持有", "二代已存", "二代草稿", "判斷條件" },
+            table = BagLayout.Grid(ui.Text("跨代物品條件"),
+                new[] { ui.Text("物品"), ui.Text("代碼"), ui.Text("一代持有"), ui.Text("二代開場標記"), ui.Text("二代持有"), ui.Text("二代已存"), ui.Text("二代草稿"), ui.Text("判斷條件") },
                 new[] { 15, 10, 12, 18, 12, 10, 9, 14 });
             table.Name = "ImportItemsList";
             table.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
             table.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
             table.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             table.ColumnHeadersHeight = 29;
-            var firstItems = new Holdings(first, firstUnavailable);
-            var secondItems = new Holdings(second, SecondUnavailable);
+            var firstItems = new Holdings(first, firstUnavailable, ui);
+            var secondItems = new Holdings(second, SecondUnavailable, ui);
             foreach (var item in ImportItem.Rules)
             {
                 var variable = second == null ? null : second.Globals.Find(item.Variable);
                 bool drizzt = item.Variable == "BG1DRIZZTITEM";
                 bool sodItem = item.Followup != null;
-                int row = table.Rows.Add(item.Name, item.Code, firstItems.Describe(item.Code), item.Variable,
-                    secondItems.Describe(item.Code), second == null ? SecondUnavailable : Saved(variable), Draft(variable),
-                    drizzt ? "崔斯特共用標記" : sodItem ? item.Followup : "開場檢查物品");
+                int row = table.Rows.Add(ui.Text(item.Name), item.Code, firstItems.Describe(item.Code), item.Variable,
+                    secondItems.Describe(item.Code), second == null ? ui.Text(SecondUnavailable) : ui.Text(Saved(variable)), Draft(variable),
+                    drizzt ? ui.Text("崔斯特共用標記") : sodItem ? item.Followup : ui.Text("開場檢查物品"));
                 table.Rows[row].Tag = item;
-                table.Rows[row].Cells[7].ToolTipText = drizzt ? "AR0602.BCS 檢查這三件裝備是否至少持有一件。" :
-                    sodItem ? item.Route :
-                    "AR0602.BCS 另檢查是否持有黃金泡褲。";
+                table.Rows[row].Cells[7].ToolTipText = drizzt ? ui.Text("AR0602.BCS 檢查這三件裝備是否至少持有一件。") :
+                    sodItem ? ui.ImportRoute(item) :
+                    ui.Text("AR0602.BCS 另檢查是否持有黃金泡褲。");
             }
-            if (firstItems.Incomplete) table.Columns[2].ToolTipText = "部分隊員的物品欄無法核對，僅列已確認的持有者。";
-            if (secondItems.Incomplete) table.Columns[4].ToolTipText = "部分隊員的物品欄無法核對，僅列已確認的持有者。";
+            if (firstItems.Incomplete) table.Columns[2].ToolTipText = ui.Text("部分隊員的物品欄無法核對，僅列已確認的持有者。");
+            if (secondItems.Incomplete) table.Columns[4].ToolTipText = ui.Text("部分隊員的物品欄無法核對，僅列已確認的持有者。");
             AddWide(layout, table, 3, SizeType.Percent, 100);
 
             var route = ReferenceUi.Caption("");
@@ -78,23 +80,23 @@ namespace ThreeRealms
                 if (row == null) { route.Text = ""; return; }
                 var item = (ImportItem)row.Tag;
                 var flag = second == null ? null : second.Globals.Find(item.Variable);
-                string stage = second == null ? SecondUnavailable :
-                    flag != null && flag.Changed ? Draft(flag) : Saved(flag);
+                string stage = second == null ? ui.Text(SecondUnavailable) :
+                    flag != null && flag.Changed ? Draft(flag) : ui.Text(Saved(flag));
                 bool processed = flag != null && flag.ReadOnlyReason == null && ImportItem.Processed(item.Variable,flag.Value);
                 route.ForeColor = processed ? Color.Firebrick : ReferenceUi.Ink;
-                route.Text = item.Name + "　" + item.Variable + "　" + stage +
-                    (processed ? " · 後續腳本已處理標記，調回 1 可能重複配置。" : "") +
+                route.Text = ui.Text(item.Name) + "　" + item.Variable + "　" + stage +
+                    (processed ? ui.Text(" · 後續腳本已處理標記，調回 1 可能重複配置。") : "") +
                     "\r\n" + row.Cells[7].ToolTipText;
             };
             table.CurrentCellChanged += delegate { showRoute(); };
             Shown += delegate { showRoute(); };
 
-            var note = ReferenceUi.Caption("持有欄核對裝備與背包欄位，包含二代物品草稿。隊員編號依存檔的隊伍位置。\r\n" +
-                "此處不檢查容器內物品。持有與旗標都無法證明二代已發放物品。");
+            var note = ReferenceUi.Caption(ui.Text("持有欄核對裝備與背包欄位，包含二代物品草稿。隊員編號依存檔的隊伍位置。\r\n") +
+                ui.Text("此處不檢查容器內物品。持有與旗標都無法證明二代已發放物品。"));
             note.ForeColor = ReferenceUi.Muted;
             AddWide(layout, note, 5, SizeType.Absolute, 45);
 
-            var adjust = ReferenceUi.Button("調整二代標記…", "AdjustImportFlags", true);
+            var adjust = ReferenceUi.Button(ui.Text("調整二代標記…"), "AdjustImportFlags", true);
             adjust.Enabled = second != null;
             adjust.Click += delegate {
                 if (second == null || SelectedVariable == null || CommitFlags == null) return;
@@ -103,10 +105,10 @@ namespace ThreeRealms
                     StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(secondSlot) : secondSlot);
                 Func<string,string> evidence = key => String.Join("\r\n", ImportItem.Rules
                     .Where(item => item.Variable == key)
-                    .Select(item => item.Name + "（" + item.Code + "）　一代 " + firstItems.Describe(item.Code) +
-                        "　　二代 " + secondItems.Describe(item.Code)));
+                    .Select(item => ui.Text(item.Name) + ui.Text("（") + item.Code + ui.Text("）　一代 ") + firstItems.Describe(item.Code) +
+                        ui.Text("　　二代 ") + secondItems.Describe(item.Code)));
                 using (var plan = new RelatedDialog(Font, rules[SelectedVariable], key => rules[key],
-                    second.Globals, null, slot, evidence))
+                    second.Globals, null, slot, evidence, language: ui))
                 {
                     plan.Commit = CommitFlags;
                     if (plan.ShowDialog(this) != DialogResult.OK || plan.Applied == null) return;
@@ -114,10 +116,10 @@ namespace ThreeRealms
                     DialogResult = DialogResult.OK;
                 }
             };
-            var jump = ReferenceUi.Button("查看選定的二代變數", "InspectImportKey");
+            var jump = ReferenceUi.Button(ui.Text("查看選定的二代變數"), "InspectImportKey");
             jump.Enabled = second != null;
             jump.DialogResult = DialogResult.OK;
-            var close = ReferenceUi.Button("關閉", "CloseItems");
+            var close = ReferenceUi.Button(ui.Text("關閉"), "CloseItems");
             close.DialogResult = DialogResult.Cancel;
             CancelButton = close;
             var buttons = ReferenceUi.Table(4);
@@ -130,6 +132,7 @@ namespace ThreeRealms
             buttons.Controls.Add(close, 3, 0);
             AddWide(layout, buttons, 6, SizeType.Absolute, 32);
             Controls.Add(layout);
+            ui.BindCaptions(this);
             ActiveControl = table;
         }
 
@@ -160,10 +163,10 @@ namespace ThreeRealms
             return variable.ReadOnlyReason == null ? WorldEntry.Format(variable.Original) : "無法判讀";
         }
 
-        private static string Draft(GlobalVariable variable)
+        private string Draft(GlobalVariable variable)
         {
             if (variable == null || !variable.Changed) return "—";
-            return variable.Value.HasValue ? WorldEntry.Format(variable.Value) : "待刪除";
+            return variable.Value.HasValue ? WorldEntry.Format(variable.Value) : ui.Text("待刪除");
         }
 
         internal sealed class Holdings
@@ -172,9 +175,11 @@ namespace ThreeRealms
             private readonly string unavailable;
             internal readonly bool Incomplete;
 
-            internal Holdings(SaveData save, string unavailable)
+            readonly UiLanguage ui;
+            internal Holdings(SaveData save, string unavailable, UiLanguage ui)
             {
-                this.unavailable = unavailable;
+                this.ui = ui;
+                this.unavailable = ui.Text(unavailable);
                 if (save == null) return;
                 holders = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
                 Incomplete = !InheritanceView.ReadHeldItems(save, (actor, code) => {
@@ -188,8 +193,8 @@ namespace ThreeRealms
             {
                 if (holders == null) return unavailable;
                 List<int> positions;
-                if (holders.TryGetValue(code, out positions)) return "持有 · 隊員 " + String.Join("、", positions);
-                return Incomplete ? "未能核對" : "未發現";
+                if (holders.TryGetValue(code, out positions)) return ui.Text("持有 · 隊員 ") + String.Join(ui.Text("、"), positions);
+                return Incomplete ? ui.Text("未能核對") : ui.Text("未發現");
             }
         }
     }

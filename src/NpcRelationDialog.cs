@@ -48,7 +48,7 @@ namespace ThreeRealms
             this.slot=slot;
             this.comparison=comparison;
             iwd=game=="IWDEE";
-            ui=iwd && language!=null ? language : new UiLanguage();
+            ui=language ?? new UiLanguage();
             roster=all.ToDictionary(p=>p.Script,StringComparer.OrdinalIgnoreCase);
             rules=story.ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
             flows=QuestFlow.For(game);
@@ -73,7 +73,7 @@ namespace ThreeRealms
             title.BackColor=ReferenceUi.Plum;
             title.ForeColor=Color.White;
             title.AutoEllipsis=true;
-            body.Controls.Add(iwd ? ui.Header(title) : title,0,0);
+            body.Controls.Add(ui.Header(title),0,0);
             var tools=iwd ? Columns(60,0,52,110,70,0,127) : Columns(58,0,48,110,58,0,127);
             tools.Padding=new Padding(0,5,0,0);
             tools.Controls.Add(Caption("中心","Focus"),0,0);
@@ -92,7 +92,7 @@ namespace ThreeRealms
             side.Controls.Add(record,0,1);
             side.Controls.Add(detail,0,2);
             side.Controls.Add(Caption(iwd ? "相關任務節點　·　關係出處見上方" : "來源節點　·　可查閱所有分支",
-                "Related quest nodes · relationship sources above"),0,3);
+                iwd ? "Related quest nodes · relationship sources above" : "Source nodes · browse all branches"),0,3);
             side.Controls.Add(node,0,4);
             hint.Name="RelationHint";
             hint.ForeColor=ReferenceUi.Muted;
@@ -153,25 +153,22 @@ namespace ThreeRealms
             };
             int initial=Array.FindIndex(centers,id=>String.Equals(id,anchor,StringComparison.OrdinalIgnoreCase));
             ui.Observe(this,delegate {
-                if(iwd)
-                {
-                    Text=L("NPC 關係圖","NPC relationships");
-                    pivot.Text=L("以對方為中心","Swap focus");
-                    pivot.AccessibleName=L("以對方為中心","Focus on the other person");
-                    bio.Text=L("對方履歷…","Other profile");
-                    bio.AccessibleName=L("對方履歷…","Open the other person's profile");
-                    open.Text=L("開啟任務節點","Open quest node");
-                    open.AccessibleName=open.Text;
-                    close.Text=L("回到履歷","Back to bio");
-                    close.AccessibleName=L("回到履歷","Back to profile");
-                    center.AccessibleName=L("中心人物","Focus person");
-                    kind.AccessibleName=L("關係類型","Relationship type");
-                    target.AccessibleName=L("另一方","Other person");
-                    record.AccessibleName=L("關係紀錄","Related record");
-                    node.AccessibleName=L("相關任務節點","Related quest node");
-                    detail.AccessibleName=L("關係分析與紀錄對照","Relationship and record comparison");
-                    chart.AccessibleName=L("關係圖，可按上下鍵或用對象清單切換","Relationship map. Use Up or Down to change person.");
-                }
+                Text=L(iwd ? "NPC 關係圖" : "NPC 關係圖　·　戀愛與衝突","NPC relationships");
+                pivot.Text=L("以對方為中心","Swap focus");
+                pivot.AccessibleName=L("以對方為中心","Focus on the other person");
+                bio.Text=L("對方履歷…","Other profile");
+                bio.AccessibleName=L("對方履歷…","Open the other person's profile");
+                open.Text=L("開啟任務節點","Open quest node");
+                open.AccessibleName=open.Text;
+                close.Text=L("回到履歷","Back to bio");
+                close.AccessibleName=L("回到履歷","Back to profile");
+                center.AccessibleName=L("中心人物","Focus person");
+                kind.AccessibleName=L("關係類型","Relationship type");
+                target.AccessibleName=L("另一方","Other person");
+                record.AccessibleName=L("關係紀錄","Related record");
+                node.AccessibleName=L("相關任務節點","Related quest node");
+                detail.AccessibleName=L("關係分析與紀錄對照","Relationship and record comparison");
+                chart.AccessibleName=L("關係圖，可按上下鍵或用對象清單切換","Relationship map. Use Up or Down to change person.");
                 int focus=center.SelectedIndex<0 ? initial : center.SelectedIndex;
                 int filter=Math.Max(0,kind.SelectedIndex),field=record.SelectedIndex,source=node.SelectedIndex;
                 string prefer=Link==null ? null : Link.Other(centers[focus]);
@@ -202,7 +199,7 @@ namespace ThreeRealms
         Label Caption(string zh,string en)
         {
             var label=ReferenceUi.Caption(zh);
-            if(iwd) ui.Observe(label,()=>label.Text=L(zh,en));
+            ui.Observe(label,()=>label.Text=L(zh,en));
             return label;
         }
 
@@ -214,6 +211,8 @@ namespace ThreeRealms
                 case IwdRelations.Lead: return L(value,"Clue");
                 case IwdRelations.Aid: return L(value,"Aid");
                 case IwdRelations.Allegiance: return L(value,"Allegiance");
+                case NpcRelation.Bond: return L(value,"Companions");
+                case NpcRelation.Romance: return L(value,"Romance");
                 case NpcRelation.Conflict: return L(value,"Conflict");
                 default: return ui.Text(value);
             }
@@ -232,7 +231,7 @@ namespace ThreeRealms
             foreach(int w in widths) table.ColumnStyles.Add(w==0 ? new ColumnStyle(SizeType.Percent,50) : new ColumnStyle(SizeType.Absolute,w));
             return table;
         }
-        string LabelFor(string id) {return id==NpcRelation.Player ? "主角" : ui.Text(roster[id].Name);}
+        string LabelFor(string id) {return id==NpcRelation.Player ? L("主角","Player") : ui.Text(roster[id].Name);}
 
         void Rebuild(string prefer,int field=-1,int source=0)
         {
@@ -286,8 +285,8 @@ namespace ThreeRealms
         {
             int earlier=CoastIndex(pair);
             string primary=Signal(pair.Keys[0]);
-            if(earlier>=0) return "本篇 "+Signal(pair.Keys[earlier])+"　龍矛 "+primary;
-            if(pair.Kind==NpcRelation.Romance && pair.Keys[0].StartsWith("BD_")) return "龍矛 "+primary;
+            if(earlier>=0) return L("本篇 ","BG1 ")+Signal(pair.Keys[earlier])+L("　龍矛 ","   SoD ")+primary;
+            if(pair.Kind==NpcRelation.Romance && pair.Keys[0].StartsWith("BD_")) return L("龍矛 ","SoD ")+primary;
             return primary;
         }
 
@@ -301,9 +300,9 @@ namespace ThreeRealms
                     return row!=null && row.ReadOnlyReason==null && row.Value==2;
                 }).ToArray();
                 if(marked.Length>1 && marked.Contains(pair))
-                    return (pair.Keys[0].StartsWith("BD_") ? "龍矛繼續關係" : "二代確認關係")+
-                        "　·　草稿同時標記 "+String.Join("、",marked.Select(l=>LabelFor(l.Right)))+
-                        "。仍須核對最後選擇。\r\n\r\n";
+                    return (pair.Keys[0].StartsWith("BD_") ? L("龍矛繼續關係","SoD romance continued") : L("二代確認關係","BG2 commitment"))+
+                        L("　·　草稿同時標記 "," · Multiple draft flags for ")+String.Join(L("、",", "),marked.Select(l=>LabelFor(l.Right)))+
+                        L("。仍須核對最後選擇。",". Check the final choice.")+"\r\n\r\n";
             }
             if(pair.Kind==NpcRelation.Conflict)
                 foreach(string key in pair.Keys)
@@ -311,7 +310,7 @@ namespace ThreeRealms
                     var row=local.Find(key);
                     if(row==null || row.ReadOnlyReason!=null) continue;
                     string warning=StoryCatalog.Overlap(key,row.Value,local);
-                    if(warning!=null) return "草稿需核對　·　"+warning+"。\r\n\r\n";
+                    if(warning!=null) return L("草稿需核對　·　","Review draft · ")+ui.Text(warning)+L("。",".")+"\r\n\r\n";
                 }
             return "";
         }
@@ -331,7 +330,7 @@ namespace ThreeRealms
             {
                 string key=pair.Keys[pos];
                 var rule=rules[key];
-                string note=ui.English ? pair.EnglishNote : pair.Note;
+                string note=ui.English && pair.EnglishNote!=null ? pair.EnglishNote : ui.Text(pair.Note);
                 detail.Text=(iwd ? note+"\r\n"+L("關係出處　","Relationship sources: ")+pair.Evidence : Review(pair)+note)+
                     "\r\n\r\n"+ui.Text(rule.Title)+"\r\n"+key+"\r\n"+ui.Compare(rule,local,other)+
                     "\r\n\r\n"+ui.Text(rule.Description);
@@ -340,14 +339,16 @@ namespace ThreeRealms
                     if(pair.Left=="ANOMEN" && (pair.Right=="COR" || pair.Right=="SAERK"))
                     {
                         var shared=rules["ANOMENFINALFIGHT"];
-                        detail.AppendText("\r\n\r\n共用交戰紀錄　·　寇爾與塞爾克兩條線都會用到，不能據此判定對手。\r\n"+
-                            shared.Key+"\r\n"+StoryValues.Compare(shared,local,other));
+                        detail.AppendText("\r\n\r\n"+L("共用交戰紀錄　·　寇爾與塞爾克兩條線都會用到，不能據此判定對手。",
+                            "Shared combat record · Both Cor and Saerk use this flag. It cannot identify the opponent.")+"\r\n"+
+                            shared.Key+"\r\n"+ui.Compare(shared,local,other));
                     }
-                    detail.AppendText("\r\n\r\n死亡紀錄另查　·　計數不指認擊殺者或目前生死");
+                    detail.AppendText("\r\n\r\n"+L("死亡紀錄另查　·　計數不指認擊殺者或目前生死",
+                        "Check deaths separately · Counts cannot identify the killer or confirm who is alive."));
                     foreach(var actor in new[]{pair.Left,pair.Right})
                     {
                         var person=roster[actor].Person;
-                        detail.AppendText("\r\n"+LabelFor(actor)+"　"+person.Key+"\r\n"+StoryValues.Compare(person,local,other));
+                        detail.AppendText("\r\n"+LabelFor(actor)+"　"+person.Key+"\r\n"+ui.Compare(person,local,other));
                     }
                 }
                 if(pair.Keys.Length>1)
@@ -362,12 +363,12 @@ namespace ThreeRealms
                             spots.Add(new QuestFlowDialog.Bookmark {Flow=flow,Position=i,Search=""});
                 node.Items.Add(iwd ? (spots.Count==0 ? L("尚未整理相關任務節點","No related quest nodes listed") :
                     L("請選擇相關任務節點","Choose a related quest node")) :
-                    (spots.Count==0 ? "尚未整理來源節點" : "請選擇要查看的來源節點"));
+                    (spots.Count==0 ? L("尚未整理來源節點","No source nodes listed") : L("請選擇要查看的來源節點","Choose a source node")));
                 foreach(var spot in spots)
                 {
                     var s=spot.Flow.Steps[spot.Position];
                     string book=iwd ? ui.Text(rules[s.Key].Category) :
-                        spot.Flow.Book==QuestBook.Expansion ? "資料片" : spot.Flow.Book==QuestBook.Main ? "本篇" : "跨篇";
+                        spot.Flow.Book==QuestBook.Expansion ? L("資料片","Expansion") : spot.Flow.Book==QuestBook.Main ? L("本篇","Main") : L("跨篇","Both");
                     node.Items.Add(book+"　"+s.Source+"　"+(s.Value.HasValue ? s.Value+"　" : "")+ui.Text(s.Title));
                 }
                 node.SelectedIndex=source>0 && source<node.Items.Count ? source : 0;
@@ -396,8 +397,8 @@ namespace ThreeRealms
                 var row=local.Find(spots[0].Key);
                 int count=row==null || row.ReadOnlyReason!=null || !row.Value.HasValue ? 0 :
                     spots.Count(b=>b.Flow.Steps[b.Position].Value==row.Value);
-                hint.Text=ui.English ? spots.Count+" related quest nodes · "+
-                    (count==0 ? "No node matches the draft value" : count+" match the draft value")+
+                hint.Text=ui.English ? spots.Count+(spots.Count==1 ? " related quest node · " : " related quest nodes · ")+
+                    (count==0 ? "No node matches the draft value" : count+(count==1 ? " matches the draft value" : " match the draft value"))+
                     "\r\nChoose a node by its source." :
                     "共 "+spots.Count+(iwd ? " 個相關任務節點　·　" : " 個來源節點　·　")+
                     (count==0 ? "沒有可直接對照的草稿值" : "草稿值相符 "+count+" 處")+
@@ -506,7 +507,7 @@ namespace ThreeRealms
                     string label=kindLabels[i]+"　"+labels[i];
                     Color ink=on ? Color.White : tone;
                     var area=Rectangle.Inflate(r,-6,0);
-                    if(signals[i].StartsWith("本篇"))
+                    if(signals[i].StartsWith(english ? "BG1 " : "本篇"))
                     {
                         area.Height/=2;
                         Caption(g,label,area,ink);

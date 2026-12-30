@@ -52,8 +52,12 @@ namespace ThreeRealms
         internal Preferences Preferences { get; set; }
         internal SaveSession TargetSession { get; set; }
 
-        internal InheritanceView()
+        readonly UiLanguage ui;
+        readonly LinkLabel[] links = new LinkLabel[Names.Length];
+        internal InheritanceView() : this(new UiLanguage()) {}
+        internal InheritanceView(UiLanguage language)
         {
+            ui = language;
             Dock = DockStyle.Fill;
             BackColor = Color.White;
             ForeColor = ReferenceUi.Ink;
@@ -71,7 +75,7 @@ namespace ThreeRealms
             itemRules.Click += delegate { ShowItemRules(); };
             drizztDetails.Click += delegate { ShowDrizztDetails(); };
             AddRow(Fields(1, new[] { 98 }, ReferenceUi.Caption("目前進度"), targetField), 26);
-            var sourceRow = Fields(1, new[] { 98, 128, 86 }, ReferenceUi.Caption("一代來源"), sourceField, browse, clear);
+            var sourceRow = Fields(1, new[] { 98, 138, 86 }, ReferenceUi.Caption("一代來源"), sourceField, browse, clear);
             AddRow(sourceRow, 26);
             AddRow(confirm, 22);
             AddRow(sourceNote, 22);
@@ -97,7 +101,7 @@ namespace ThreeRealms
                 after[i] = ReferenceUi.Caption("");
                 after[i].Name = "Preview" + Names[i];
                 string key = Names[i];
-                var description = new LinkLabel { Text = Descriptions[i] + Environment.NewLine + key, Dock = DockStyle.Fill,
+                var description = links[i] = new LinkLabel { Text = Descriptions[i] + Environment.NewLine + key, Dock = DockStyle.Fill,
                     TextAlign = ContentAlignment.MiddleLeft, LinkColor = ReferenceUi.Plum, AutoEllipsis = true };
                 description.LinkClicked += delegate { if (InspectVariable != null) InspectVariable(key); };
                 tips.SetToolTip(description, i == Names.Length - 1 ?
@@ -110,10 +114,10 @@ namespace ThreeRealms
                 selected[i].CheckedChanged += delegate { SelectionChanged(); };
             }
             AddRow(grid, HeaderHeight + Names.Length * ValueHeight);
-            var applyRow = Fields(0, new[] { 136, 100 }, commitNote, apply, undo);
+            var applyRow = Fields(0, new[] { 155, 120 }, commitNote, apply, undo);
             AddRow(applyRow, 26);
 
-            drizztChoice.Items.AddRange(new object[] { "選擇重逢條件", "0 · 沒有裝備紀錄", "1 · 有裝備紀錄" });
+            var reunionOptions = new[] { "選擇重逢條件", "0 · 沒有裝備紀錄", "1 · 有裝備紀錄" };
             var drizztRow = Fields(2, new[] { 183, 182, 136 }, ReferenceUi.Caption("崔斯特 · BG1DrizztItem"),
                 drizztChoice, drizztPreview, setDrizzt);
             AddRow(drizztRow, 28);
@@ -137,7 +141,27 @@ namespace ThreeRealms
             };
             drizztChoice.SelectedIndexChanged += delegate { SelectionChanged(); };
             setDrizzt.Click += delegate { ApplyDrizzt(); };
-            RefreshView();
+            ui.BindCaptions(this);
+            ui.Observe(this,delegate {
+                refreshing = true;
+                try
+                {
+                    // Only the index carries game state. Refresh the selected text even before
+                    // Windows creates the combo box handle for this tab.
+                    int choice = drizztChoice.SelectedIndex;
+                    drizztChoice.Items.Clear();
+                    drizztChoice.Items.AddRange(reunionOptions.Select(ui.Text).ToArray());
+                    drizztChoice.SelectedIndex = choice;
+                    for (int i = 0; i < Names.Length; i++)
+                    {
+                        selected[i].AccessibleName = (ui.English ? "Import " : "帶入") + ui.Text(Descriptions[i]);
+                        links[i].Text = ui.Text(Descriptions[i]) + Environment.NewLine + Names[i];
+                        tips.SetToolTip(links[i], links[i].Text + (i == Names.Length - 1 ? ui.Text("。開場裝備另由 BDSODIMP 處理。") : ""));
+                    }
+                }
+                finally { refreshing = false; }
+                RefreshView();
+            });
         }
 
         private static Dictionary<string, StoryRule> LegacyRules(string game)
@@ -150,7 +174,7 @@ namespace ThreeRealms
             bool wasDrizzt = drizztBatch != null;
             if (last != drizztBatch) drizztBatch = null;
             undo.Enabled = last != null && (last.Inherited || last.ItemFlags || last == drizztBatch);
-            undo.Text = undo.AccessibleName = undo.Enabled ? last.UndoText : "復原繼承";
+            undo.Text = undo.AccessibleName = ui.Text(undo.Enabled ? last.UndoText : "復原繼承");
             if (One && wasDrizzt) RefreshView();
             if (undo.Enabled || importResult == null) return;
             importResult = null;
@@ -229,12 +253,12 @@ namespace ThreeRealms
             refreshing = true;
             try
             {
-                goal.Text = one ? "跨代繼承 · 查看一代進度的原版繼承值與隊伍裝備" :
-                    two ? "跨代繼承 · 將原版繼承欄位帶入目前二代進度" :
-                    target == null ? "請先選擇《柏德之門 1／2：加強版》的存檔槽。" : "跨代繼承適用於《柏德之門 1／2：加強版》。";
+                goal.Text = one ? ui.Text("跨代繼承 · 查看一代進度的原版繼承值與隊伍裝備") :
+                    two ? ui.Text("跨代繼承 · 將原版繼承欄位帶入目前二代進度") :
+                    target == null ? ui.Text("請先選擇《柏德之門 1／2：加強版》的存檔槽。") : ui.Text("跨代繼承適用於《柏德之門 1／2：加強版》。");
                 targetField.Text = !one && !two ? "" : String.IsNullOrEmpty(targetPath) ?
-                    (one ? "上方選取的一代存檔槽" : "上方選取的二代存檔槽") : targetPath;
-                currentHeading.Text = two ? "二代目前值" : "一代目前值";
+                    (one ? ui.Text("上方選取的一代存檔槽") : ui.Text("上方選取的二代存檔槽")) : targetPath;
+                currentHeading.Text = two ? ui.Text("二代目前值") : ui.Text("一代目前值");
                 sourceField.Text = source == null ? "" : source.Target;
                 tips.SetToolTip(targetField, targetField.Text);
                 tips.SetToolTip(sourceField, sourceField.Text);
@@ -245,7 +269,7 @@ namespace ThreeRealms
                 ShowRow(4, two ? 22 : 0);
                 ShowRow(5, one || two ? HeaderHeight + Names.Length * ValueHeight : 0);
                 ShowTransferColumns(two);
-                commitNote.Text = one ? "已調整一代崔斯特紀錄，按「儲存存檔」才寫入。" : "只更新二代草稿，按「儲存存檔」才寫入。";
+                commitNote.Text = one ? ui.Text("已調整一代崔斯特紀錄，按「儲存存檔」才寫入。") : ui.Text("只更新二代草稿，按「儲存存檔」才寫入。");
                 apply.Visible = two;
                 ShowRow(6, two || one && drizztBatch != null ? 26 : 0);
                 ShowRow(7, two ? 28 : 0);
@@ -253,7 +277,7 @@ namespace ThreeRealms
                 ShowRow(9, one || two ? 74 : 0);
                 body.Height = body.Padding.Vertical + (int)body.RowStyles.Cast<RowStyle>().Sum(r => r.Height);
                 CheckSource();
-                drizztHelp.Text = "二代開場如果持有崔斯特的任一件裝備，可能把 0 改回 1。這個值是重逢條件之一，已發生的對話不會重播。";
+                drizztHelp.Text = ui.Text("二代開場如果持有崔斯特的任一件裝備，可能把 0 改回 1。這個值是重逢條件之一，已發生的對話不會重播。");
             }
             finally
             {
@@ -285,10 +309,10 @@ namespace ThreeRealms
 
         private void UpdateSourceNote()
         {
-            var sourceStatus = source == null ? "選擇一代來源，或點選下方欄位名稱手動調整目前值。"
-                : !SourceReady ? "這個路徑無法辨識遊戲，請核對上方來源。"
-                : "一代來源已就緒（唯讀）。來源缺值的欄位會保留二代現值。";
-            sourceNote.Text = (Two ? target.Globals.InsertError : null) ?? sourceProblem ?? result ?? importResult ?? sourceStatus;
+            var sourceStatus = source == null ? ui.Text("選擇一代來源，或點選下方欄位名稱手動調整目前值。")
+                : !SourceReady ? ui.Text("這個路徑無法辨識遊戲，請核對上方來源。")
+                : ui.Text("一代來源已就緒（唯讀）。來源缺值的欄位會保留二代現值。");
+            sourceNote.Text = ui.ImportStatus((Two ? target.Globals.InsertError : null) ?? sourceProblem ?? result ?? importResult ?? sourceStatus);
         }
 
         private void UpdateSelection()
@@ -296,9 +320,9 @@ namespace ThreeRealms
             if (refreshing) return;
             bool two = Two;
             UpdateSourceNote();
-            evidence.Text = One ? InventoryEvidence(target) : !two ? "" : sourceProblem ??
-                (source == null ? "黃金泡褲（MISC47／BG1Pantaloons）與《龍矛圍城》（BDSODIMP）由各自的開場腳本處理。"
-                : SourceReady ? InventoryEvidence(source.Game) : "待確認為一代來源，暫不列出隊伍裝備與死亡紀錄。");
+            evidence.Text = One ? InventoryEvidence(target) : !two ? "" : ui.Message(sourceProblem) ??
+                (source == null ? ui.Text("黃金泡褲（MISC47／BG1Pantaloons）與《龍矛圍城》（BDSODIMP）由各自的開場腳本處理。")
+                : SourceReady ? InventoryEvidence(source.Game) : ui.Text("待確認為一代來源，暫不列出隊伍裝備與死亡紀錄。"));
             bool changed = false;
             var currentRules = two ? TargetRules : SourceRules;
             for (int i = 0; i < Names.Length; i++)
@@ -309,18 +333,18 @@ namespace ThreeRealms
                 var change = two && SourceReady ? new ComparisonChange(new WorldEntry(name, output, input, true, null), null, target.Globals) : null;
                 previews[i] = change;
                 selected[i].Enabled = change != null && change.Blocked == null;
-                from[i].Text = source == null ? "—" : SourceReady ? Describe(name, input, SourceRules) : "未能核對";
+                from[i].Text = source == null ? "—" : SourceReady ? Describe(name, input, SourceRules) : ui.Text("未能核對");
                 current[i].Text = Describe(name, output, currentRules);
                 after[i].Text = "—";
                 if (selected[i].Checked && change != null && change.Blocked == null)
                 {
-                    string status = change.Before == change.After ? "維持目前值" : change.Pending ? "取代草稿" : null;
+                    string status = change.Before == change.After ? ui.Text("維持目前值") : change.Pending ? ui.Text("取代草稿") : null;
                     after[i].Text = (status == null ? "" : status + Environment.NewLine) + DescribeValue(name, change.After, TargetRules);
                     changed |= change.Before != change.After;
                 }
-                tips.SetToolTip(selected[i], change == null ? null : change.Blocked);
-                tips.SetToolTip(from[i], input == null ? from[i].Text : input.ReadOnlyReason ?? from[i].Text);
-                tips.SetToolTip(current[i], output == null ? current[i].Text : output.ReadOnlyReason ?? current[i].Text);
+                tips.SetToolTip(selected[i], change == null ? null : ui.Message(change.Blocked));
+                tips.SetToolTip(from[i], input == null ? from[i].Text : ui.Message(input.ReadOnlyReason) ?? from[i].Text);
+                tips.SetToolTip(current[i], output == null ? current[i].Text : ui.Message(output.ReadOnlyReason) ?? current[i].Text);
                 tips.SetToolTip(after[i], after[i].Text);
             }
             apply.Enabled = two && changed;
@@ -330,9 +354,9 @@ namespace ThreeRealms
             int next = drizztChoice.SelectedIndex - 1;
             drizztChoice.Enabled = two && String.IsNullOrEmpty(drizztBlock);
             drizztPreview.Text = two && next >= 0 && drizztChoice.Enabled ?
-                ValueText(drizzt) + " → " + next.ToString(CultureInfo.InvariantCulture) : "目前 " + ValueText(drizzt);
-            if (two && !String.IsNullOrEmpty(drizztBlock)) drizztPreview.Text = "唯讀 · " + ValueText(drizzt);
-            tips.SetToolTip(drizztPreview, drizztBlock);
+                ui.Text(ValueText(drizzt)) + " → " + next.ToString(CultureInfo.InvariantCulture) : ui.Text("目前 ") + ui.Text(ValueText(drizzt));
+            if (two && !String.IsNullOrEmpty(drizztBlock)) drizztPreview.Text = ui.Text("唯讀 · ") + ui.Text(ValueText(drizzt));
+            tips.SetToolTip(drizztPreview, ui.Message(drizztBlock));
             setDrizzt.Enabled = drizztChoice.Enabled && next >= 0 && (drizzt == null || drizzt.Value != next);
         }
 
@@ -344,19 +368,19 @@ namespace ThreeRealms
             return variable.Value.HasValue ? variable.Value.Value.ToString(CultureInfo.InvariantCulture) : "不可讀";
         }
 
-        private static string Describe(string name, GlobalVariable entry, Dictionary<string, StoryRule> rules)
+        private string Describe(string name, GlobalVariable entry, Dictionary<string, StoryRule> rules)
         {
-            if (entry == null || entry.ReadOnlyReason != null) return ValueText(entry);
+            if (entry == null || entry.ReadOnlyReason != null) return ui.Text(ValueText(entry));
             if (!entry.Changed) return DescribeValue(name, entry.Value, rules);
-            return "已存 " + DescribeValue(name, entry.Original, rules) + Environment.NewLine +
-                "草稿 " + (entry.Value.HasValue ? DescribeValue(name, entry.Value, rules) : "待刪除");
+            return ui.Text("已存 ") + DescribeValue(name, entry.Original, rules) + Environment.NewLine +
+                ui.Text("草稿 ") + (entry.Value.HasValue ? DescribeValue(name, entry.Value, rules) : ui.Text("待刪除"));
         }
 
-        private static string DescribeValue(string name, int? value, Dictionary<string, StoryRule> rules)
+        private string DescribeValue(string name, int? value, Dictionary<string, StoryRule> rules)
         {
             StoryRule rule;
-            if (rules.TryGetValue(name, out rule)) return rule.Describe(value);
-            return WorldEntry.Format(value) + (value.HasValue ? "  ·  未對照" : "");
+            if (rules.TryGetValue(name, out rule)) return ui.Describe(rule,value);
+            return ui.Text(WorldEntry.Format(value)) + (value.HasValue ? ui.Text("  ·  未對照") : "");
         }
 
         internal static HashSet<string> HeldItems(SaveData save, out bool unreadable)
@@ -384,15 +408,15 @@ namespace ThreeRealms
             return complete;
         }
 
-        private static string InventoryEvidence(SaveData save)
+        private string InventoryEvidence(SaveData save)
         {
             bool unreadable;
             var held = HeldItems(save,out unreadable);
-            var items = ImportItem.Rules.Take(4).Select(item => item.Name + "（" + item.Code + "）" +
-                (held.Contains(item.Code) ? "持有" : unreadable ? "無法完整核對" : "未發現"));
-            return "崔斯特死亡計數　" + ValueText(save.Globals.Find(DrizztDeath)) +
-                "。缺少紀錄無法判定生死，有計數也無法判定擊殺者。" + Environment.NewLine +
-                "一代隊伍裝備　" + String.Join("　", items);
+            var items = ImportItem.Rules.Take(4).Select(item => ui.Text(item.Name) + ui.Text("（") + item.Code + ui.Text("）") +
+                (held.Contains(item.Code) ? ui.Text("持有") : unreadable ? ui.Text("無法完整核對") : ui.Text("未發現")));
+            return ui.Text("崔斯特死亡計數　") + ui.Text(ValueText(save.Globals.Find(DrizztDeath))) +
+                ui.Text("。缺少紀錄無法判定生死，有計數也無法判定擊殺者。") + Environment.NewLine +
+                ui.Text("一代隊伍裝備　") + String.Join("　", items);
         }
 
         private void ShowDrizztDetails()
@@ -404,11 +428,11 @@ namespace ThreeRealms
             string firstSlot, firstUnavailable;
             var first = FirstGameForInspection(out firstSlot, out firstUnavailable);
             bool stale = session != null && (session.Game != target || SlotChanged(session));
-            string secondSlot = Two ? targetField.Text : "未選二代目標";
-            if (stale && One) firstSlot = TargetWarning + firstSlot;
-            if (stale && Two) secondSlot = TargetWarning + secondSlot;
+            string secondSlot = Two ? targetField.Text : ui.Text("未選二代目標");
+            if (stale && One) firstSlot = ui.Text(TargetWarning) + firstSlot;
+            if (stale && Two) secondSlot = ui.Text(TargetWarning) + secondSlot;
             using (var dialog = new DrizztDialog(first, firstSlot, firstUnavailable,
-                Two ? target : null, secondSlot, Font, stale))
+                Two ? target : null, secondSlot, Font, stale, ui))
             {
                 if (session != null && !stale)
                     dialog.Commit = batch => session == TargetSession && game == gameId && before == target ?
@@ -424,7 +448,7 @@ namespace ThreeRealms
 
         private SaveData FirstGameForInspection(out string slot, out string unavailable)
         {
-            slot = "未選一代來源";
+            slot = ui.Text("未選一代來源");
             unavailable = slot;
             if (One)
             {
@@ -437,18 +461,18 @@ namespace ThreeRealms
                 CheckSource();
                 if (wasReady != SourceReady) UpdateSelection();
                 slot = source.Target;
-                unavailable = "未能核對";
+                unavailable = ui.Text("未能核對");
                 if (!SourceConfirmed)
-                    slot = "待確認為一代來源　" + slot;
+                    slot = ui.Text("待確認為一代來源　") + slot;
                 else if (!SourceReady)
-                    slot = sourceProblem + "　" + slot;
+                    slot = ui.Message(sourceProblem) + "　" + slot;
                 else
                     return source.Game;
             }
             else if (sourceProblem != null)
             {
-                slot = sourceProblem;
-                unavailable = "未能核對";
+                slot = ui.Message(sourceProblem);
+                unavailable = ui.Text("未能核對");
             }
             return null;
         }
@@ -464,10 +488,10 @@ namespace ThreeRealms
             var currentTarget = target;
             bool targetChanged = before != null && (before.Game != target || SlotChanged(before));
             string key;
-            string targetSlot = Two ? targetField.Text : ImportItemsDialog.SecondUnavailable;
-            if (targetChanged && One) slot = TargetWarning + slot;
-            if (targetChanged && Two) targetSlot = TargetWarning + targetSlot;
-            using (var dialog = new InheritanceOverview(slot, targetSlot, Font))
+            string targetSlot = Two ? targetField.Text : ui.Text(ImportItemsDialog.SecondUnavailable);
+            if (targetChanged && One) slot = ui.Text(TargetWarning) + slot;
+            if (targetChanged && Two) targetSlot = ui.Text(TargetWarning) + targetSlot;
+            using (var dialog = new InheritanceOverview(slot, targetSlot, Font, ui))
             {
                 bool stale = Two && first != null && Enumerable.Range(0, Names.Length).Any(i =>
                     selected[i].Checked && (previews[i] == null || !previews[i].MatchesPreview(second.Globals, first.Globals)));
@@ -478,39 +502,39 @@ namespace ThreeRealms
                     var fromRow = first == null ? null : first.Globals.Find(name);
                     var toRow = Two ? second.Globals.Find(name) : null;
                     var change = previews[i];
-                    string block = One ? ImportItemsDialog.SecondUnavailable : targetChanged ? "目標已變更或無法核對" : first == null ? unavailable :
-                        change == null ? "請重新預覽" : change.Blocked;
+                    string block = One ? ImportItemsDialog.SecondUnavailable : targetChanged ? ui.Text("目標已變更或無法核對") : first == null ? unavailable :
+                        change == null ? ui.Text("請重新預覽") : change.Blocked;
                     bool chosen = Two && selected[i].Checked;
-                    if (stale && chosen && block == null) block = "整批需重新核對";
+                    if (stale && chosen && block == null) block = ui.Text("整批需重新核對");
                     bool applyRow = chosen && block == null;
                     bool changed = applyRow && change.Before != change.After;
-                    string status = block ?? (!chosen ? "未勾選，保留草稿" : !changed ? "已勾選，維持原值" : change.ActionText);
-                    string note = (first == null ? slot : "一代　" + Describe(name,fromRow,SourceRules)) +
-                        (Two ? "　　二代　" + Describe(name,toRow,TargetRules) : "") + Environment.NewLine +
-                        (applyRow ? "帶入後　" + DescribeValue(name,change.After,TargetRules) : status);
-                    if (stale) note += "　勾選資料與預覽不符，請返回重新核對。";
-                    string projected = dialog.Add(name, Descriptions[i], first == null ? unavailable : ValueText(fromRow),
+                    string status = ui.Message(block) ?? (!chosen ? ui.Text("未勾選，保留草稿") : !changed ? ui.Text("已勾選，維持原值") : ui.Text(change.ActionText));
+                    string note = (first == null ? slot : ui.Text("一代　") + Describe(name,fromRow,SourceRules)) +
+                        (Two ? ui.Text("　　二代　") + Describe(name,toRow,TargetRules) : "") + Environment.NewLine +
+                        (applyRow ? ui.Text("帶入後　") + DescribeValue(name,change.After,TargetRules) : status);
+                    if (stale) note += ui.Text("　勾選資料與預覽不符，請返回重新核對。");
+                    string projected = dialog.Add(name, Descriptions[i], first == null ? unavailable : ui.Text(ValueText(fromRow)),
                         second, name, changed ? WorldEntry.Format(change.After) : null, status, note,
                         chosen, changed, block != null);
                     if (name == "BD_HAVE_SOD") sod = projected;
                 }
-                dialog.Add(DrizztDeath, "崔斯特死亡計數", first == null ? unavailable : ValueText(first.Globals.Find(DrizztDeath)),
-                    second, DrizztDeath, null, "各代獨立，僅供對照",
-                    "死亡次數不能辨認擊殺者。勾選帶入不會改寫死亡計數，也不會設定重逢對話。");
-                var firstItems = new ImportItemsDialog.Holdings(first, unavailable);
-                var secondItems = new ImportItemsDialog.Holdings(second, ImportItemsDialog.SecondUnavailable);
+                dialog.Add(DrizztDeath, ui.Text("崔斯特死亡計數"), first == null ? unavailable : ui.Text(ValueText(first.Globals.Find(DrizztDeath))),
+                    second, DrizztDeath, null, ui.Text("各代獨立，僅供對照"),
+                    ui.Text("死亡次數不能辨認擊殺者。勾選帶入不會改寫死亡計數，也不會設定重逢對話。"));
+                var firstItems = new ImportItemsDialog.Holdings(first, unavailable, ui);
+                var secondItems = new ImportItemsDialog.Holdings(second, ImportItemsDialog.SecondUnavailable, ui);
                 foreach (var item in ImportItem.Rules)
                 {
                     bool shared = item.Variable == "BG1DRIZZTITEM";
                     var flag = Two ? second.Globals.Find(item.Variable) : null;
                     bool processed = flag != null && flag.ReadOnlyReason == null && ImportItem.Processed(item.Variable, flag.Value);
-                    string status = shared ? "三件共用重逢標記" : processed ? "標為已處理，非領取證明" :
-                        item.Followup == null ? "開場另查黃金泡褲" : "另查 " + item.Followup;
-                    string note = "二代隊伍　" + secondItems.Describe(item.Code) + "　只查隊員直接持有，不移動物品。";
-                    if (shared) note += "　AR0602.BCS 查三件裝備中的任一件。重逢條件須另行套用" +
-                        (Two && setDrizzt.Enabled ? "（已選 " + (drizztChoice.SelectedIndex - 1) + "）" : "") + "，不在本次預計值內。";
-                    else if (item.Followup != null) note += Environment.NewLine + "預計 BD_HAVE_SOD　" + sod + "。" + item.Route;
-                    else note += "　AR0602.BCS 另查黃金泡褲，帶入四欄不會更新此標記。";
+                    string status = shared ? ui.Text("三件共用重逢標記") : processed ? ui.Text("標為已處理，非領取證明") :
+                        item.Followup == null ? ui.Text("開場另查黃金泡褲") : ui.Text("另查 ") + item.Followup;
+                    string note = ui.Text("二代隊伍　") + secondItems.Describe(item.Code) + ui.Text("　只查隊員直接持有，不移動物品。");
+                    if (shared) note += ui.Text("　AR0602.BCS 查三件裝備中的任一件。重逢條件須另行套用") +
+                        (Two && setDrizzt.Enabled ? ui.Text("（已選 ") + (drizztChoice.SelectedIndex - 1) + ui.Text("）") : "") + ui.Text("，不在本次預計值內。");
+                    else if (item.Followup != null) note += Environment.NewLine + ui.Text("預計 BD_HAVE_SOD　") + sod + ui.Text("。") + ui.ImportRoute(item);
+                    else note += ui.Text("　AR0602.BCS 另查黃金泡褲，帶入四欄不會更新此標記。");
                     dialog.Add(item.Code, item.Name, firstItems.Describe(item.Code), second, item.Variable, null, status, note);
                 }
                 activeOverview = dialog;
@@ -541,7 +565,7 @@ namespace ThreeRealms
             var first = FirstGameForInspection(out firstSlot, out firstUnavailable);
             var session = TargetSession;
             using (var dialog = new ImportItemsDialog(first, firstSlot, firstUnavailable,
-                Two ? target : null, Two ? targetField.Text : ImportItemsDialog.SecondUnavailable, Font))
+                Two ? target : null, Two ? targetField.Text : ui.Text(ImportItemsDialog.SecondUnavailable), Font, ui))
             {
                 if (code != null) dialog.SelectItem(code);
                 dialog.CommitFlags = batch => Two && before == target && session == TargetSession ?

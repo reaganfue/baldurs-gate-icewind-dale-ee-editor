@@ -33,7 +33,16 @@ namespace ThreeRealms
             ui.Format(groups);
             ui.Observe(this,delegate {
                 updating=true;
-                try {UiLanguage.RefreshLabels(category);UiLanguage.RefreshLabels(groups);}
+                try
+                {
+                    UiLanguage.RefreshLabels(category);
+                    UiLanguage.RefreshLabels(groups);
+                    if(saved.Items.OfType<DesignReadError>().Any())
+                    {
+                        saved.FormattingEnabled=false;
+                        saved.FormattingEnabled=true;
+                    }
+                }
                 finally {updating=false;}
                 exportCommand.Text=ui.Text("匯出 WeiDU 模組…");
                 tips.SetToolTip(saved,ui.Text("已儲存的設計。選取後可用滑鼠右鍵匯出 WeiDU 模組。"));
@@ -131,7 +140,7 @@ namespace ThreeRealms
             grid.CurrentCellChanged+=delegate {if(!updating)SelectCatalogItem();};
             status.Click+=delegate
             {
-                if(catalog!=null && catalog.Warnings.Count>0)MessageBox.Show(this,String.Join(Environment.NewLine,catalog.Warnings.Take(30)),ui.Text("資源讀取提醒"));
+                if(catalog!=null && catalog.Warnings.Count>0)MessageBox.Show(this,String.Join(Environment.NewLine,catalog.Warnings.Take(30).Select(ui.ResourceWarning)),ui.Text("資源讀取提醒"));
             };
             SetContext(null,null,null);
             Disposed+=delegate { tips.Dispose(); };

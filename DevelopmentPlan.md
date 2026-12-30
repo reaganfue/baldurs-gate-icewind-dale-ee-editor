@@ -1884,6 +1884,7 @@ if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 | IwdTimerChecks | 傳 IWDEE 安裝目錄與隔離雲端副本目錄。可再傳其中一組計時覆寫根目錄，每組分開重跑。 |
 | IwdJourneyChecks | 傳 IWDEE 安裝目錄。核對三篇新增的劇情、來源、履歷與雙向關係。 |
 | TranslationChecks | 不帶參數核對英文查找、13,467 個原始欄位及排序後缺譯清單的 SHA-256。加 `--list` 輸出遊戲、欄位、代號與原文，任務及節點按目錄順序從 1 起算。加 `--strict` 遇任何缺譯即退出 1。變更翻譯後先對照前後清單，再更新測試基準。 |
+| EnglishToolsChecks | 傳二代隔離 GAM 及有 en_US 的二代遊戲目錄，核對三作關係圖來回切換、繼承選項、腳本與對話、錯誤訊息、路徑和 GAM 不變。 |
 | LocalizationChecks | 傳二代含至少兩名隊員的隔離 GAM 及有 en_US 的二代安裝目錄，驗空槽、既有草稿、衝突、角色、物品與兩代英文查詢。跨代部分共用測試資料，只核對兩套目錄的搜尋與定位。 |
 | EffectSummaryChecks | 不傳參數。用合成 TLK 與 SPL、已知及未識別效果，核對原文、特殊值與 368 個指南。 |
 | EquipmentLanguageChecks | 不傳參數。用合成草稿核對穿戴與命中清單、快速加入、耗盡碼及切回繁中。 |
@@ -1915,4 +1916,10 @@ if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 | DiscoveryChecks、CharacterSkillsChecks | 分別傳入通關、龍矛與二代自動存檔的 Steam 本機副本。檢查存檔搜尋與匯出、角色技能和專擅資料。 |
 | CharacterIdentityChecks、BonusChecks | 前者傳入第 27 槽和序章 GAM，需能找到三款遊戲的安裝目錄。後者傳入三份主角尚未加入修改器加成的一代 GAM 副本。檢查角色身分、加成及背包整合。 |
 
-目前兩代劇情仍有缺譯，`TranslationChecks --strict` 預期退出碼為 1。其餘上述驗收測試預期退出碼為 0。這些結果限修改器與檔案層。遊戲實測需另備同一進度的前後分歧存檔，分別自然觸發、再存再讀及用備份還原。
+### 雙語介面檢查
+
+- EN1　柏德之門兩代原有 8,585 處缺譯，共 8,295 種原文。以 `TranslationChecks --strict` 核對 13,467 個欄位、一代 213 張及二代 179 張任務圖的關聯條件，預期缺譯 0、退出碼 0。《冰風之谷》另由 `IwdStoryChecks` 檢查。
+- EN2、EN3　用 `EnglishToolsChecks` 和 `LocalizationChecks` 核對介面選項、人物與草稿。原始劇本代號、圖鑑原文、玩家輸入、檔名及系統錯誤原文不納入翻譯統計。
+- EN4　以隔離副本執行 `build.ps1`，再用 `LauncherChecks.ps1` 驗啟動流程。正常關閉會保留介面設定。
+
+上述測試預期退出碼為 0。這些結果限修改器與檔案層。遊戲實測需另備同一進度的前後分歧存檔，分別自然觸發、再存再讀及用備份還原。

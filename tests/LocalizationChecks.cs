@@ -23,6 +23,40 @@ namespace ThreeRealms
         {
             if(!ok) throw new InvalidDataException(why);
         }
+        static void CloudLabels(string folder,byte[] data)
+        {
+            string path=Path.Combine(folder,"save_力量.cloud");
+            using(var zip=System.IO.Compression.ZipFile.Open(path,System.IO.Compression.ZipArchiveMode.Create))
+            using(var stream=zip.CreateEntry("BALDUR.GAM").Open()) stream.Write(data,0,data.Length);
+            var slot=Slot.ReadIfSupported(new FileInfo(path));
+            using(var editor=new EditorForm())
+            {
+                typeof(EditorForm).GetField("game",Private).SetValue(editor,GameProfile.All[1]);
+                var picker=Find<ComboBox>(editor,"UiLanguage");
+                var languages=Find<ComboBox>(editor,"Language");
+                var slots=Find<ComboBox>(editor,"Slot");
+                picker.SelectedIndex=0;
+                typeof(EditorForm).GetMethod("ShowSlots",Private).Invoke(editor,new object[]{new List<Slot>{slot},true,false});
+                if(!languages.Items.Contains("zh_CN")) languages.Items.Add("zh_CN");
+                languages.SelectedItem="zh_CN";
+                foreach(int index in new[]{1,0,1})
+                {
+                    picker.SelectedIndex=index;
+                    string expected=index==1 ? "save_力量 [Steam Cloud copy]" : "save_力量 〔Steam 雲端副本〕";
+                    string label=slots.GetItemText(slots.SelectedItem);
+                    var status=Find<Label>(editor,"Status");
+                    Need(label.StartsWith(expected) && status.Text.Contains(expected),"Wrong cloud caption: "+label+" / "+status.Text);
+                    Need((string)languages.SelectedItem=="zh_CN" &&
+                        languages.GetItemText(languages.SelectedItem)==(index==1 ? "Simplified Chinese" : "簡體中文"),
+                        "Catalog language changed or not relabeled");
+                    using(var source=new ReadOnlySlotDialog(GameProfile.All[1],Field<Preferences>(editor,"prefs"),null,
+                        "比較存檔",editor.Font))
+                        Need(Find<ListBox>(source,"SourceSlots").GetItemText(slot).EndsWith(expected),"Source slot caption");
+                }
+            }
+            Need(Slot.ReadGam(path).SequenceEqual(data),"Cloud GAM changed");
+            Console.WriteLine("PASS bilingual Steam labels, literal file name and unchanged catalog language");
+        }
         static void SaveChecks(EditorForm editor,ComboBox language,List<Slot> slots,string path)
         {
             var show=typeof(EditorForm).GetMethod("ShowSlots",Private);
@@ -450,6 +484,7 @@ namespace ThreeRealms
                 var path=Path.Combine(directory.CreateSubdirectory("000000001-力量").FullName,"BALDUR.GAM");
                 byte[] original=File.ReadAllBytes(args[0]);
                 File.WriteAllBytes(path,original);
+                CloudLabels(directory.FullName,original);
                 var slots=GameProfile.DiscoverSlots(new[]{path});
                 Need(slots.Count==1,"Isolated fixture not found");
                 using(var editor=new EditorForm())

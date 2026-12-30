@@ -91,7 +91,7 @@ namespace ThreeRealms
         internal bool Matches(string query,string captionQuery = null)
         {
             return Name.IndexOf(query,StringComparison.OrdinalIgnoreCase) >= 0 ||
-                Caption.IndexOf(captionQuery ?? StoryCatalog.Query(query),StringComparison.OrdinalIgnoreCase) >= 0;
+                UiLanguage.Matches(Caption,captionQuery ?? StoryCatalog.Query(query));
         }
 
         internal WorldEntry(string name, GlobalVariable local, GlobalVariable compared, bool baldursGate, ResourceCatalog catalog)

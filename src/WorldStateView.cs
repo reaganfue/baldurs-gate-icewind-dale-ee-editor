@@ -14,7 +14,7 @@ namespace ThreeRealms
         readonly Preferences preferences;
         readonly TabControl pages = new TabControl { Name = "WorldPages", Dock = DockStyle.Fill, Padding = new Point(14,5) };
         readonly TabPage legacyPage = new TabPage("跨代繼承") { BackColor = Color.White };
-        readonly InheritanceView legacy = new InheritanceView();
+        readonly InheritanceView legacy;
         readonly TabPage storyPage = new TabPage("劇情與人物") { BackColor = Color.White },
             npcPage = new TabPage("NPC 死亡紀錄") { BackColor = Color.White };
         readonly StoryView stories, npcs;
@@ -65,7 +65,7 @@ namespace ThreeRealms
             this.preferences = preferences;
             stories=new StoryView(false,Ui);
             npcs=new StoryView(true,Ui);
-            legacy.Preferences = preferences;
+            legacy = new InheritanceView(Ui) { Preferences = preferences };
             Name = "WorldState";
             var globals = new TabPage("變數與事件") { BackColor = Color.White, Padding = new Padding(6) };
             globals.Controls.Add(BuildList());
@@ -292,7 +292,7 @@ namespace ThreeRealms
                             {
                                 if(game.Id=="IWDEE" || observed!=before || before.ContentChanged()) return snapshot;
                                 using(var plan=new BranchPlanDialog(Font,flow,step,snapshot,before,slot,FindRule,
-                                    ()=>active() && snapshot==index))
+                                    ()=>active() && snapshot==index,Ui))
                                 {
                                     Inspect(plan,dialog);
                                     // A comparison or catalog refresh can invalidate navigation after Apply.
@@ -362,7 +362,7 @@ namespace ThreeRealms
             var game=profile;
             var resources=catalog;
             Func<bool> current=()=>before==target && game==profile && source==comparisonSession && resources==catalog;
-            using (var dialog=new ProgressDialog(Font,slot,otherSlot,rows,rules,FindRule,index,resources!=null))
+            using (var dialog=new ProgressDialog(Font,slot,otherSlot,rows,rules,FindRule,index,resources!=null,Ui))
             {
                 dialog.LoadSources=async ()=>{
                     Func<bool> active=()=>!dialog.IsDisposed && dialog.Visible && current();
@@ -399,7 +399,7 @@ namespace ThreeRealms
             if (before == null || rule == null) return null;
             string slot=Path.GetFileName(before.Cloud ? before.Target : Path.GetDirectoryName(before.Target));
             using (var dialog = new RelatedDialog(Font,rule,FindRule,
-                before.Game.Globals,comparison == null ? null : comparison.Globals,slot))
+                before.Game.Globals,comparison == null ? null : comparison.Globals,slot,language:Ui))
             {
                 dialog.Commit = batch=>before==target && game==profile ? batch.ApplyRelated(before) : "目標槽已切換，請重新核對目前進度。";
                 if (dialog.ShowDialog(owner) != DialogResult.OK || before != target || game != profile) return null;
@@ -690,7 +690,8 @@ namespace ThreeRealms
             {
                 string query = search.Text.Trim();
                 string captionQuery = StoryCatalog.Query(query);
-                var results = rows.Where(row => row.Matches(query,captionQuery)).ToList();
+                var results = rows.Where(row => row.Matches(query,captionQuery) ||
+                    Ui.Caption(row.Caption).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0).ToList();
                 filters.Clear();
                 groupCounts.Clear();
                 groups.BeginUpdate();
@@ -744,7 +745,7 @@ namespace ThreeRealms
             var row = visible[e.RowIndex];
             switch (e.ColumnIndex)
             {
-                case 0: e.Value = (Favorites.Contains(row.Name) ? "★ " : "") + Ui.Text(row.Caption); break;
+                case 0: e.Value = (Favorites.Contains(row.Name) ? "★ " : "") + Ui.Caption(row.Caption); break;
                 case 1: e.Value = row.Name; break;
                 case 2: e.Value = Ui.Text(row.OriginalText); break;
                 case 3: e.Value = Ui.Text(row.ValueText); break;
@@ -761,15 +762,15 @@ namespace ThreeRealms
             globalGuide.Enabled=row!=null && pages.TabPages.Contains(storyPage);
             guided.Enabled = row != null && pages.TabPages.Contains(storyPage) &&
                 (rules.Any(r=>String.Equals(r.Key,row.Name,StringComparison.OrdinalIgnoreCase)) || npcs.HasRule(row.Name));
-            title.Text = Ui.Text(row == null ? "變數說明" : row.Caption);
+            title.Text = Ui.Caption(row == null ? "變數說明" : row.Caption);
             code.Text = row == null ? "" : row.Name;
             values.Text = row == null ? "" : Ui.Text(row.OriginalText) + "  →  " + Ui.Text(row.ValueText);
             detail.Text = row == null ? (target == null ? Ui.Text("請先選擇存檔。") :
-                target.Game.Globals.InsertError ?? Ui.Text("這個分類沒有符合的紀錄。請更換分類或搜尋條件。")) :
+                Ui.Message(target.Game.Globals.InsertError) ?? Ui.Text("這個分類沒有符合的紀錄。請更換分類或搜尋條件。")) :
                 (comparison != null && !row.Comparable ? Ui.English ? "Comparison unavailable.\r\n" : "無法可靠比較此筆。\r\n" : "") +
                 (reason == null ? "" : Ui.Message(reason) + "\r\n") +
                 (row.Compared == null || row.Compared.ReadOnlyReason == null ? "" : (Ui.English ? "Source: " : "對照檔：") + Ui.Message(row.Compared.ReadOnlyReason) + "\r\n") +
-                (row.Value == null && !row.Changed ? Ui.English ? "Absent from the current save. This differs from 0.\r\n" : "目前槽未記錄此值，與 0 分開顯示。\r\n" : "") + Ui.Text(row.Detail);
+                (row.Value == null && !row.Changed ? Ui.English ? "Absent from the current save. This differs from 0.\r\n" : "目前槽未記錄此值，與 0 分開顯示。\r\n" : "") + Ui.Detail(row.Detail);
             edit.Enabled = writable;
             edit.AccessibleName=edit.Text=Ui.Text(row != null && row.Value == null ? "指定數值…" : "修改數值…");
             remove.Enabled = writable && row.Value.HasValue;
@@ -897,7 +898,7 @@ namespace ThreeRealms
             try
             {
                 result=await pending;
-                if (!result.Readable) error=result.Warning;
+                if (!result.Readable) error=result.LocalizedWarning(Ui);
             }
             catch (Exception ex) { error=ex.Message; }
             if (IsDisposed || ticket!=scanTicket || resources!=catalog) return false;
@@ -921,7 +922,7 @@ namespace ThreeRealms
                 if(preview!=null) preview(result);
                 return true;
             }
-            MessageBox.Show(owner,error,"無法讀取腳本索引",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            MessageBox.Show(owner,Ui.Message(error),Ui.Text("無法讀取腳本索引"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
             return false;
         }
         async void Discover()
@@ -932,7 +933,7 @@ namespace ThreeRealms
             var snapshot=index;
             if (snapshot==null && !await ScanIndex(this,active,result=>snapshot=result)) return;
             if (!active()) return;
-            using(var dialog=new StoryDiscovery(Font,profile.Id,catalog,snapshot,target.Game.Globals))
+            using(var dialog=new StoryDiscovery(Font,profile.Id,catalog,snapshot,target.Game.Globals,Ui))
                 Inspect(dialog,this);
         }
         async void LoadIndex(bool showSources)
@@ -948,7 +949,7 @@ namespace ThreeRealms
             if (!Visible || target != before || pages.SelectedTab != page) return;
             if (!showSources)
             {
-                if (index.Incomplete) MessageBox.Show(this,index.Warning,"部分資源無法讀取");
+                if (index.Incomplete) MessageBox.Show(this,index.LocalizedWarning(Ui),Ui.Text("部分資源無法讀取"));
                 return;
             }
             if (FocusedVariable() != selected || source!=comparisonSession) return;
@@ -988,7 +989,7 @@ namespace ThreeRealms
             Func<Form,ReferenceSection,StoryRule,string> edit=(window,section,rule)=>{
                 if (!current()) return null;
                 using (var plan=new RelatedDialog(Font,rule,FindRule,before.Game.Globals,
-                    source==null ? null : source.Game.Globals,slot,section:section))
+                    source==null ? null : source.Game.Globals,slot,section:section,language:Ui))
                 {
                     plan.Commit=batch=>current() && plan.DialogResult!=DialogResult.Cancel ?
                         batch.ApplyRelated(before) : "存檔或索引已切換，請重新查閱條件。";
@@ -1000,13 +1001,13 @@ namespace ThreeRealms
             };
             if(searchDialogue)
             {
-                using(var searchDialog=new DialogueSearchDialog(Font,currentIndex,catalog,slot))
+                using(var searchDialog=new DialogueSearchDialog(Font,currentIndex,catalog,slot,Ui))
                 {
                     searchDialog.Open=route=>{
                         if(!current()) return null;
                         var branches=currentIndex.DialogueState(route.Source,route.State);
                         if(!branches.Contains(route)) return null;
-                        using(var view=new DialogueDialog(Font,branches,null,lookup,slot,otherSlot,FindRule,edit,catalog,currentIndex,before.Game.Globals,route))
+                        using(var view=new DialogueDialog(Font,branches,null,lookup,slot,otherSlot,FindRule,edit,catalog,currentIndex,before.Game.Globals,route,Ui))
                             return Inspect(view,searchDialog)==DialogResult.OK && current() ? view.SelectedName : null;
                     };
                     return Inspect(searchDialog,owner)==DialogResult.OK && current() ? searchDialog.SelectedName : null;

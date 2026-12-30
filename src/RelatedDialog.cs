@@ -24,13 +24,13 @@ namespace ThreeRealms
                     (current==null || current.ReadOnlyReason!=null ? null : current.Value)==initialValue;
             }
             internal ComparisonChange Selected;
-            internal Item(WorldEntry entry,StoryRule rule,GlobalVariables variables)
+            internal Item(WorldEntry entry,StoryRule rule,GlobalVariables variables,UiLanguage ui)
             {
                 Entry=entry;
                 Rule=rule;
-                Title=rule==null ? entry.Caption : rule.Title +
-                    (entry.Name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase) ? " · 死亡計數" : "");
-                Before=entry.ValueText;
+                Title=rule==null ? ui.Caption(entry.Caption) : ui.Caption(rule.Title) +
+                    (entry.Name.StartsWith(StoryCatalog.Death,StringComparison.OrdinalIgnoreCase) ? ui.Text(" · 死亡計數") : "");
+                Before=ui.Text(entry.ValueText);
                 initialValue=entry.Local!=null && entry.Local.ReadOnlyReason==null ? entry.Value : null;
                 Options=rule==null ? new ComparisonChange[0] :
                     rule.EditableChoices.Select(c=>new ComparisonChange(entry,rule,variables,c.Value)).ToArray();
@@ -62,20 +62,22 @@ namespace ThreeRealms
         internal ComparisonBatch Applied { get; private set; }
         internal Func<ComparisonBatch,string> Commit;
 
+        readonly UiLanguage ui;
         internal RelatedDialog(Font font,StoryRule rule,Func<string,StoryRule> lookup,GlobalVariables variables,
             GlobalVariables comparison,string slot,Func<string,string> itemEvidence=null,string[] drizztKeys=null,
-            ReferenceSection section=null)
+            ReferenceSection section=null,UiLanguage language=null)
         {
+            ui=language ?? new UiLanguage();
             this.variables=variables;
             this.section=section;
             this.itemEvidence=itemEvidence;
             drizzt=drizztKeys!=null;
             Name="RelatedDialog";
             if (section!=null) heading.Name="SectionForecast";
-            string caption=section!=null ? "調整本段條件　"+section.Conditions[0].Instruction.Source+"　"+section.Label :
-                ItemFlags ? "調整二代物品標記" : drizzt ?
-                (drizztKeys.Contains("HELPDRIZZT") ? "崔斯特・一代紀錄" : "崔斯特・二代紀錄") : rule.Title;
-            Text=ItemFlags ? caption : "相關紀錄　｜　"+caption;
+            string caption=section!=null ? ui.Text("調整本段條件　")+section.Conditions[0].Instruction.Source+"　"+ui.Evidence(section.Label) :
+                ItemFlags ? ui.Text("調整二代物品標記") : drizzt ?
+                (drizztKeys.Contains("HELPDRIZZT") ? ui.Text("崔斯特・一代紀錄") : ui.Text("崔斯特・二代紀錄")) : ui.Caption(rule.Title);
+            Text=ItemFlags ? caption : ui.Text("相關紀錄　｜　")+caption;
             StartPosition=FormStartPosition.CenterParent;
             Font=font;
             MinimizeBox=false;
@@ -88,7 +90,7 @@ namespace ThreeRealms
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach(int height in new[]{34,section!=null ? 50 : 34,0,39,ItemFlags || section!=null ? 111 : 75,48,37})
                 body.RowStyles.Add(height==0 ? new RowStyle(SizeType.Percent,100) : new RowStyle(SizeType.Absolute,height));
-            var title=ReferenceUi.Caption("  "+caption+"　　　目前槽　"+slot);
+            var title=ReferenceUi.Caption("  "+caption+ui.Text("　　　目前槽　")+slot);
             title.AutoEllipsis=true;
             title.BackColor=ReferenceUi.Plum;
             title.ForeColor=Color.White;
@@ -101,7 +103,7 @@ namespace ThreeRealms
             foreach(string key in new[]{rule.Key}.Concat(related).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var entry=new WorldEntry(key,variables.Find(key),comparison==null ? null : comparison.Find(key),true,null);
-                items.Add(new Item(entry,key==rule.Key ? rule : lookup(key),variables));
+                items.Add(new Item(entry,key==rule.Key ? rule : lookup(key),variables,ui));
             }
             table.Name="RelatedList";
             table.Columns[4].Visible=comparison!=null;
@@ -118,7 +120,7 @@ namespace ThreeRealms
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,103));
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             editor.Padding=new Padding(0,4,0,0);
-            editor.Controls.Add(ReferenceUi.Caption("調整選定列"),0,0);
+            editor.Controls.Add(ReferenceUi.Caption(ui.Text("調整選定列")),0,0);
             editor.Controls.Add(choice,1,0);
             body.Controls.Add(editor,0,3);
             body.Controls.Add(detail,0,4);
@@ -147,6 +149,8 @@ namespace ThreeRealms
             buttons.Controls.Add(close,3,0);
             body.Controls.Add(buttons,0,6);
             Controls.Add(body);
+            ui.BindCaptions(this);
+            ui.Format(choice);
             ListItems(false);
         }
 
@@ -164,18 +168,18 @@ namespace ThreeRealms
                 open.Visible=!review && !ItemFlags && !drizzt && section==null;
                 back.Visible=apply.Visible=review;
                 ((TableLayoutPanel)editor.Parent).RowStyles[3].Height=review ? 0 : 39;
-                heading.Text=review ? "請核對本次調整。只改目前槽的全域變數，不會移轉角色、物品或日誌。" :
-                    "選取一列，在下方選擇新值。可連續調整多筆，再一起預覽。";
-                if (ItemFlags) heading.Text=review ? "只調整所列的二代標記，不會搬移或發放物品。持有相關裝備時，開場腳本可能重新設值。" :
-                    "三件崔斯特裝備共用一筆。龍矛前置請另選，不會自動設值。下方可逐列調整，再一起預覽。";
-                if (drizzt) heading.Text="只調整目前槽。死亡計數不會跨代帶入，設為 0 不會復活角色。裝備及未選紀錄維持原狀。";
+                heading.Text=review ? ui.Text("請核對本次調整。只改目前槽的全域變數，不會移轉角色、物品或日誌。") :
+                    ui.Text("選取一列，在下方選擇新值。可連續調整多筆，再一起預覽。");
+                if (ItemFlags) heading.Text=review ? ui.Text("只調整所列的二代標記，不會搬移或發放物品。持有相關裝備時，開場腳本可能重新設值。") :
+                    ui.Text("三件崔斯特裝備共用一筆。龍矛前置請另選，不會自動設值。下方可逐列調整，再一起預覽。");
+                if (drizzt) heading.Text=ui.Text("只調整目前槽。死亡計數不會跨代帶入，設為 0 不會復活角色。裝備及未選紀錄維持原狀。");
                 table.Rows.Clear();
                 int preferred=0;
                 foreach(var item in items)
                 {
                     if(review && item.Selected==null) continue;
                     var entry=item.Entry;
-                    int i=table.Rows.Add(item.Title,entry.Name,entry.OriginalText,item.Before,entry.ComparisonText,"");
+                    int i=table.Rows.Add(item.Title,entry.Name,ui.Text(entry.OriginalText),item.Before,ui.Text(entry.ComparisonText),"");
                     var row=table.Rows[i];
                     row.Tag=item;
                     SetProposed(row,item);
@@ -189,11 +193,11 @@ namespace ThreeRealms
             ShowItem();
         }
 
-        static void SetProposed(DataGridViewRow row,Item item)
+        void SetProposed(DataGridViewRow row,Item item)
         {
             var cell=row.Cells[5];
-            cell.Value=item.Selected==null ? (item.Reason==null ? "維持原狀" : "僅供查閱") :
-                item.Rule.Describe(item.Selected.After);
+            cell.Value=item.Selected==null ? (item.Reason==null ? ui.Text("維持原狀") : ui.Text("僅供查閱")) :
+                ui.Describe(item.Rule,item.Selected.After);
             cell.Style.BackColor=item.Selected==null ? Color.Empty : Color.FromArgb(214,238,227);
         }
 
@@ -204,7 +208,7 @@ namespace ThreeRealms
             try
             {
                 choice.Items.Clear();
-                choice.Items.Add("維持原狀");
+                choice.Items.Add(ui.Text("維持原狀"));
                 choice.Enabled=!reviewing && item!=null && item.Reason==null;
                 if(item!=null && item.Reason==null) choice.Items.AddRange(item.Rule.Choices);
                 choice.SelectedIndex=item==null || item.Selected==null ? 0 : Array.IndexOf(item.Options,item.Selected)+1;
@@ -237,10 +241,10 @@ namespace ThreeRealms
                 if(matches==false) no++;
                 if(selected!=null && (String.Equals(condition.Name,selected.Entry.Name,StringComparison.OrdinalIgnoreCase) ||
                     String.Equals(rule.RightKey,selected.Entry.Name,StringComparison.OrdinalIgnoreCase)))
-                    lines.Add(condition.Name+"　"+rule.Expression+"　→　"+(matches==null ? "無法判讀" : matches.Value ? "符合" : "不符合"));
+                    lines.Add(condition.Name+"　"+ui.Evidence(rule.Expression)+"　→　"+(matches==null ? ui.Text("無法判讀") : matches.Value ? ui.Text("符合") : ui.Text("不符合")));
             }
-            heading.Text="預計逐項判斷　符合 "+yes+"　不符合 "+no+"　無法判讀 "+(section.Conditions.Length-yes-no)+
-                "\r\n只改選定條件，不會執行腳本。各列可能有「或」及其他前置，無法據此判定事件必然觸發。";
+            heading.Text=ui.Text("預計逐項判斷　符合 ")+yes+ui.Text("　不符合 ")+no+ui.Text("　無法判讀 ")+(section.Conditions.Length-yes-no)+
+                ui.Text("\r\n只改選定條件，不會執行腳本。各列可能有「或」及其他前置，無法據此判定事件必然觸發。");
             return String.Join("\r\n",lines);
         }
 
@@ -254,14 +258,14 @@ namespace ThreeRealms
             open.Enabled=!ItemFlags && !drizzt && section==null && !reviewing && changes.Length==0 && item!=null && item!=items[0];
             preview.Enabled=!reviewing && changes.Length!=0;
             apply.Enabled=reviewing && changes.Length!=0;
-            close.Text=changes.Length==0 ? "關閉" : "取消";
+            close.Text=changes.Length==0 ? ui.Text("關閉") : ui.Text("取消");
             status.ForeColor=warnings.Length==0 ? ReferenceUi.Ink : Color.Firebrick;
-            status.Text=changes.Length==0 ? "尚未選擇變更。選取相關項目可前往該筆紀錄。" :
-                "變更 "+changes.Length+" 筆　新增 "+changes.Count(c=>!c.Pending && !c.Before.HasValue)+
-                " 筆　取代 "+changes.Count(c=>c.Pending)+" 筆草稿　"+
-                (reviewing ? "套用後可復原最近一批。" : "選「維持原狀」可取消該列調整。")+
-                (warnings.Length==0 ? "" : "\r\n請核對　"+String.Join("。",warnings));
-            if ((drizzt || section!=null) && changes.Length==0) status.Text="請逐列選擇新值，再按「預覽變更」。未選的紀錄不會調整。";
+            status.Text=changes.Length==0 ? ui.Text("尚未選擇變更。選取相關項目可前往該筆紀錄。") :
+                ui.Text("變更 ")+changes.Length+ui.Text(" 筆　新增 ")+changes.Count(c=>!c.Pending && !c.Before.HasValue)+
+                ui.Text(" 筆　取代 ")+changes.Count(c=>c.Pending)+ui.Text(" 筆草稿　")+
+                (reviewing ? ui.Text("套用後可復原最近一批。") : ui.Text("選「維持原狀」可取消該列調整。"))+
+                (warnings.Length==0 ? "" : ui.Text("\r\n請核對　")+String.Join(ui.Text("。"),warnings.Select(ui.Text)));
+            if ((drizzt || section!=null) && changes.Length==0) status.Text=ui.Text("請逐列選擇新值，再按「預覽變更」。未選的紀錄不會調整。");
             int resets=changes.Count(c=>ImportItem.Processed(c.Name,c.Before) || ImportItem.Processed(c.Name,c.Entry.Original));
             if (ItemFlags)
             {
@@ -271,27 +275,27 @@ namespace ThreeRealms
                     i.Projected==1);
                 bool missing=needsSod && required.Projected!=1;
                 status.ForeColor=missing ? Color.Firebrick : ReferenceUi.Ink;
-                if (changes.Length==0) status.Text="尚未選擇變更。未選的標記會維持原狀。";
-                status.Text+="\r\n龍矛前置 BD_HAVE_SOD　"+next+
-                    (missing ? "　有標記為 1，前置未符合或無法確認。" : resets>0 ? "" : "　部分地區腳本會檢查前置和個別標記是否都為 1。");
+                if (changes.Length==0) status.Text=ui.Text("尚未選擇變更。未選的標記會維持原狀。");
+                status.Text+=ui.Text("\r\n龍矛前置 BD_HAVE_SOD　")+next+
+                    (missing ? ui.Text("　有標記為 1，前置未符合或無法確認。") : resets>0 ? "" : ui.Text("　部分地區腳本會檢查前置和個別標記是否都為 1。"));
             }
             if (resets>0)
             {
                 status.ForeColor=Color.Firebrick;
-                status.Text+=(ItemFlags ? "　" : "\r\n")+"將覆蓋 "+resets+" 筆已處理標記（2），可能重複配置物品。";
+                status.Text+=(ItemFlags ? "　" : "\r\n")+ui.Text("將覆蓋 ")+resets+ui.Text(" 筆已處理標記（2），可能重複配置物品。");
             }
             if(item==null) { detail.Clear(); return; }
             var entry=item.Entry;
             string held=section!=null ? Forecast(item) : ItemFlags ? itemEvidence(entry.Name) : null;
             string before=item.Rule!=null && entry.Local!=null && entry.Local.ReadOnlyReason==null && entry.Value.HasValue ?
-                item.Rule.Describe(entry.Value) : item.Before;
+                ui.Describe(item.Rule,entry.Value) : item.Before;
             detail.Text=item.Title+"　"+before+
-                (item.Selected==null ? "" : " → "+item.Rule.Describe(item.Selected.After))+
-                (item.Selected!=null && item.Selected.Pending ? "　將取代先前草稿" : "")+"\r\n"+
+                (item.Selected==null ? "" : " → "+ui.Describe(item.Rule,item.Selected.After))+
+                (item.Selected!=null && item.Selected.Pending ? ui.Text("　將取代先前草稿") : "")+"\r\n"+
                 (String.IsNullOrEmpty(held) ? "" : held+"\r\n")+
-                (item.Reason==null ? "" : item.Reason+"　")+
-                (table.Columns[4].Visible && !entry.Comparable ? "無法可靠比較。 " : "")+
-                (item.Rule==null ? entry.Detail : item.Rule.Description+"\r\n依據　"+item.Rule.Sources);
+                (item.Reason==null ? "" : ui.Message(item.Reason)+"　")+
+                (table.Columns[4].Visible && !entry.Comparable ? ui.Text("無法可靠比較。 ") : "")+
+                (item.Rule==null ? ui.Detail(entry.Detail) : ui.Text(item.Rule.Description)+ui.Text("\r\n依據　")+ui.Sources(item.Rule.Sources));
         }
 
         void Apply()
@@ -301,11 +305,11 @@ namespace ThreeRealms
             // The forecast also depends on operands the player chose to leave alone.
             var stale=section==null ? null : items.FirstOrDefault(i=>!i.MatchesForecast(variables));
             string error=stale==null ? Commit(batch) :
-                "本段條件 "+stale.Entry.Name+" 已變更，整批未套用。請關閉視窗重新核對。";
+                ui.Text("本段條件 ")+stale.Entry.Name+ui.Text(" 已變更，整批未套用。請關閉視窗重新核對。");
             if(error!=null)
             {
                 status.ForeColor=Color.Firebrick;
-                status.Text=error;
+                status.Text=ui.Message(error);
                 apply.Enabled=false;
                 return;
             }

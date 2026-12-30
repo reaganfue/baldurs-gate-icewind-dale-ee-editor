@@ -82,7 +82,7 @@ namespace ThreeRealms
             slots.FormattingEnabled = true;
             slots.Format += delegate(object sender, ListControlConvertEventArgs e) {
                 var slot=e.ListItem as Slot;
-                if(slot!=null) e.Value=slot.Label+"  ｜  "+slot.PartySize+(prefs.Ui.English ? " in party" : " 人隊伍")+"  ｜  "+slot.SavedAt.ToString("yyyy-MM-dd HH:mm:ss");
+                if(slot!=null) e.Value=UiLanguage.SlotLabel(slot,prefs.Ui.English)+"  ｜  "+slot.PartySize+(prefs.Ui.English ? " in party" : " 人隊伍")+"  ｜  "+slot.SavedAt.ToString("yyyy-MM-dd HH:mm:ss");
             };
             prefs.Ui.BindCaptions(this);
             prefs.Ui.Observe(this,RenderLanguage);
@@ -331,7 +331,7 @@ namespace ThreeRealms
                 session=new SaveSession(openPath);prefs.Selected[game.Id]=openPath;
                 BindActors(0);
                 SetNote("已找到 "+slots.Items.Count+" 個存檔槽，已載入「"+slot.Label+"」。"+(session.Cloud ? "儲存時將另建本機槽位。" : ""),
-                    slots.Items.Count+" slots. Loaded "+slot.Label+"."+(session.Cloud ? " Saving creates a local copy." : ""));
+                    slots.Items.Count+(slots.Items.Count==1 ? " slot. Loaded " : " slots. Loaded ")+UiLanguage.SlotLabel(slot,true)+"."+(session.Cloud ? " Saving creates a local copy." : ""));
             }
             catch(Exception e){ SetNote("無法讀取這個槽位：" + e.Message,"Cannot open this save. "+UiLanguage.EnglishMessage(e.Message)); }
             EnableState();
@@ -445,6 +445,7 @@ namespace ThreeRealms
             {
                 UiLanguage.RefreshLabels(games);
                 UiLanguage.RefreshLabels(slots);
+                UiLanguage.RefreshLabels(languages);
                 RenderCharacter();
                 if(game!=null) gameTitle.Text=prefs.Ui.Game(game);
                 if(awaitingSave) DisplayEmptySource();
